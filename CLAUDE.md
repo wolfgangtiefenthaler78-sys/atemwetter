@@ -74,6 +74,8 @@ Ruhige Spalte, ab 960 px zwei Spalten. Farben nur als Tokens in `:root` (Hell- u
 Schriften: Familjen Grotesk (Titel), Atkinson Hyperlegible (Text), IBM Plex Mono (Zahlen).
 MAYOKA-Farben (Tokens `--mk-*`: Orange `#fb8a40`, Hellblau `#5cc0de`) und Logo (`src/mayoka-logo.png`) nur in Partner-Elementen;
 das Logo erscheint nur, wenn der Partnername „MAYOKA“ enthält.
+**Farbe sparsam** (Wunsch von Wolfgang, „zu bunt“): Partner-Elemente sichtbar nur in Orange (kein Orange-Blau-Streifen, neutraler Hintergrund).
+Ampelfarben nur, wo sie etwas aussagen: auf der Skala nur die heutige Stufe kräftig, die anderen blass; farbige Randstreifen nur bei Warnung (rot).
 
 **Stromsparen** (Wunsch von Wolfgang): keine Dauer-Zeitgeber oder Animationen außerhalb der Atemübung; Live-Verbindungen nur, solange die App sichtbar ist;
 Standort automatisch nur sparsam (WLAN/Mobilfunk, bis 2 h alt), GPS nur auf Knopfdruck; Daten auf dem Gerät zwischenspeichern statt neu laden;

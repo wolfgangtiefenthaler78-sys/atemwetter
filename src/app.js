@@ -48,7 +48,7 @@ function renderToday(){
   $('aqi-dot').style.background = b.color; markVerdict('verdict', b.color);
   $('aqi-val').textContent = t.aqi_max;
   $('lede').textContent = b.text + ' Die Zahl ist der höchste Wert einer Stunde an diesem Tag.';
-  $('scale-bar').innerHTML = BANDS.map(x => '<i style="background:'+x.color+'"></i>').join('');
+  $('scale-bar').innerHTML = BANDS.map(x => '<i'+(x===b?' class="on"':'')+' style="background:'+x.color+'"></i>').join('');
   $('scale-marker').style.left = Math.min(100, t.aqi_max / 120 * 100) + '%';
 
   const P = [

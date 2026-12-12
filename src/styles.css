@@ -16,7 +16,7 @@ img{max-width:100%}
   --font-body:"Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif;
   --font-data:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
   --r:14px;
-  /* MAYOKA-Partnerfarben (von mayoka.at): Orange und Hellblau nur für Partner-Elemente */
+  /* MAYOKA-Partnerfarben (von mayoka.at): nur in Partner-Elementen; sichtbar nur Orange (Hellblau bleibt als Reserve) */
   --mk-orange:#fb8a40; --mk-blue:#5cc0de; --mk-ink:#a84c10; --mk-on:#ffffff; --mk-soft:#fdf0e6; --mk-line:#f3cfb3;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
@@ -62,8 +62,10 @@ p{margin:0}
 .aqi-pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 12px 4px 6px;font-size:.9rem}
 .dot{width:14px;height:14px;border-radius:50%;flex:none;border:1px solid rgba(0,0,0,.18)}
 .scale{position:relative;margin-top:6px}
-.scale .bar{display:grid;grid-template-columns:repeat(6,1fr);height:10px;border-radius:999px;overflow:hidden}
-.scale .bar i{display:block}
+.scale .bar{display:grid;grid-template-columns:repeat(6,1fr);height:8px;border-radius:999px;overflow:hidden;background:var(--line)}
+/* Ruhige Skala: nur die heutige Stufe in voller Farbe, die anderen blass */
+.scale .bar i{display:block;opacity:.3}
+.scale .bar i.on{opacity:1}
 .scale .labels{display:grid;grid-template-columns:repeat(6,1fr);font-size:.72rem;color:var(--muted);margin-top:6px}
 .scale .marker{position:absolute;top:-5px;width:4px;height:20px;border-radius:2px;background:var(--ink);transform:translateX(-50%);box-shadow:0 0 0 2px var(--bg)}
 .lede{font-size:1.08rem;max-width:62ch}
@@ -80,9 +82,8 @@ p{margin:0}
 .row .val{text-align:right;white-space:nowrap}
 .row .val small{color:var(--muted)}
 .note{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+/* Farbstreifen nur noch als Warnung (rot), sonst ruhig */
 .note.inv-stark{border-left:5px solid var(--q6)}
-.note.inv-leicht{border-left:5px solid var(--q3)}
-.note.inv-keine{border-left:5px solid var(--q1)}
 .days{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .day{border:1px solid var(--line);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
 .day .d{font-weight:700}
@@ -91,8 +92,8 @@ p{margin:0}
 .tip{display:flex;flex-direction:column;gap:6px}
 .tip h3{font-size:1.35rem}
 .partner,.hint{--accent:var(--mk-ink);--accent-ink:var(--mk-on);--accent-soft:var(--mk-soft)}
-.partner{background:var(--mk-soft);border:1px solid var(--mk-line);border-radius:var(--r);padding:24px 20px 20px;display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden}
-.partner::before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:linear-gradient(90deg,var(--mk-orange) 0 50%,var(--mk-blue) 50% 100%)}
+.partner{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:24px 20px 20px;display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden}
+.partner::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--mk-orange)}
 .partner .eyebrow{color:var(--mk-ink)}
 .p-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
 .p-title{display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -219,8 +220,8 @@ table.codes td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-alig
 .season .s-axis .now{color:var(--ink);font-weight:700}
 @media (max-width:480px){nav.tabs{width:100%}nav.tabs button{flex:1 1 auto;padding:8px 4px;font-size:.92rem}}
 @media (max-width:360px){nav.tabs{gap:0;padding:3px}nav.tabs button{font-size:.84rem;padding:7px 2px}}
-.hint{display:flex;gap:6px 10px;align-items:baseline;flex-wrap:wrap;font-size:.92rem;padding:10px 12px 10px 18px;border-radius:10px;background:var(--mk-soft);color:var(--ink);position:relative;padding-right:40px;width:100%;border:1px solid var(--mk-line);border-left:0;overflow:hidden}
-.hint::before{content:"";position:absolute;inset:0 auto 0 0;width:5px;background:linear-gradient(180deg,var(--mk-orange) 0 50%,var(--mk-blue) 50% 100%)}
+.hint{display:flex;gap:6px 10px;align-items:baseline;flex-wrap:wrap;font-size:.92rem;padding:10px 12px 10px 16px;border-radius:10px;background:var(--surface);color:var(--ink);position:relative;padding-right:40px;width:100%;border:1px solid var(--line);border-left:0;overflow:hidden}
+.hint::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--mk-orange)}
 .hint .eyebrow{color:var(--mk-ink)}
 .hint .lead{font-weight:700}
 .linkish{border:0;background:none;padding:0;color:var(--accent);font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
@@ -251,9 +252,8 @@ table.codes td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-alig
 @media (max-width:480px){.row{grid-template-columns:minmax(0,1fr) auto}.row .meter{grid-column:1/-1;order:3}.days{grid-template-columns:1fr}}
 
 /* Tagestipp */
-.dtip{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;gap:8px}
-.dtip.l2{border-left-color:var(--q3)}
-.dtip.l3{border-left-color:var(--q6)}
+.dtip{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.dtip.l3{border-left:5px solid var(--q6)}
 .dtip h3{font-size:1.25rem}
 .dtip p{margin:0}
 .dtip-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
