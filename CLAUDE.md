@@ -92,7 +92,7 @@ Bildschirm-Sperre (`wakeLock`) nur während der Übung.
 - Partner-Hinweise: dezent, auf allen Seiten, als „Partner-Angebot“ gekennzeichnet, pro Tag ausblendbar;
   bei COPD, Asthma und Allergie erst unter den medizinischen Inhalten mit Hinweis „kein Ersatz für ärztliche Behandlung“.
   Beim Tagestipp (`partnerLine()` in `src/tips.js`): nur in der App, nie in Mitteilungen; nur an Tagen mit trüber Luft,
-  Ozon, vielen Pollen oder Kälte; nur im Umkreis von 45 km um Dornbirn; höchstens alle 3 Tage.
+  Ozon, vielen Pollen oder Kälte; nur im Umkreis von 45 km um Dornbirn; höchstens alle 3 Tage. Auf „Heute“ höchstens zwei Partner-Elemente: erscheint der Tagestipp-Hinweis, entfällt der Hinweis `hint-heute`.
 - Medizinische Texte: PubMed-Quellen mit DOI-Link, Evidenzstufe nennen (RCT, Metaanalyse, Beobachtungsstudie …),
   Nullbefunde erwähnen, Herstellerangaben von unabhängigen Belegen trennen, aktuellen Forschungsstand prüfen.
 - Standort nur nach ausdrücklicher Freischaltung per Häkchen; bleibt auf dem Gerät.

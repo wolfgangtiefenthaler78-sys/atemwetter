@@ -397,7 +397,9 @@ function goPartner(){ location.hash='heute'; show('heute'); const el = document.
 function renderHint(where, lead){
   const box = $('hint-'+where), p = STATE.partner || {};
   const on = p.showHints !== false && p.name && (p.hint || p.headline);
-  if(!on || LS.get('aw-hint-'+where) === todayKey()){ box.hidden = true; return; }
+  // Auf „Heute“ höchstens zwei Partner-Elemente: steht schon ein Hinweis im Tagestipp, entfällt dieser hier.
+  const dup = where==='heute' && !$('hint-dtip').hidden;
+  if(!on || dup || LS.get('aw-hint-'+where) === todayKey()){ box.hidden = true; return; }
   box.innerHTML = '';
   const tag = document.createElement('span'); tag.className='eyebrow'; tag.style.width='100%'; tag.textContent = 'Partner-Angebot · ' + p.name;
   const l = document.createElement('span'); l.className='lead'; l.textContent = lead;
@@ -653,6 +655,7 @@ function renderDtipPartner(t){
   const n = document.createElement('small'); n.className = 'muted'; n.style.width = '100%'; n.textContent = 'Eine Wellness-Ergänzung für deine Auszeit. Kein Ersatz für ärztliche Behandlung.';
   box.append(tag, tx, go, x, n);
   box.hidden = false;
+  $('hint-heute').hidden = true; // höchstens zwei Partner-Elemente auf „Heute“
 }
 function dtipHelp(){
   const pf = notePlatform(), h = $('dtip-on-help');
