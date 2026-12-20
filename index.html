@@ -329,10 +329,11 @@
     <div id="d-admin" class="dash-admin" hidden>
 
     <fieldset><legend>Tipp der Woche</legend>
-      <label class="check" for="d-tip-auto"><input type="checkbox" id="d-tip-auto"><span><b>Automatisch aus den Daten erstellen</b><br><small class="muted">Die App wählt jede Woche selbst einen passenden Tipp für jeden Ort. Er richtet sich nach Luft, Pollen, Kälte oder Ozon. Überschrift und Text unten werden dann nicht angezeigt.</small></span></label>
+      <label class="check" for="d-tip-auto"><input type="checkbox" id="d-tip-auto"><span><b>Automatisch aus den Daten erstellen</b><br><small class="muted">Die App erstellt den Tipp jeden Tag neu für jeden Ort. Er richtet sich nach Jahreszeit, Luft, Pollen, Kälte oder Ozon und nennt die Werte von heute. Überschrift und Text unten werden dann nicht angezeigt.</small></span></label>
       <label class="f">Überschrift<input id="d-tip-title" maxlength="90"></label>
       <label class="f">Text<textarea id="d-tip-text" maxlength="600"></textarea></label>
-      <div class="controls" style="justify-content:flex-start"><span class="status" id="d-suggest-status"></span></div>
+      <p class="muted" style="font-size:.85rem;margin:0">Ein eigener Text gilt 7 Tage ab dem Speichern. Danach zeigt die App wieder den automatischen Tipp.</p>
+      <div class="controls" style="justify-content:flex-start"><span class="status" id="d-tip-status"></span><span class="status" id="d-suggest-status"></span></div>
     </fieldset>
 
     <fieldset><legend>Partner-Box</legend>

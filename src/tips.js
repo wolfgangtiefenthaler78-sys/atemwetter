@@ -84,14 +84,44 @@ const GENERAL = [
   { title: 'Eine bewusste Auszeit', text: 'Ein paar ruhige Atemzüge am offenen Fenster. Oder ein kurzer Spaziergang in der Mittagspause. Kleine Auszeiten im Alltag tun deiner Gesundheit gut.' }
 ];
 
+// Allgemeine Tipps für die kalte Jahreszeit (November bis Februar), ohne feste Monatsnamen
+const WINTER = [
+  { title: 'Nebel im Tal, klare Luft am Berg', text: 'Im Winter liegt oft kalte Luft im Tal. Darüber ist es wärmer und sonnig. Dann bleiben Feinstaub und Abgase unten. Ein Ausflug in höhere Lagen tut gut. Lüfte kurz und kräftig, wenn sich der Nebel aufgelöst hat.' },
+  { title: 'Trockene Heizungsluft', text: 'Heizungsluft ist oft sehr trocken. Das kann Nase und Hals reizen. Lüfte mehrmals am Tag kurz und kräftig. Trink über den Tag verteilt genug.' }
+];
+
+/** Heutiges Datum in Österreich als "JJJJ-MM-TT". */
+export const viennaToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
+
+/** Kurze Sätze mit den Werten von heute, z. B. "Heute in Dornbirn: Luft gut (Index 18), früh -2 °C." */
+export function todayLine(day, placeName){
+  if(!day || typeof day.aqi_max !== 'number') return '';
+  const a = day.aqi_max, inv = day.inversion || {};
+  const q = a <= 20 ? 'gut' : a <= 40 ? 'recht gut' : a <= 60 ? 'mäßig' : a <= 80 ? 'schlecht' : 'sehr schlecht';
+  let s = 'Heute' + (placeName ? ' in ' + placeName : '') + ': Luft ' + q + ' (Index ' + a + ')' + (typeof inv.t2m === 'number' ? ', früh ' + fmt(inv.t2m).replace('-', '−') + '\u00a0°C.' : '.');
+  if(inv.level === 'stark') s += ' Am Morgen kaum Wind.';
+  let top = null;
+  Object.keys(POLLEN_NAMES).forEach(k => { const v = (day.pollen || {})[k] || 0, L = pollenLevel(k, v); if(L.i >= 2 && (!top || L.i > top.i)) top = { k, i: L.i }; });
+  if(top) s += ' Es fliegen ' + (top.i === 3 ? 'viele ' : 'einige ') + SEASON_BY[top.k].pn + '.';
+  return s;
+}
+
 /**
- * Automatischer Tipp der Woche aus Daten und Jahreszeit.
- * @param days  die nächsten Tage eines Ortes
- * @param week  ISO-Woche (für die Abwechslung der allgemeinen Tipps)
+ * Automatischer Tipp der Woche aus den Daten ab heute und der aktuellen Jahreszeit.
+ * Wird bei jedem Öffnen neu berechnet und endet mit den Werten von heute.
+ * @param days   alle Tage eines Ortes (vergangene Tage werden übersprungen)
+ * @param week   ISO-Woche (für die Abwechslung der allgemeinen Tipps)
+ * @param today  Datum "JJJJ-MM-TT" (Standard: heute in Österreich)
  */
-export function weeklyTip(days, placeName, week){
-  days = days || [];
-  const m = days[0] ? new Date(days[0].date + 'T12:00:00').getMonth() : new Date().getMonth();
+export function weeklyTip(days, placeName, week, today){
+  today = today || viennaToday();
+  const ahead = (days || []).filter(d => d && d.date >= today).slice(0, 7);
+  const base = topicTip(ahead, placeName, week, new Date(today + 'T12:00:00').getMonth());
+  const line = ahead[0] && ahead[0].date === today ? todayLine(ahead[0], placeName) : '';
+  return { title: base.title, text: base.text + (line ? '\n\n' + line : '') };
+}
+
+function topicTip(days, placeName, week, m){
   const inv = days.filter(d => d.inversion && d.inversion.level === 'stark').length;
   const bad = days.filter(d => d.aqi_max > 40).length;
   const cold = days.some(d => d.inversion && typeof d.inversion.t2m === 'number' && d.inversion.t2m < 0);
@@ -99,13 +129,26 @@ export function weeklyTip(days, placeName, week){
   const where = placeName ? ' in ' + placeName : '';
   const peaks = SEASON.filter(P => P.pot === 3 && P.pk.includes(m) && P.g !== 3);
   const spores = SEASON.filter(P => P.g === 3 && P.pk.includes(m));
-  if(bad >= 2 || inv >= 2) return { title: 'Trübe Luft im Tal: richtig lüften und bewegen', text: 'Diese Woche gibt es' + where + ' oft wenig Wind und mäßige Luft. Lüfte am besten zu Mittag. Geh auch zu Mittag ins Freie. Meide große Straßen. Die Werte für jeden Tag findest du unter „Heute“.' };
+  if(bad >= 2 || inv >= 2) return { title: 'Trübe Luft im Tal: richtig lüften und bewegen', text: 'In den nächsten Tagen gibt es' + where + ' oft wenig Wind und mäßige Luft. Lüfte am besten zu Mittag. Geh auch zu Mittag ins Freie. Meide große Straßen. Die Werte für jeden Tag findest du unter „Heute“.' };
   if(peaks.length) return { title: 'Starke Blüte im ' + MN[m] + ': ' + list(peaks.map(P => P.n)), text: 'Jetzt blühen meist am stärksten: ' + list(peaks.map(P => P.n)) + '. Mit Allergie: abends die Haare waschen. Kleidung nicht im Schlafzimmer ablegen. Lüften, wenn wenig Pollen fliegen. Wähle deine Arten im Allergie-Check. Dann passen deine Tagestipps genau.' };
   if(ozone) return { title: 'Sommerluft: Sport am Vormittag', text: 'An sonnigen Tagen steigt Ozon bis zum Nachmittag. Mach Sport draußen besser am Vormittag oder am Abend. Empfindliche Atemwege merken den Unterschied oft.' };
-  if(cold) return { title: 'Kalte Luft: sanft starten', text: 'Diese Woche wird es' + where + ' am Morgen frostig. Kalte, trockene Luft reizt empfindliche Atemwege. Vielen hilft ein Schal vor Mund und Nase. Langsam aufwärmen und durch die Nase atmen.' };
+  if(cold) return { title: 'Kalte Luft: sanft starten', text: 'In den nächsten Tagen wird es' + where + ' am Morgen frostig. Kalte, trockene Luft reizt empfindliche Atemwege. Vielen hilft ein Schal vor Mund und Nase. Langsam aufwärmen und durch die Nase atmen.' };
   if(spores.length) return { title: 'Schimmelpilzsporen im Sommer', text: 'Im Hochsommer fliegen viele Schimmelpilz-Sporen, zum Beispiel Alternaria. Vor allem an warmen, trockenen und windigen Tagen. Mit Allergie: Ernte-Arbeit und frisch gemähte Wiesen meiden.' };
+  const pool = [10, 11, 0, 1].includes(m) ? WINTER.concat(GENERAL) : GENERAL;
   const n = parseInt(String(week || isoWeek()).slice(-2), 10) || 0;
-  return GENERAL[n % GENERAL.length];
+  return pool[n % pool.length];
+}
+
+/** Ein von Hand eingetragener Tipp gilt 7 Tage ab dem Speichern. Danach erstellt die App ihn wieder automatisch. */
+export const MANUAL_DAYS = 7;
+export function manualTipUntil(tip){
+  if(!tip || tip.auto || (!tip.title && !tip.text) || !/^\d{4}-\d{2}-\d{2}$/.test(tip.date || '')) return null;
+  const d = new Date(tip.date + 'T12:00:00'); d.setDate(d.getDate() + MANUAL_DAYS - 1);
+  return d.toLocaleDateString('sv-SE');
+}
+export function manualTipActive(tip, today){
+  const until = manualTipUntil(tip); today = today || viennaToday();
+  return !!until && tip.date <= today && today <= until;
 }
 
 /**

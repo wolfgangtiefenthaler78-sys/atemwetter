@@ -1,7 +1,7 @@
 /* Atemwetter – Oberfläche. Daten und Speichern kommen über `api` (src/data.js). */
 import qrcode from 'qrcode-generator';
 import { POLLEN_NAMES, POLLEN_TH, LEVELS, pollenLevel, SEASON_GROUPS, SEASON, SEASON_BY, POT, MN, MS, phase } from './pollen.js';
-import { dailyTip, weeklyTip, isoWeek, partnerLine } from './tips.js';
+import { dailyTip, weeklyTip, isoWeek, partnerLine, manualTipActive, manualTipUntil } from './tips.js';
 import { createNotifier, loadSettings, saveSettings, platform as notePlatform } from './notify.js';
 export function startApp(D, api){
 const $ = id => document.getElementById(id);
@@ -345,12 +345,11 @@ $('as-to-allergie').addEventListener('click', ()=>{ location.hash='allergie'; sh
 /* ---------- Inhalte ---------- */
 function renderContent(){
   const tip = STATE.tip || {}, p = STATE.partner || {};
-  if(tip.auto || (!tip.title && !tip.text)){
-    // automatisch: je Woche und Ort einmal gewählt und auf dem Gerät gemerkt, damit er die ganze Woche gleich bleibt
-    const wk = isoWeek(), key = 'aw-wtip:' + wk + ':' + placeId;
-    let w = null; try { w = JSON.parse(LS.get(key) || 'null'); } catch(e){}
-    if(!w || !w.title){ w = weeklyTip(curDays(), curPlace().name, wk); LS.set(key, JSON.stringify(w)); }
-    $('tip-eyebrow').textContent = 'Tipp der Woche · automatisch für ' + curPlace().name;
+  const today = todayKey();
+  if(!manualTipActive(tip, today)){
+    // automatisch: bei jedem Öffnen aus den Werten ab heute und der aktuellen Jahreszeit berechnet
+    const w = weeklyTip(curDays(), curPlace().name, isoWeek(new Date(today + 'T12:00:00')), today);
+    $('tip-eyebrow').textContent = 'Tipp der Woche · ' + curPlace().name + ' · Stand ' + shortDay(today);
     $('tip-title').textContent = w.title; $('tip-text').textContent = w.text;
   } else {
     $('tip-eyebrow').textContent = 'Tipp der Woche';
@@ -492,6 +491,7 @@ $('start').addEventListener('click', ()=>{
 
 /* ---------- Dashboard ---------- */
 let isAdmin = false;
+let tipBefore = {};
 const F = {
   'd-tip-title':['tip','title'], 'd-tip-text':['tip','text'],
   'd-p-name':['partner','name'], 'd-p-head':['partner','headline'], 'd-p-text':['partner','text'],
@@ -502,6 +502,8 @@ function fillForm(){
   $('d-store').value = STATE.storeUrl || '';
   $('d-p-showhints').checked = (STATE.partner||{}).showHints !== false;
   $('d-tip-auto').checked = !!(STATE.tip||{}).auto;
+  tipBefore = { title: (STATE.tip||{}).title || '', text: (STATE.tip||{}).text || '' };
+  tipStatus();
   renderQR();
   const t = curDays()[todayIndex()];
   $('d-air').textContent = 'Letzte Aktualisierung: ' + new Date(AIR.updated).toLocaleString('de-AT',{dateStyle:'medium',timeStyle:'short'}) + ' · '+PLACES.length+' Orte' + (t?' · '+curPlace().name+' heute Index '+t.aqi_max+' ('+band(t.aqi_max).name+')':'');
@@ -512,6 +514,18 @@ function readForm(){
   STATE.storeUrl = $('d-store').value.trim();
   STATE.partner.showHints = $('d-p-showhints').checked;
   STATE.tip.auto = $('d-tip-auto').checked;
+  // Eigener Text gilt 7 Tage ab dem Speichern: Datum neu setzen, wenn er neu ist oder abgelaufen war
+  const t = STATE.tip;
+  if(!t.title && !t.text) t.date = '';
+  else if(!t.auto && (t.title !== tipBefore.title || t.text !== tipBefore.text || !manualTipActive(t))) t.date = todayKey();
+  tipBefore = { title: t.title, text: t.text };
+  tipStatus();
+}
+function tipStatus(){
+  const t = STATE.tip || {}, until = manualTipUntil(t);
+  $('d-tip-status').textContent = t.auto || (!t.title && !t.text) ? 'Die App zeigt den automatischen Tipp.'
+    : manualTipActive(t) ? 'Dein Text erscheint bis ' + shortDay(until) + '. Danach kommt wieder der automatische Tipp.'
+    : 'Dein Text ist abgelaufen. Die App zeigt den automatischen Tipp. Beim Speichern erscheint dein Text wieder 7 Tage.';
 }
 function renderQR(){
   const link = $('d-link').value.trim(), box = $('qr');
