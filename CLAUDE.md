@@ -19,7 +19,7 @@ Persönlicher Tagestipp, Partner-Box), Allergie (Pollen-Check, Auswahl und Blüh
 | Live-Daten für den genauen Standort (Web und Android) | `src/live.js` |
 | Android-Zusatz (Standort, Teilen, Selbst-Update) | `src/native.js` |
 | Pollen- und Sporenkatalog (Blühzeiten, Hauptblüte, Allergiepotenzial) | `src/pollen.js` |
-| Tagestipp und automatischer Tipp der Woche (gemeinsame Logik für App und Mitteilungen) | `src/tips.js` |
+| Tagestipp und automatischer Tipp der Woche (gemeinsame Logik für App, Mitteilungen und Edge Function `weekly-tip`) | `src/tips.js` (Kopie mit `src/pollen.js` in `supabase/functions/weekly-tip/`, nachgezogen von `scripts/sync_shared.mjs` bei `npm run build`; `npm run check` stoppt bei veralteter Kopie → Funktion neu bereitstellen) |
 | Morgen-Mitteilung: Steuerung je Plattform | `src/notify.js` (App: LocalNotifications, 28 Tage im Voraus geplant; Browser: Web-Push mit `src/sw.js` → `dist/sw.js`; ein-/ausschaltbar über „Jeden Morgen als Mitteilung“) |
 | Versand Web-Push (Schlüsselpaar in `app_secrets`, öffentlicher Teil in `content.push_public_key`) | Edge Function `supabase/functions/send-push` (in Supabase bereitgestellt, `verify_jwt` aus, Schutz über `app_secrets.cron_key`), ausgelöst von pg_cron alle 10 min (`atemwetter-push`). `scripts/send_push.mjs` + `push.yml` nur noch von Hand (Schlüssel anlegen). Nicht auf GitHub-Zeitpläne verlassen: die laufen verspätet oder gar nicht. |
 | Öffentliche Verbindungsdaten | `src/config.js` (nur URL + anon-Schlüssel) |
@@ -36,6 +36,11 @@ Persönlicher Tagestipp, Partner-Box), Allergie (Pollen-Check, Auswahl und Blüh
 - `air_days` – je Ort und Tag: `aqi_max`, `pm25`, `pm10`, `no2`, `o3_max`, `inversion`, `aqi_hourly`, `pollen`, `pollen_hourly`.
   Schreiben die Edge Function `daily-air` (Luft) und die GitHub-Action (Luft + Pollen), beide mit service_role. Alte Tage löscht `cleanup_air_days()`.
 - `content` – genau eine Zeile `id='main'`: `tip`, `partner`, `app_link`, `store_url`. Schreibt das Dashboard (Admins).
+  Ein eigener Tipp (`tip.title/text`, `tip.date`) gilt bis Sonntag der Woche, in der er gespeichert wurde; danach automatisch.
+- `weekly_tips` – Tipp der Woche je ISO-Woche und Ort (`week`, `place_id`, `title`, `text`), lesbar für alle.
+  Erstellt jeden Montag die Edge Function `weekly-tip` (service_role), ausgelöst von pg_cron `atemwetter-weekly-tip`
+  (05:20–10:20 UTC täglich) → `trigger_weekly_tip()`: nur wenn für die Woche noch nichts da ist und die Luftwerte von heute stehen.
+  Fehlt der Eintrag, rechnet die App selbst (einmal pro Woche und Ort, auf dem Gerät gemerkt). Neu berechnen: Funktion mit `?force=1`.
 - `partner_codes` – Partner-Codes mit Einlösungen, nur Admins. Zählen über `change_code_count()`.
 - `admins` – freigeschaltete Konten (Supabase-Auth-Nutzer-IDs).
 - `push_subscriptions` – Browser-Anmeldungen für die Morgen-Mitteilung (nur Empfangsadresse, Ort, Uhrzeit; keine Gesundheitsangaben).

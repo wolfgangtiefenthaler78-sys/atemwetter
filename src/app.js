@@ -1,7 +1,7 @@
 /* Atemwetter – Oberfläche. Daten und Speichern kommen über `api` (src/data.js). */
 import qrcode from 'qrcode-generator';
 import { POLLEN_NAMES, POLLEN_TH, LEVELS, pollenLevel, SEASON_GROUPS, SEASON, SEASON_BY, POT, MN, MS, phase } from './pollen.js';
-import { dailyTip, weeklyTip, isoWeek, partnerLine, manualTipActive, manualTipUntil } from './tips.js';
+import { dailyTip, weeklyTip, isoWeek, weekLabel, partnerLine, manualTipActive, manualTipUntil } from './tips.js';
 import { createNotifier, loadSettings, saveSettings, platform as notePlatform } from './notify.js';
 export function startApp(D, api){
 const $ = id => document.getElementById(id);
@@ -345,14 +345,21 @@ $('as-to-allergie').addEventListener('click', ()=>{ location.hash='allergie'; sh
 /* ---------- Inhalte ---------- */
 function renderContent(){
   const tip = STATE.tip || {}, p = STATE.partner || {};
-  const today = todayKey();
+  const today = todayKey(), wk = isoWeek(new Date(today + 'T12:00:00'));
   if(!manualTipActive(tip, today)){
-    // automatisch: bei jedem Öffnen aus den Werten ab heute und der aktuellen Jahreszeit berechnet
-    const w = weeklyTip(curDays(), curPlace().name, isoWeek(new Date(today + 'T12:00:00')), today);
-    $('tip-eyebrow').textContent = 'Tipp der Woche · ' + curPlace().name + ' · Stand ' + shortDay(today);
+    // automatisch: am Montag vom Server für die ganze Woche erstellt. Fehlt er (offline, neuer Ort),
+    // rechnet die App selbst – einmal pro Woche und Ort, danach bleibt er auf dem Gerät gleich.
+    const wt = STATE.weekTips && STATE.weekTips.week === wk ? STATE.weekTips.byPlace[placeId] : null;
+    let w = wt;
+    if(!w){
+      const key = 'aw-wtip2:' + wk + ':' + placeId;
+      try { w = JSON.parse(LS.get(key) || 'null'); } catch(e){}
+      if(!w || !w.title){ w = weeklyTip(curDays(), curPlace().name, wk, today); LS.set(key, JSON.stringify(w)); }
+    }
+    $('tip-eyebrow').textContent = 'Tipp der Woche · ' + weekLabel(wk) + ' · ' + curPlace().name;
     $('tip-title').textContent = w.title; $('tip-text').textContent = w.text;
   } else {
-    $('tip-eyebrow').textContent = 'Tipp der Woche';
+    $('tip-eyebrow').textContent = 'Tipp der Woche · ' + weekLabel(wk);
     $('tip-title').textContent = tip.title || '';
     $('tip-text').textContent = tip.text || '';
   }
@@ -514,7 +521,7 @@ function readForm(){
   STATE.storeUrl = $('d-store').value.trim();
   STATE.partner.showHints = $('d-p-showhints').checked;
   STATE.tip.auto = $('d-tip-auto').checked;
-  // Eigener Text gilt 7 Tage ab dem Speichern: Datum neu setzen, wenn er neu ist oder abgelaufen war
+  // Eigener Text gilt bis Sonntag: Datum neu setzen, wenn er neu ist oder abgelaufen war
   const t = STATE.tip;
   if(!t.title && !t.text) t.date = '';
   else if(!t.auto && (t.title !== tipBefore.title || t.text !== tipBefore.text || !manualTipActive(t))) t.date = todayKey();
@@ -523,9 +530,10 @@ function readForm(){
 }
 function tipStatus(){
   const t = STATE.tip || {}, until = manualTipUntil(t);
-  $('d-tip-status').textContent = t.auto || (!t.title && !t.text) ? 'Die App zeigt den automatischen Tipp.'
-    : manualTipActive(t) ? 'Dein Text erscheint bis ' + shortDay(until) + '. Danach kommt wieder der automatische Tipp.'
-    : 'Dein Text ist abgelaufen. Die App zeigt den automatischen Tipp. Beim Speichern erscheint dein Text wieder 7 Tage.';
+  const wt = STATE.weekTips && STATE.weekTips.week === isoWeek(new Date(todayKey() + 'T12:00:00')) ? STATE.weekTips.byPlace[placeId] : null;
+  $('d-tip-status').textContent = t.auto || (!t.title && !t.text) ? 'Die App zeigt den automatischen Tipp dieser Woche' + (wt ? ' (' + curPlace().name + ': „' + wt.title + '“).' : '.')
+    : manualTipActive(t) ? 'Dein Text erscheint bis ' + shortDay(until) + '. Ab Montag kommt wieder der automatische Tipp.'
+    : 'Dein Text ist abgelaufen. Die App zeigt den automatischen Tipp. Beim Speichern erscheint dein Text bis Sonntag.';
 }
 function renderQR(){
   const link = $('d-link').value.trim(), box = $('qr');
@@ -715,7 +723,7 @@ window.__AW.rerender = () => { renderAll(); renderPlaces(); };
 window.__AW.setPlace = (id, auto) => setPlace(id, auto);
 window.__AW.setState = (st) => {
   if(!st) return;
-  if(st.tip) STATE.tip = st.tip; if(st.partner) STATE.partner = st.partner; if(st.appLink) STATE.appLink = st.appLink; if(st.pushKey) STATE.pushKey = st.pushKey;
+  if(st.tip) STATE.tip = st.tip; if(st.weekTips) STATE.weekTips = st.weekTips; if(st.partner) STATE.partner = st.partner; if(st.appLink) STATE.appLink = st.appLink; if(st.pushKey) STATE.pushKey = st.pushKey;
   renderContent(); renderAll(); if(!running) renderHint('atmen','Lust auf eine längere Atempause?');
 };
 function setPlace(id, auto){

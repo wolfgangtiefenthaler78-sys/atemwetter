@@ -1,5 +1,6 @@
 /* Atemwetter – Tagestipp und automatischer Tipp der Woche.
-   Reine Logik ohne Bildschirmzugriff: wird von der App, vom Service Worker (Mitteilungen im Browser)
+   Reine Logik ohne Bildschirmzugriff: wird von der App, vom Service Worker (Mitteilungen im Browser),
+   von der Edge Function „weekly-tip“ (Kopie, siehe scripts/sync_shared.mjs)
    und für die geplanten Mitteilungen der Android- und iPhone-App verwendet.
    Persönliche Angaben (Profil, Allergien) bleiben auf dem Gerät; der Server kennt sie nicht. */
 import { POLLEN_NAMES, pollenLevel, SEASON, SEASON_BY, MN } from './pollen.js';
@@ -93,22 +94,25 @@ const WINTER = [
 /** Heutiges Datum in Österreich als "JJJJ-MM-TT". */
 export const viennaToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
 
-/** Kurze Sätze mit den Werten von heute, z. B. "Heute in Dornbirn: Luft gut (Index 18), früh -2 °C." */
-export function todayLine(day, placeName){
-  if(!day || typeof day.aqi_max !== 'number') return '';
-  const a = day.aqi_max, inv = day.inversion || {};
-  const q = a <= 20 ? 'gut' : a <= 40 ? 'recht gut' : a <= 60 ? 'mäßig' : a <= 80 ? 'schlecht' : 'sehr schlecht';
-  let s = 'Heute' + (placeName ? ' in ' + placeName : '') + ': Luft ' + q + ' (Index ' + a + ')' + (typeof inv.t2m === 'number' ? ', früh ' + fmt(inv.t2m).replace('-', '−') + '\u00a0°C.' : '.');
-  if(inv.level === 'stark') s += ' Am Morgen kaum Wind.';
-  let top = null;
-  Object.keys(POLLEN_NAMES).forEach(k => { const v = (day.pollen || {})[k] || 0, L = pollenLevel(k, v); if(L.i >= 2 && (!top || L.i > top.i)) top = { k, i: L.i }; });
-  if(top) s += ' Es fliegen ' + (top.i === 3 ? 'viele ' : 'einige ') + SEASON_BY[top.k].pn + '.';
-  return s;
+/** Montag und Sonntag einer ISO-Woche ("2026-W52") als "JJJJ-MM-TT". */
+export function weekRange(week){
+  const y = +String(week).slice(0, 4), w = +String(week).slice(-2);
+  const jan4 = new Date(Date.UTC(y, 0, 4)), mon = new Date(jan4);
+  mon.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() || 7) - 1) + (w - 1) * 7);
+  const sun = new Date(mon); sun.setUTCDate(mon.getUTCDate() + 6);
+  return { monday: mon.toISOString().slice(0, 10), sunday: sun.toISOString().slice(0, 10) };
+}
+/** Woche zum Lesen, z. B. "21.–27. Dezember" oder "28. Dezember – 3. Jänner". */
+export function weekLabel(week){
+  const { monday, sunday } = weekRange(week);
+  const d1 = +monday.slice(8), m1 = +monday.slice(5, 7) - 1, d2 = +sunday.slice(8), m2 = +sunday.slice(5, 7) - 1;
+  return m1 === m2 ? d1 + '.–' + d2 + '. ' + MN[m2] : d1 + '. ' + MN[m1] + ' – ' + d2 + '. ' + MN[m2];
 }
 
 /**
  * Automatischer Tipp der Woche aus den Daten ab heute und der aktuellen Jahreszeit.
- * Wird bei jedem Öffnen neu berechnet und endet mit den Werten von heute.
+ * Wird am Montag einmal für die ganze Woche erstellt (Edge Function „weekly-tip“, Tabelle weekly_tips).
+ * Die App rechnet nur selbst, wenn für ihren Ort noch kein Tipp gespeichert ist.
  * @param days   alle Tage eines Ortes (vergangene Tage werden übersprungen)
  * @param week   ISO-Woche (für die Abwechslung der allgemeinen Tipps)
  * @param today  Datum "JJJJ-MM-TT" (Standard: heute in Österreich)
@@ -116,9 +120,7 @@ export function todayLine(day, placeName){
 export function weeklyTip(days, placeName, week, today){
   today = today || viennaToday();
   const ahead = (days || []).filter(d => d && d.date >= today).slice(0, 7);
-  const base = topicTip(ahead, placeName, week, new Date(today + 'T12:00:00').getMonth());
-  const line = ahead[0] && ahead[0].date === today ? todayLine(ahead[0], placeName) : '';
-  return { title: base.title, text: base.text + (line ? '\n\n' + line : '') };
+  return topicTip(ahead, placeName, week || isoWeek(new Date(today + 'T12:00:00')), new Date(today + 'T12:00:00').getMonth());
 }
 
 function topicTip(days, placeName, week, m){
@@ -129,22 +131,20 @@ function topicTip(days, placeName, week, m){
   const where = placeName ? ' in ' + placeName : '';
   const peaks = SEASON.filter(P => P.pot === 3 && P.pk.includes(m) && P.g !== 3);
   const spores = SEASON.filter(P => P.g === 3 && P.pk.includes(m));
-  if(bad >= 2 || inv >= 2) return { title: 'Trübe Luft im Tal: richtig lüften und bewegen', text: 'In den nächsten Tagen gibt es' + where + ' oft wenig Wind und mäßige Luft. Lüfte am besten zu Mittag. Geh auch zu Mittag ins Freie. Meide große Straßen. Die Werte für jeden Tag findest du unter „Heute“.' };
+  if(bad >= 2 || inv >= 2) return { title: 'Trübe Luft im Tal: richtig lüften und bewegen', text: 'Diese Woche gibt es' + where + ' oft wenig Wind und mäßige Luft. Lüfte am besten zu Mittag. Geh auch zu Mittag ins Freie. Meide große Straßen. Die Werte für jeden Tag findest du unter „Heute“.' };
   if(peaks.length) return { title: 'Starke Blüte im ' + MN[m] + ': ' + list(peaks.map(P => P.n)), text: 'Jetzt blühen meist am stärksten: ' + list(peaks.map(P => P.n)) + '. Mit Allergie: abends die Haare waschen. Kleidung nicht im Schlafzimmer ablegen. Lüften, wenn wenig Pollen fliegen. Wähle deine Arten im Allergie-Check. Dann passen deine Tagestipps genau.' };
   if(ozone) return { title: 'Sommerluft: Sport am Vormittag', text: 'An sonnigen Tagen steigt Ozon bis zum Nachmittag. Mach Sport draußen besser am Vormittag oder am Abend. Empfindliche Atemwege merken den Unterschied oft.' };
-  if(cold) return { title: 'Kalte Luft: sanft starten', text: 'In den nächsten Tagen wird es' + where + ' am Morgen frostig. Kalte, trockene Luft reizt empfindliche Atemwege. Vielen hilft ein Schal vor Mund und Nase. Langsam aufwärmen und durch die Nase atmen.' };
+  if(cold) return { title: 'Kalte Luft: sanft starten', text: 'Diese Woche wird es' + where + ' am Morgen frostig. Kalte, trockene Luft reizt empfindliche Atemwege. Vielen hilft ein Schal vor Mund und Nase. Langsam aufwärmen und durch die Nase atmen.' };
   if(spores.length) return { title: 'Schimmelpilzsporen im Sommer', text: 'Im Hochsommer fliegen viele Schimmelpilz-Sporen, zum Beispiel Alternaria. Vor allem an warmen, trockenen und windigen Tagen. Mit Allergie: Ernte-Arbeit und frisch gemähte Wiesen meiden.' };
   const pool = [10, 11, 0, 1].includes(m) ? WINTER.concat(GENERAL) : GENERAL;
   const n = parseInt(String(week || isoWeek()).slice(-2), 10) || 0;
   return pool[n % pool.length];
 }
 
-/** Ein von Hand eingetragener Tipp gilt 7 Tage ab dem Speichern. Danach erstellt die App ihn wieder automatisch. */
-export const MANUAL_DAYS = 7;
+/** Ein von Hand eingetragener Tipp gilt bis zum Sonntag der Woche, in der er gespeichert wurde. Ab Montag kommt wieder der automatische. */
 export function manualTipUntil(tip){
   if(!tip || tip.auto || (!tip.title && !tip.text) || !/^\d{4}-\d{2}-\d{2}$/.test(tip.date || '')) return null;
-  const d = new Date(tip.date + 'T12:00:00'); d.setDate(d.getDate() + MANUAL_DAYS - 1);
-  return d.toLocaleDateString('sv-SE');
+  return weekRange(isoWeek(new Date(tip.date + 'T12:00:00'))).sunday;
 }
 export function manualTipActive(tip, today){
   const until = manualTipUntil(tip); today = today || viennaToday();

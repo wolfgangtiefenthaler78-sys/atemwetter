@@ -5,6 +5,7 @@
    Inhalte und Partner-Codes. */
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, DEFAULT_PLACE } from './config.js';
+import { isoWeek } from './tips.js';
 
 const CACHE_KEY = 'aw-cache-v1';
 const enabled = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
@@ -55,15 +56,21 @@ export async function loadAll(){
   if(enabled){
     try {
       const since = viennaDate(-1);
-      const [pl, dy, ct] = await Promise.all([
+      const week = isoWeek(new Date(viennaDate(0) + 'T12:00:00'));
+      const [pl, dy, ct, wt] = await Promise.all([
         sb.from('places').select('id,name,region,lat,lon,elev,sort').eq('active', true).order('sort'),
         sb.from('air_days').select('*').gte('date', since).order('date'),
-        sb.from('content').select('*').eq('id', 'main').maybeSingle()
+        sb.from('content').select('*').eq('id', 'main').maybeSingle(),
+        sb.from('weekly_tips').select('place_id,title,text').eq('week', week)
       ]);
       if(pl.error) throw pl.error; if(dy.error) throw dy.error; if(ct.error) throw ct.error;
       const today = viennaDate(0);
       const days = dy.data.filter(d => d.date >= today || !dy.data.some(x => x.place_id === d.place_id && x.date >= today));
       const state = stateFromRow(ct.data || {});
+      // Tipp der Woche, am Montag vom Server für jeden Ort erstellt (fehlt er, rechnet die App selbst)
+      if(!wt.error && wt.data && wt.data.length){
+        state.weekTips = { week, byPlace: Object.fromEntries(wt.data.map(r => [r.place_id, { title: r.title, text: r.text }])) };
+      }
       if(!days.length){
         // Noch keine Tageswerte in der Datenbank (z. B. vor dem ersten Lauf): letzter gespeicherter Stand oder Schnappschuss.
         const c = cache.get(), snap = c ? null : await loadSnapshot();
