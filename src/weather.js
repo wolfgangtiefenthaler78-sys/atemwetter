@@ -1,12 +1,16 @@
 /* Atemwetter – Wetterdaten, Regen-Kurzfrist und UV-Index für einen Ort (GeoSphere Austria, CC BY 4.0). Ohne Bildschirmzugriff.
-   Zwei kleine Abrufe je Ort, zusammen etwa 6 KB:
+   Vier kleine Abrufe je Ort, zusammen etwa 8 KB:
+   - Messwerte „tawes-v1-10min“: nächste Messstation, alle 10 Minuten (nur Österreich und direkt daneben)
    - Kurzfrist „nowcast-v1-15min-1km“: Regen, Temperatur, Wind alle 15 Minuten für rund 3 Stunden (Österreich und Umgebung)
    - Vorhersage „nwp-v2-1h-1km“: stündlich für rund 2,5 Tage (bis ca. 51,5° N)
+   - Wahrscheinlichkeit „ensemble-v2-1h-1km“: Regen aus vielen Rechenläufen; 10 %, 50 % und 90 % der Läufe liegen unter p10, p50, p90
    Stromsparen: kein Zeitgeber. Neu geladen wird nur bei sichtbarer App und erst, wenn es neue Werte geben kann
    (Kurzfrist je Viertelstunde einmal, Vorhersage alle 2 Stunden); dazwischen gilt der Stand auf dem Gerät. */
+import { STATIONS } from './stations.js';
+
 const BASE = 'https://dataset.api.hub.geosphere.at/v1/timeseries/forecast/';
-const NOW = 'nowcast-v1-15min-1km', FC = 'nwp-v2-1h-1km';
-const TZ = 'Europe/Vienna', MIN = 60000, HOUR = 3600000, KEY = 'aw-wx1';
+const NOW = 'nowcast-v1-15min-1km', FC = 'nwp-v2-1h-1km', ENS = 'ensemble-v2-1h-1km', ST = 'https://dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min';
+const TZ = 'Europe/Vienna', MIN = 60000, HOUR = 3600000, KEY = 'aw-wx2';
 const FC_MS = 2 * HOUR, RETRY_MS = 2 * MIN, KEEP = 4;
 export const DRY = 0.1;                      // mm pro Stunde: darunter gilt es als trocken
 
@@ -39,13 +43,27 @@ export function uvClear(t, lat, lon, elev){
 }
 /** UV-Index für die Stunde bis t. Wolken: aus der vorhergesagten Sonnenstrahlung im Vergleich zu klarem Himmel (Haurwitz). */
 export function uvHour(t, lat, lon, elev, ssrd){
-  const clear = uvClear(t - HOUR / 2, lat, lon, elev);
-  if(ssrd == null) return clear;
+  const clear = uvClear(t - HOUR / 2, lat, lon, elev), k = sunShare(t, lat, lon, ssrd);
+  return ssrd == null ? clear : clear * Math.sqrt(k || 0);   // UV geht durch Wolken besser als Licht (an 1.900 Stunden geprüft)
+}
+/** Anteil der Sonnenstrahlung, der in der Stunde bis t durch die Wolken kommt (0 bis 1). Bei Nacht und Dämmerung null. */
+export function sunShare(t, lat, lon, ssrd){
+  if(ssrd == null) return null;
   let g = 0; for(let m = 5; m < 60; m += 10){ const mu = sun(t - m * MIN, lat, lon).mu; if(mu > 0) g += 1098 * mu * Math.exp(-0.057 / mu) / 6; }
-  return g < 5 ? 0 : clear * Math.sqrt(Math.min(1, Math.max(0, ssrd) / g));   // UV geht durch Wolken besser als Licht (an 1.900 Stunden geprüft)
+  return g < 5 ? null : Math.min(1, Math.max(0, ssrd) / g);
 }
 
 /* ---------- Laden und Merken ---------- */
+try { localStorage.removeItem('aw-wx1'); } catch(e){}     // alter Zwischenspeicher
+/** Nächste Messstation: höchstens 12 km entfernt und auf ähnlicher Seehöhe, sonst passen die Werte nicht zum Ort. */
+export function station(p){
+  let best = null, bd = 12;
+  for(const s of STATIONS){
+    const d = Math.hypot((s[2] - p.lat) * 111.2, (s[3] - p.lon) * 111.2 * Math.cos(rad(p.lat)));
+    if(d < bd && Math.abs(s[4] - (p.elev || s[4])) <= 150){ bd = d; best = s; }
+  }
+  return best && { id: best[0], name: best[1] };
+}
 const store = {
   all(){ try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ return {}; } },
   get(k){ return store.all()[k] || {}; },
@@ -62,8 +80,8 @@ export async function getData(url, kind){
     return await r[kind || 'json']();
   } finally { clearTimeout(timer); }
 }
-async function series(set, params, ll, start){
-  const d = await getData(BASE + set + '?parameters=' + params + '&lat_lon=' + ll + (start ? '&start=' + start : '') + '&output_format=geojson');
+async function series(set, params, ll, start, end){
+  const d = await getData(BASE + set + '?parameters=' + params + '&lat_lon=' + ll + (start ? '&start=' + start : '') + (end ? '&end=' + end : '') + '&output_format=geojson');
   const P = d.features[0].properties.parameters, out = { ref: Date.parse(d.reference_time), t: d.timestamps.map(x => Date.parse(x)) };
   for(const k in P) out[k] = P[k].data;
   return out;
@@ -71,6 +89,8 @@ async function series(set, params, ll, start){
 // Neue Kurzfrist-Werte gibt es zu jeder Viertelstunde; der Dienst ist direkt danach überlastet, darum erst 2 Minuten später neu laden
 export const slot = () => Math.floor((Date.now() - 2 * MIN) / (15 * MIN));
 // Datenschutz: wie bei den Luftwerten nur auf 0,01° (rund 1 km) gerundet
+const iso = t => new Date(t).toISOString().slice(0, 13) + ':00';
+const stSlot = () => Math.floor((Date.now() - 4 * MIN) / (10 * MIN));   // Messwerte sind etwa 4 Minuten nach der vollen Zehn da
 const llOf = p => p.lat.toFixed(2) + ',' + p.lon.toFixed(2);
 const busy = {};
 let notify = () => {};
@@ -83,7 +103,7 @@ export const cached = p => store.get(llOf(p));
 /** Holt nur, was fehlt oder veraltet ist. Gleichzeitige Aufrufe für denselben Ort teilen sich einen Abruf. */
 export function load(p, retry){
   const ll = llOf(p);
-  if(retry) store.set(ll, { nowErr: 0, fcErr: 0 });
+  if(retry) store.set(ll, { nowErr: 0, fcErr: 0, ensErr: 0, stErr: 0 });
   return busy[ll] || (busy[ll] = refresh(p, ll).finally(() => { delete busy[ll]; }));
 }
 async function refresh(p, ll){
@@ -95,13 +115,21 @@ async function refresh(p, ll){
     .then(d => store.set(ll, { now: Object.assign(d, { slot: slot(), at: Date.now() }), nowErr: 0 }), e => store.set(ll, e.outside ? { nowOut: Date.now() } : { nowErr: Date.now() })));
   if(fcOld && again('fc')){
     // ab heute 0 Uhr anfragen (die Schnittstelle beginnt frühestens beim letzten Rechenlauf); frühere Stunden von heute bleiben erhalten
-    const l = local(now), start = new Date(now - l.hour * HOUR).toISOString().slice(0, 13) + ':00';
+    const l = local(now), start = iso(now - l.hour * HOUR);
     jobs.push(series(FC, '2t,2r,10u,10v,10fg,tp,sf,tcc,ssrd', ll, start).then(d => {
       const o = c.fc, keep = o ? o.t.map((t, i) => i).filter(i => o.t[i] < d.t[0] && local(o.t[i]).date === l.date) : [];
       if(keep.length) for(const k in d) if(Array.isArray(d[k]) && Array.isArray(o[k])) d[k] = keep.map(i => o[k][i]).concat(d[k]);
       store.set(ll, { fc: Object.assign(d, { at: Date.now() }), fcErr: 0 });
     }).catch(e => store.set(ll, e.outside ? { fcOut: Date.now() } : { fcErr: Date.now() })));
   }
+  if(!(c.ens && now - c.ens.at < FC_MS) && !(c.fcOut && now - c.fcOut < 30 * 86400000) && again('ens')) jobs.push(series(ENS, 'tp_p10,tp_p50,tp_p90', ll, iso(now), iso(now + 16 * HOUR))
+    .then(d => store.set(ll, { ens: Object.assign(d, { at: Date.now() }), ensErr: 0 }), () => store.set(ll, { ensErr: Date.now() })));
+  const s = station(p);
+  if(s && !(c.st && c.st.id === s.id && c.st.slot === stSlot()) && again('st')) jobs.push(getData(ST + '?parameters=TL,RF,FF,FFX,RR,RRM,SO&station_ids=' + s.id + '&output_format=geojson').then(d => {
+    const P = d.features[0].properties.parameters, o = { id: s.id, name: s.name, t: Date.parse(d.timestamps[0]), slot: stSlot() };
+    for(const k in P) o[k] = P[k].data[0];
+    store.set(ll, { st: o, stErr: 0 });
+  }).catch(() => store.set(ll, { stErr: Date.now() })));
   await Promise.all(jobs.map(j => j.then(() => notify())));
   return store.get(ll);
 }
@@ -142,19 +170,26 @@ export function build(p, c, at){
     const t = f.t[i], j = i + 1; if(f.t[j] - t !== HOUR) continue;
     const mm = Math.max(0, num(f.tp[j]) || 0), sf = Math.max(0, num(f.sf[j]) || 0), l = local(t);
     H.push({ t, date: l.date, hour: l.hour, temp: num(f['2t'][i]), rh: num(f['2r'][i]), wind: Math.hypot(f['10u'][i] || 0, f['10v'][i] || 0), gust: num(f['10fg'][j]),
-      mm, type: sf > mm * 0.7 ? 'snow' : sf > mm * 0.2 ? 'mix' : 'rain', tcc: num(f.tcc[j]), day: sun(t + HOUR / 2, p.lat, p.lon).mu > 0, uv: uvHour(f.t[j], p.lat, p.lon, p.elev, num(f.ssrd[j])) });
+      mm, type: sf > mm * 0.7 ? 'snow' : sf > mm * 0.2 ? 'mix' : 'rain', tcc: num(f.tcc[j]), sun: sunShare(f.t[j], p.lat, p.lon, num(f.ssrd[j])), day: sun(t + HOUR / 2, p.lat, p.lon).mu > 0, uv: uvHour(f.t[j], p.lat, p.lon, p.elev, num(f.ssrd[j])) });
   }
-  // Wo die genauere Kurzfrist reicht, gilt sie auch in der Stundenliste. Ihr Temperatur-Unterschied klingt danach über 6 Stunden aus (kein Sprung).
-  if(n && f){
-    const raw = t => num(f['2t'][f.t.indexOf(t)]), last = H.filter(h => n.t.includes(h.t) && num(n.t2m[n.t.indexOf(h.t)]) != null).pop();
-    if(last){ const d = n.t2m[n.t.indexOf(last.t)] - raw(last.t); H.forEach(h => { const k = (h.t - last.t) / HOUR; if(k > 0 && k < 6 && h.temp != null) h.temp += d * (1 - k / 6); }); }
-    const first = n.t.findIndex((t, i) => num(n.t2m[i]) != null), h0 = first < 0 ? null : H.find(h => h.t < n.t[first] && h.t + HOUR > n.t[first]);
-    if(h0) h0.temp = n.t2m[first];
-  }
+  // Messwerte der nächsten Station, sonst die Kurzfrist: Der Unterschied zur Vorhersage klingt über 8 Stunden aus (kein Sprung).
+  const m = c.st && at - c.st.t < 40 * MIN && num(c.st.TL) != null ? c.st : null;
+  const t0 = m ? m.TL : q.length >= 3 ? q[0].temp : null, h0 = H.find(h => h.t <= at && h.t + HOUR > at);
+  if(t0 != null && h0 && h0.temp != null){ const d = t0 - h0.temp; H.forEach(h => { const k = (h.t - h0.t) / HOUR; if(k >= 0 && k < 8 && h.temp != null) h.temp += d * (1 - k / 8); }); }
+  // Dünne hohe Wolken zählen kaum: Bei Tag gilt, wie viel Sonne trotz Wolken durchkommt.
+  for(const h of H) if(h.sun != null && h.tcc != null) h.tcc = Math.min(h.tcc, 120 * (1 - h.sun));
   if(n) for(const h of H){
-    const i = n.t.indexOf(h.t); if(i >= 0 && num(n.t2m[i]) != null) h.temp = n.t2m[i];
-    const four = [1, 2, 3, 4].map(k => n.t.indexOf(h.t + k * 15 * MIN));
-    if(four.every(k => k >= 0)){ h.mm = four.reduce((s, k) => s + Math.max(0, num(n.rr[k]) || 0), 0); const w = four.find(k => n.rr[k] > 0); if(w != null) h.type = PT[n.pt[w]] || h.type; }
+    const four = [1, 2, 3, 4].map(k => n.t.indexOf(h.t + k * 15 * MIN)).filter(k => k >= 0);
+    if(four.length === 4 || (four.length && h.t <= at && h.t + HOUR > at)){ h.near = true; h.mm = four.reduce((s, k) => s + Math.max(0, num(n.rr[k]) || 0), 0); const w = four.find(k => n.rr[k] > 0); if(w != null) h.type = PT[n.pt[w]] || h.type; }
+  }
+  // Menge und Wahrscheinlichkeit: die ersten 3 Stunden aus Radar und Messung, danach aus vielen Rechenläufen
+  const e = c.ens;
+  for(const h of H){
+    const i = e ? e.t.indexOf(h.t + HOUR) : -1, p10 = i < 0 ? null : num(e.tp_p10[i]), p50 = i < 0 ? null : num(e.tp_p50[i]), p90 = i < 0 ? null : num(e.tp_p90[i]);
+    const soon = h.t < at + HOUR / 2;
+    if(h.near) h.prob = h.mm >= DRY ? (p10 >= DRY ? 90 : 50) : p90 >= DRY && !soon ? 10 : 0;
+    else h.prob = p90 == null ? null : p10 >= DRY ? 90 : p50 >= DRY ? 50 : p90 >= DRY ? 10 : 0;
+    h.rain = h.prob === 0 ? 0 : h.prob === 10 ? p90 : h.near || h.prob == null ? h.mm : p50;      // bei „möglich“: so viel höchstens
   }
   out.hours = H.filter(h => h.t > at - HOUR);
   if(f && out.hours.length) out.at = out.at || f.at;
@@ -164,7 +199,13 @@ export function build(p, c, at){
   if(cur || q0){
     const o = { mm: q0 ? q0.mm : cur.mm, type: q0 ? q0.type : cur.type, tcc: cur ? cur.tcc : null, day: sun(at, p.lat, p.lon).mu > 0 };
     const pick = k => q0 && q0[k] != null ? q0[k] : cur ? cur[k] : null;
-    out.now = Object.assign(sky(o), { temp: pick('temp'), wind: pick('wind'), gust: pick('gust'), rh: pick('rh') });
+    out.now = { temp: pick('temp'), wind: pick('wind'), gust: pick('gust'), rh: pick('rh') };
+    if(m){                                              // echte Messwerte gehen vor
+      out.now = { temp: m.TL, wind: num(m.FF), gust: num(m.FFX), rh: num(m.RF), rr: num(m.RR), st: m.name, t: m.t };
+      if(num(m.RR) != null){ const wet = m.RR > 0 || num(m.RRM) > 1; o.mm = wet ? Math.max(DRY, m.RR * 6) : 0; }
+      if(num(m.SO) != null && sun(at, p.lat, p.lon).mu > 0.1) o.tcc = m.SO >= 480 ? 10 : m.SO >= 90 ? 40 : Math.max(75, o.tcc || 0);   // gemessene Sonnenscheindauer in 10 Minuten
+    }
+    Object.assign(out.now, sky(o));
   }
 
   // Tage: Tiefst- und Höchstwert, Regen, UV
@@ -192,19 +233,22 @@ export function build(p, c, at){
   return out;
 }
 
-/** Ein Satz zum Regen der nächsten Stunden. */
+/** Ein Satz zum Regen der nächsten 12 Stunden. */
 export function rainText(w){
-  const hm = t => local(t).time + ' Uhr', q = w.rain, name = x => ({ snow: 'Schneefall', mix: 'Schneeregen', ice: 'gefrierender Regen' })[x] || 'Regen';
-  if(q){
-    const wet = q.map(x => x.mm >= DRY), i = wet.indexOf(true), ice = q.some((x, k) => wet[k] && x.type === 'ice') ? ' Vorsicht, es kann glatt sein.' : '';
-    if(i < 0) return 'Bis ' + hm(q[q.length - 1].t) + ' bleibt es trocken.';
-    const e = wet.indexOf(false, i), end = e < 0 ? '' : ' Er endet etwa um ' + hm(q[e - 1].t) + '.';
-    const what = name(q[i].type), cap = what[0].toUpperCase() + what.slice(1);
-    return (i === 0 ? 'Gerade gibt es ' + (what === 'gefrierender Regen' ? 'gefrierenden Regen' : what) + '.' : cap + ' beginnt etwa um ' + hm(q[i].t - 15 * MIN) + '.') + end + ice;
-  }
   const h = w.hours.slice(0, 12); if(!h.length) return '';
-  const k = h.findIndex(x => x.mm >= 0.2);
-  return k < 0 ? 'In den nächsten 12 Stunden bleibt es meist trocken.' : k === 0 ? 'In dieser Stunde ist ' + name(h[0].type) + ' möglich.' : name(h[k].type) + ' ist ab etwa ' + h[k].hour + ' Uhr möglich.';
+  const hr = t => local(t).hour + ' Uhr', end = hr(h[h.length - 1].t + HOUR), likely = x => x.rain >= DRY && x.prob !== 10;
+  const mmT = x => (x < 10 ? Math.round(x * 10) / 10 : Math.round(x)).toLocaleString('de-AT') + ' mm';
+  const parts = [];                                      // zusammenhängende Regenzeiten
+  h.forEach((x, i) => { if(!likely(x)) return; const l = parts[parts.length - 1]; if(l && l[1] === i - 1) l[1] = i; else parts.push([i, i]); });
+  if(parts.length){
+    const names = { snow: 'Schnee', mix: 'Schneeregen', ice: 'Gefrierender Regen' }, kinds = [...new Set(h.filter(likely).map(x => names[x.type] || 'Regen'))];
+    const name = kinds.length > 1 ? 'Regen oder Schnee' : kinds[0], sum = h.reduce((s, x) => s + (likely(x) ? x.rain : 0), 0);
+    const when = ([a, b]) => a === 0 ? (b === h.length - 1 ? 'bis nach ' : 'bis etwa ') + hr(h[b].t + HOUR) : b === h.length - 1 ? 'ab ' + hr(h[a].t) : 'von ' + local(h[a].t).hour + ' bis ' + hr(h[b].t + HOUR);
+    const text = parts.length < 3 ? parts.map(when).join(' und ') : 'mit Pausen ' + (parts[0][0] ? 'ab ' + hr(h[parts[0][0]].t) : 'bis ' + hr(h[parts[parts.length - 1][1]].t + HOUR));
+    return name + ' ' + text + '. Zusammen etwa ' + mmT(sum) + '.' + (h.some(x => likely(x) && x.type === 'ice') ? ' Vorsicht, es kann glatt sein.' : '');
+  }
+  const m = h.findIndex(x => x.prob === 10);
+  return m >= 0 ? 'Etwas Regen ist ' + (m ? 'ab ' + hr(h[m].t) : 'jetzt') + ' möglich.' : 'Kein Regen bis ' + end + '.';
 }
 
 /** Stufen und Schutz nach der Weltgesundheitsorganisation (WHO). */

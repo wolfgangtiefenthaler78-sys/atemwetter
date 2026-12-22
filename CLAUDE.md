@@ -7,7 +7,7 @@ Erkläre Änderungen in Alltagssprache, ohne Fachjargon, und sag am Ende, was er
 Kostenlose Atem- und Luftqualitäts-App für Österreich, Deutschland, die Schweiz und Liechtenstein (Schwerpunkt Rheintal) unter neutralem Namen, MAYOKA als Partner.
 Ziel: Reichweite für MAYOKA über Ärzte, Selbsthilfegruppen, Kneippvereine und Unternehmen.
 Ansichten: Heute (Luftqualitätsindex, Schadstoffe vs. WHO 2021, Luftaustausch, Pollen, Tagesverlauf, Tipp der Woche,
-Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt, Regen der nächsten 3 Stunden, Regenradar, 24 Stunden, UV-Index, Tage), Allergie (Pollen-Check, Auswahl und Blühkalender mit rund 30 Pollen- und Sporenarten), Atmen (vier geführte Übungen mit Evidenz-Etikett), COPD, Asthma. Dashboard „Verwaltung“ für Admins.
+Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 Stunden kompakt, Regenradar 12 Stunden, UV-Index, Tage), Allergie (Pollen-Check, Auswahl und Blühkalender mit rund 30 Pollen- und Sporenarten), Atmen (vier geführte Übungen mit Evidenz-Etikett), COPD, Asthma. Dashboard „Verwaltung“ für Admins.
 
 ## Aufbau
 | Teil | Ort |
@@ -18,6 +18,7 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt, Regen der nä
 | Datenzugriff Supabase, Login, Speichern | `src/data.js` |
 | Live-Daten für den genauen Standort (Web und Android) | `src/live.js` |
 | Wetter: Abruf, Zwischenspeicher, UV-Index, Auswertung (ohne Bildschirmzugriff) | `src/weather.js` |
+| Messstationen (Nummer, Name, Lage) | `src/stations.js` |
 | Ansicht „Wetter“ und Wetterzeile auf „Heute“ | `src/weather-ui.js` |
 | Regenradar-Karte (wird erst geladen, wenn sie ins Bild kommt; liest NetCDF mit `jsfive`) | `src/radar.js`, Umrisse `src/map.js` (erzeugt von `scripts/make_map.mjs`, kein Kartendienst) |
 | Android-Zusatz (Standort, Teilen, Selbst-Update) | `src/native.js` |
@@ -110,7 +111,11 @@ Bildschirm-Sperre (`wakeLock`) nur während der Übung.
 - Quellenangaben Pflicht: GeoSphere Austria (CC BY 4.0), Copernicus CAMS.
 - GeoSphere-Datensätze: Luft `chem-v2-1h-3km` (bis ca. 53,7° N), außerhalb `chem-v2-1h-9km` (Europa); Wetter `nwp-v2-1h-1km` (bis ca. 51,5° N, weiter nördlich kein Luftaustausch; v1 im Nov. 2026 eingestellt). Fehlt der Luftaustausch, zuerst `/metadata` des Datensatzes auf `last_forecast_reftime` prüfen.
 - Wetter (direkt vom Gerät, ohne Datenbank): `nowcast-v1-15min-1km` (Regen, Temperatur, Wind alle 15 min für ca. 3 h; nur Österreich und Umgebung, in der Schweiz und
-  Süddeutschland teilweise) und `nwp-v2-1h-1km` (stündlich, ca. 2,5 Tage). Zusammen rund 6 KB je Ort, Regenkarte rund 60–90 KB für alle Zeitschritte.
+  Süddeutschland teilweise), `nwp-v2-1h-1km` (stündlich, ca. 2,5 Tage),
+  `ensemble-v2-1h-1km` (Regen p10/p50/p90 = Wahrscheinlichkeit; nur diese drei Stufen, daher Klassen <10, 10+, 50+, 90+ statt genauer Prozent) und `tawes-v1-10min` (Messwerte der nächsten Station,
+  höchstens 12 km und 150 Höhenmeter entfernt; gehen vor Vorhersage). Zusammen rund 8 KB je Ort. Karte: Radar 65–120 KB, Vorhersage 110–300 KB (höchstens alle 2 h).
+  Regen: bis 3 h Radar, danach Ensemble. Farbe = Menge (`--rain1..5`, 0,1/0,5/2/5/15 mm pro Stunde), voll = über 50 %, gestreift = 10–50 %.
+  Wunsch von Wolfgang: Stundenblock klein und übersichtlich, 12 Stunden, echte Zahlen statt Sätze über 3 Stunden.
   Kein Zeitgeber: Kurzfrist höchstens einmal je Viertelstunde (2 min nach der vollen Viertelstunde, davor ist der Dienst langsam), Vorhersage alle 2 h, Karte nur im Arbeitsspeicher.
   Grenze des Dienstes: 5 Abfragen/Sekunde und 240/Stunde je IP-Adresse. Außerhalb des Gebiets kommt Fehler 400 → 30 Tage gemerkt, ehrlicher Hinweis in der App.
 - UV-Index: rechnet das Gerät selbst (Sonnenstand, übliche Ozonmenge, Seehöhe, vorhergesagte Sonnenstrahlung), weil GeoSphere keinen liefert und Open-Meteo nur nicht gewerblich

@@ -137,21 +137,18 @@
   <main id="v-wetter" class="block" hidden style="gap:28px">
     <section class="wx-hero" aria-labelledby="wx-eyebrow">
       <h1 class="eyebrow" id="wx-eyebrow">Wetter</h1>
-      <div class="wx-now" id="wx-now" hidden><span id="wx-ic"></span><b id="wx-temp"></b><div><span class="t" id="wx-text"></span><span class="muted" id="wx-more"></span></div></div>
+      <div class="wx-now" id="wx-now" hidden><span id="wx-ic"></span><b id="wx-temp"></b><div><span class="t" id="wx-text"></span><span class="muted" id="wx-more"></span><small class="muted" id="wx-src"></small></div></div>
       <p class="status" id="wx-status" aria-live="polite" hidden></p>
       <div><button class="btn ghost small" id="wx-retry" type="button" hidden>Nochmals versuchen</button></div>
     </section>
 
     <div class="cols">
     <div class="col">
-    <section class="block" id="wx-rain" aria-labelledby="h-wx-rain" hidden>
-      <h2 id="h-wx-rain">Regnet es bald?</h2>
-      <p class="lede" id="wx-rain-t"></p>
-      <div id="wx-rain-ch" hidden>
-        <div class="wx-bars rain" id="wx-bars" role="img"></div>
-        <div class="wx-x" id="wx-bars-x" aria-hidden="true"></div>
-        <p class="muted" style="font-size:.85rem" id="wx-bars-n"></p>
-      </div>
+    <section class="block" id="wx-12" aria-labelledby="h-wx-12" hidden>
+      <h2 id="h-wx-12">Die nächsten 12 Stunden</h2>
+      <p id="wx-12-t"></p>
+      <ol class="wx-12" id="wx-12-l"></ol>
+      <p class="muted wx-key">Unten: Regen in mm und Wahrscheinlichkeit in %. „50+“ heißt über 50 %.</p>
     </section>
 
     <section class="block" id="wx-map" aria-labelledby="h-wx-map" hidden>
@@ -162,15 +159,13 @@
         <canvas id="wx-map-c" role="img" aria-label="Karte mit dem Regen rund um deinen Ort"></canvas>
         <div class="wx-map-h"><span><b class="num" id="wx-map-t"></b> <span class="muted" id="wx-map-d"></span></span><button class="btn small" id="wx-map-p" type="button">Abspielen</button></div>
         <input type="range" id="wx-map-r" min="0" max="11" step="1" value="0" aria-label="Uhrzeit der Regenkarte">
-        <div class="wx-leg" aria-hidden="true"><span>leichter Regen</span><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r4"></i><i class="r5"></i><span>starker Regen</span></div>
-        <p class="muted" style="font-size:.85rem">Die Karte zeigt die Vorhersage für etwa 3 Stunden. Alle 15 Minuten gibt es neue Werte. Schneefall ist gleich eingefärbt.</p>
+        <div class="wx-leg" role="img" aria-label="Farben für die Regenmenge von 0,1 bis über 15 Millimeter pro Stunde, von hell bis dunkel">
+          <div><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r4"></i><i class="r5"></i></div>
+          <div class="n"><span>0,1</span><span>0,5</span><span>2</span><span>5</span><span>15 mm pro Stunde</span></div>
+        </div>
+        <div class="wx-leg2"><span><i class="r2"></i>Regen wahrscheinlich (über 50 %)</span><span><i class="r2 maybe"></i>Regen möglich (10 bis 50 %)</span></div>
+        <p class="muted wx-key">Bis 3 Stunden rechnen wir mit Radar und Messwerten. Danach zeigt die Karte die Vorhersage. Schnee zählt wie Regen.</p>
       </div>
-    </section>
-    <p class="muted" id="wx-nomap" hidden>Für diesen Ort gibt es kein Regenradar. Den Regen siehst du in den Stunden unten.</p>
-
-    <section class="block" id="wx-hours" aria-labelledby="h-wx-hours" hidden>
-      <h2 id="h-wx-hours">Die nächsten 24 Stunden</h2>
-      <ol class="wx-hlist" id="wx-hlist" aria-labelledby="h-wx-hours"></ol>
     </section>
     </div>
     <div class="col">
@@ -369,7 +364,7 @@
 
   <footer class="foot">
     <span id="f-stand"></span>
-    <span>Daten: GeoSphere Austria, Data Hub (Lizenz CC BY 4.0), Prognosen der Luftgüte- und Wettermodelle für den gewählten Ort. Den Luftqualitätsindex berechnet Atemwetter selbst nach den überarbeiteten Bändern der Europäischen Umweltagentur. Pollen: enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service 2026 (europäische Ensemble-Prognose); weder die Europäische Kommission noch das ECMWF sind für ihre Verwendung verantwortlich. Regenradar: Kurzfrist-Vorhersage von GeoSphere Austria. Den UV-Index berechnet Atemwetter selbst. Karte: Natural Earth, Seen © OpenStreetMap-Mitwirkende. Modellwerte können von Messstationen abweichen; amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</span>
+    <span>Daten: GeoSphere Austria, Data Hub (Lizenz CC BY 4.0), Prognosen der Luftgüte- und Wettermodelle für den gewählten Ort. Den Luftqualitätsindex berechnet Atemwetter selbst nach den überarbeiteten Bändern der Europäischen Umweltagentur. Pollen: enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service 2026 (europäische Ensemble-Prognose); weder die Europäische Kommission noch das ECMWF sind für ihre Verwendung verantwortlich. Wetter: Messstationen, Kurzfrist-Vorhersage und Vorhersage von GeoSphere Austria. Den UV-Index berechnet Atemwetter selbst. Karte: Natural Earth, Seen © OpenStreetMap-Mitwirkende. Modellwerte können von Messstationen abweichen; amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</span>
     <span>Atemwetter gibt allgemeine Hinweise. Es ersetzt keine ärztliche Beratung. Im Notfall: Rettung 144, Euro-Notruf 112.</span>
     <span>Atemwetter wird betrieben von MAYOKA andersch gsund OG, Dornbirn. Hinweise mit „Partner-Angebot“ sind Angebote von MAYOKA.</span>
     <nav class="foot-legal" aria-label="Rechtliches"><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/impressum.html" target="_blank" rel="noopener">Impressum</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/datenschutz.html" target="_blank" rel="noopener">Datenschutz</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/iphone.html" target="_blank" rel="noopener" id="foot-iphone">Fürs iPhone</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/android.html" target="_blank" rel="noopener" id="foot-android">Android-App</a></nav>

@@ -48,30 +48,27 @@ export function initWeather({ curPlace, places, show }){
     $('wx-now').hidden = !now;
     if(now){
       $('wx-ic').innerHTML = icon(now.icon, 64); $('wx-temp').textContent = deg(now.temp); $('wx-text').textContent = now.text;
-      $('wx-more').textContent = [now.wind != null && 'Wind ' + kmh(now.wind), now.gust != null && 'Böen bis ' + kmh(now.gust), now.rh != null && 'Luftfeuchte ' + n0(now.rh) + ' %'].filter(Boolean).join(' · ');
+      $('wx-src').textContent = now.st ? 'Gemessen um ' + hm(now.t) + ' Uhr, Station ' + now.st : 'Berechnet, keine Messstation in der Nähe';
+      $('wx-more').textContent = [now.wind != null && 'Wind ' + kmh(now.wind), now.gust != null && 'Böen bis ' + kmh(now.gust), now.rh != null && 'Luftfeuchte ' + n0(now.rh) + ' %', now.rr > 0 && 'Regen ' + n1(now.rr) + ' mm in 10 Minuten'].filter(Boolean).join(' · ');
     }
     const st = $('wx-status'), none = !now && w.outFc;
     st.className = failed && !now ? 'status err' : 'status';
     st.textContent = busy && !now ? 'Das Wetter wird geladen …' : none ? 'Für diesen Ort haben wir leider keine Wetterdaten. Den UV-Index rechnen wir trotzdem aus.'
-      : busy && now && !w.rain && !w.outNow ? 'Vorläufige Werte. Die genauen Werte für jetzt werden noch geladen …'
+      : busy && now && !w.rain && !w.outNow ? 'Genauere Regenwerte werden noch geladen …'
       : failed ? (now ? 'Neue Werte konnten nicht geladen werden. Du siehst den letzten Stand.' : 'Das Wetter kann gerade nicht geladen werden.') : '';
     st.hidden = !st.textContent; $('wx-retry').hidden = !failed || busy;
-    // Regen
-    const q = w.rain, wet = q && q.some(x => x.mm >= DRY);
-    $('wx-rain').hidden = !now; $('wx-rain-t').textContent = now ? rainText(w) : '';
-    $('wx-rain-ch').hidden = !wet;
-    if(wet){
-      const top = Math.max(2, ...q.map(x => x.mm));
-      $('wx-bars').innerHTML = q.map(x => '<span class="wx-b" title="' + hm(x.t) + ' Uhr: ' + n1(x.mm) + ' mm pro Stunde"><i class="r' + rainClass(x.mm) + '" style="height:' + (x.mm < DRY ? 0 : Math.max(4, x.mm / top * 100)) + '%"></i></span>').join('');
-      $('wx-bars').setAttribute('aria-label', 'Regen je Viertelstunde. ' + q.filter(x => x.mm >= DRY).map(x => hm(x.t) + ' Uhr ' + n1(x.mm)).join(', ') + ' Millimeter pro Stunde.');
-      $('wx-bars-x').innerHTML = q.map((x, i) => '<span>' + (i % 4 ? '' : hm(x.t)) + '</span>').join('');
-      $('wx-bars-n').textContent = 'Höchster Wert: ' + n1(Math.max(...q.map(x => x.mm))) + ' mm pro Stunde.';
-    }
-    $('wx-map').hidden = !now || w.outNow || (!q && !busy && !radar); $('wx-nomap').hidden = !now || !w.outNow;
+    // Die nächsten 12 Stunden: Temperatur, Regenmenge, Wahrscheinlichkeit
+    const h12 = w.hours.slice(0, 12), top = Math.max(2, ...h12.map(h => h.rain)); $('wx-12').hidden = !h12.length;
+    $('wx-12-t').textContent = rainText(w);
+    const pct = h => h.prob == null ? '–' : h.prob === 0 ? '<10' : h.prob + '+';
+    $('wx-12-l').innerHTML = h12.map((h, i) => {
+      const s = i ? sky({ mm: h.prob === 10 ? 0 : h.rain, type: h.type, tcc: h.tcc, day: h.day }) : now, wet = h.rain >= DRY;
+      const say = (i ? h.hour + ' Uhr' : 'Jetzt') + ': ' + deg(h.temp) + ', ' + s.text + (wet ? ', ' + (h.prob === 10 ? 'möglich bis ' : 'etwa ') + n1(h.rain) + ' Millimeter' : ', kein Regen');
+      return '<li title="' + say + '"><span class="sr">' + say + '</span><span aria-hidden="true"><b>' + (i ? h.hour : 'Jetzt') + '</b>' + icon(s.icon, 20) + '<span class="t">' + deg(h.temp) + '</span>' +
+        '<span class="bar"><i class="r' + rainClass(h.rain) + (h.prob === 10 ? ' maybe' : '') + '" style="height:' + (wet ? Math.max(22, Math.sqrt(h.rain / top) * 100) : 0) + '%"></i></span><small' + (wet && h.prob !== 10 ? ' class="on"' : '') + '>' + (wet ? h.rain < 9.95 ? n1(h.rain) : n0(h.rain) : '0') + '</small><small' + (h.prob >= 50 ? ' class="on"' : '') + '>' + pct(h) + '</small></span></li>'; }).join('');
+    $('wx-12-l').classList.toggle('dry', !h12.some(h => h.rain >= DRY));
+    $('wx-map').hidden = !now;
     if(radarFor && radarFor !== keyOf(p)) resetMap();
-    // Stunden
-    const hours = w.hours.slice(0, 24), anyMm = hours.some(h => h.mm >= 0.1); $('wx-hours').hidden = !hours.length;
-    $('wx-hlist').innerHTML = hours.map((h, i) => { const s = i ? sky(h) : now; return '<li title="' + s.text + '"><b>' + (i ? h.hour + ' Uhr' : 'Jetzt') + '</b>' + icon(s.icon, 28) + '<span class="sr">' + s.text + '</span><span class="num t">' + deg(h.temp) + '</span><small class="num">' + (h.mm >= 0.1 ? n1(h.mm) + ' mm' : anyMm ? '&nbsp;' : '') + '</small></li>'; }).join('');
     // Tage
     $('wx-days').hidden = !w.days.length;
     $('wx-dlist').innerHTML = w.days.map((d, i) => {
@@ -97,14 +94,14 @@ export function initWeather({ curPlace, places, show }){
   /* ---- Regenkarte ---- */
   function resetMap(){ stop(); radar = null; radarFor = ''; $('wx-map-box').hidden = true; }
   async function loadMap(){
-    const p = place(), k = keyOf(p); if($('wx-map').hidden || w.outNow) return;
+    const p = place(), k = keyOf(p); if($('wx-map').hidden || (playing && radarFor === k)) return;   // laufendes Abspielen nicht unterbrechen
     const st = $('wx-map-s'); if(!radar){ st.hidden = false; st.className = 'status'; st.textContent = 'Die Regenkarte wird geladen …'; }
     $('wx-map-go').hidden = true;
     try {
       R = R || await import('./radar.js');
-      const d = await R.loadRadar(p); if(keyOf(place()) !== k) return;
-      if(radar !== d){ const t = radar && radar.times[frame]; stop(); radar = d; radarFor = k; frame = Math.max(0, d.times.indexOf(t)); }
-      $('wx-map-r').max = d.times.length - 1; $('wx-map-box').hidden = false; st.hidden = R.anyRain(d); st.textContent = st.hidden ? '' : 'In diesem Gebiet ist bis ' + hm(d.times[d.times.length - 1]) + ' Uhr kein Regen zu sehen.';
+      const d = await R.loadRadar(p, w.outNow); if(keyOf(place()) !== k || (playing && radarFor === k)) return;
+      const t = radar && radarFor === k && frame ? radar.frames[frame].t : 0; stop(); radar = d; radarFor = k; frame = Math.max(0, d.frames.findIndex(x => x.t === t));
+      $('wx-map-r').max = d.frames.length - 1; $('wx-map-box').hidden = false; const wet = d.frames.some(x => x.wet); st.className = 'status'; st.textContent = [w.outNow ? 'Hier gibt es kein Radar, nur die Vorhersage.' : '', wet ? '' : 'Rund um deinen Ort ist bis ' + hm(d.frames[d.frames.length - 1].t) + ' Uhr kein Regen in Sicht.'].filter(Boolean).join(' '); st.hidden = !st.textContent;
       drawMap();
     } catch(e){
       console.warn('Regenkarte nicht erreichbar', e);
@@ -114,8 +111,8 @@ export function initWeather({ curPlace, places, show }){
   }
   function drawMap(){
     if(!radar || !open) return;
-    const t = radar.times[frame], m = Math.round((t - Date.now()) / 60000);
-    $('wx-map-r').value = frame; const lab = hm(t) + ' Uhr'; $('wx-map-t').textContent = lab; $('wx-map-d').textContent = m <= 7 ? 'jetzt' : m < 60 ? 'in ' + m + ' Minuten' : 'in ' + n1(m / 60) + ' Stunden';
+    const f = radar.frames[frame], t = f.t, m = Math.round((t - Date.now()) / 60000);
+    $('wx-map-r').value = frame; const lab = (f.live ? hm(t) : local(t - 3600000).hour + ' bis ' + local(t).hour) + ' Uhr'; $('wx-map-t').textContent = lab; $('wx-map-d').textContent = f.live ? (m <= 7 ? 'jetzt' : 'aus dem Radar berechnet') : 'Vorhersage';
     $('wx-map-r').setAttribute('aria-valuetext', lab);
     R.drawRadar($('wx-map-c'), radar, frame, place(), places());
   }
@@ -123,10 +120,10 @@ export function initWeather({ curPlace, places, show }){
   function play(){
     if(playing) return stop();
     if(!radar) return;
-    if(frame >= radar.times.length - 1) frame = 0;
+    if(frame >= radar.frames.length - 1) frame = 0;
     $('wx-map-p').textContent = 'Anhalten'; drawMap();
-    const step = () => { if(!radar || frame >= radar.times.length - 1) return stop(); frame++; drawMap(); playing = setTimeout(step, 600); };
-    playing = setTimeout(step, 600);
+    const step = () => { if(!radar || frame >= radar.frames.length - 1) return stop(); frame++; drawMap(); playing = setTimeout(step, 450); };
+    playing = setTimeout(step, 450);
   }
   $('wx-map-p').addEventListener('click', play);
   $('wx-map-go').addEventListener('click', () => { seen = true; loadMap(); });

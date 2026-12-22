@@ -12,8 +12,8 @@ img{max-width:100%}
   --accent:#2f5d8a; --accent-ink:#ffffff; --accent-soft:#dfe8f1;
   /* Stufen von gut (links, grün) bis gefährlich (rechts, rot) – überall gleich verwendet */
   --q1:#2db36b; --q2:#9ccc3c; --q3:#f2cf3a; --q4:#f59a32; --q5:#e5532d; --q6:#c81e1e; --err:#b3261e;
-  /* Wetter: Regenmenge von leicht bis stark (eine Farbe, heller → dunkler; im Dunkelmodus umgekehrt), Seen auf der Karte */
-  --rain1:#82acdb; --rain2:#5b8fcf; --rain3:#3a73b8; --rain4:#1f5396; --rain5:#0c2c5e; --lake:#d3dfe3;
+  /* Wetter: Regenmenge von leicht bis stark (hellblau → blau → violett, stetig dunkler; im Dunkelmodus stetig heller), Seen auf der Karte */
+  --rain1:#76abd9; --rain2:#3f86cc; --rain3:#4657b8; --rain4:#6a2c97; --rain5:#5c0f45; --lake:#d3dfe3;
   --font-display:"Familjen Grotesk","Helvetica Neue",Arial,sans-serif;
   --font-body:"Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif;
   --font-data:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
@@ -24,12 +24,12 @@ img{max-width:100%}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#0f1a1d; --surface:#16252a; --ink:#e3ecec; --muted:#93a6aa; --line:#2a3d43;
   --accent:#8fb4dd; --accent-ink:#0f1a1d; --accent-soft:#1d3346; --err:#ff8a80; color-scheme:dark;
-  --rain1:#2c5486; --rain2:#3f74b5; --rain3:#6a9edb; --rain4:#a2c6f0; --rain5:#e2effc; --lake:#1b2c33;
+  --rain1:#2f5f8c; --rain2:#4383c9; --rain3:#8593ee; --rain4:#cb9cf0; --rain5:#ffc6ea; --lake:#1b2c33;
   --mk-ink:#fb8a40; --mk-on:#1d1612; --mk-soft:#2a211b; --mk-line:#4a3527}}
 :root[data-theme="dark"]{
   --bg:#0f1a1d; --surface:#16252a; --ink:#e3ecec; --muted:#93a6aa; --line:#2a3d43;
   --accent:#8fb4dd; --accent-ink:#0f1a1d; --accent-soft:#1d3346; --err:#ff8a80; color-scheme:dark;
-  --rain1:#2c5486; --rain2:#3f74b5; --rain3:#6a9edb; --rain4:#a2c6f0; --rain5:#e2effc; --lake:#1b2c33;
+  --rain1:#2f5f8c; --rain2:#4383c9; --rain3:#8593ee; --rain4:#cb9cf0; --rain5:#ffc6ea; --lake:#1b2c33;
   --mk-ink:#fb8a40; --mk-on:#1d1612; --mk-soft:#2a211b; --mk-line:#4a3527}
 *{box-sizing:border-box}
 html,body{background:var(--bg);color:var(--ink)}
@@ -296,20 +296,33 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn{min-height:44px}
 .wx-map{display:flex;flex-direction:column;gap:10px}
 .wx-map canvas{display:block;width:100%;max-width:520px;aspect-ratio:1;border:1px solid var(--line);border-radius:var(--r)}
 .wx-map-h{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.wx-map-h,.wx-map input,.wx-leg{max-width:520px}
+.wx-map-h,.wx-map input,.wx-leg,.wx-leg2{max-width:520px}
 .wx-map-h b{font-size:1.15rem}
 .wx-map input[type=range]{width:100%;margin:0;height:44px;accent-color:var(--accent);cursor:pointer;touch-action:pan-y}
-.wx-leg{display:flex;align-items:center;gap:2px;font-size:.82rem;color:var(--muted)}
-.wx-leg i{flex:1 1 0;height:10px;border-radius:2px}
-.wx-leg span:first-child{margin-right:6px}.wx-leg span:last-child{margin-left:6px}
+.wx-leg div{display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
+.wx-leg i{height:12px;border-radius:2px}
+.wx-leg .n{font-size:.8rem;color:var(--muted)}
+.wx-leg .n span{white-space:nowrap}
+.wx-leg .n span:last-child{white-space:normal}
+.wx-leg2{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.85rem}
+.wx-leg2 span{display:inline-flex;align-items:center;gap:6px}
+.wx-leg2 i{width:22px;height:14px;border-radius:2px;flex:none}
+.wx-key{font-size:.85rem}
 i.r1{background:var(--rain1)}i.r2{background:var(--rain2)}i.r3{background:var(--rain3)}i.r4{background:var(--rain4)}i.r5{background:var(--rain5)}
-/* Alle 24 Stunden auf einen Blick, ohne Wischen */
-.wx-hlist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-top:1px solid var(--line)}
-@media (min-width:600px){.wx-hlist{grid-template-columns:repeat(8,minmax(0,1fr))}}
-.wx-hlist li{border-bottom:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;position:relative}
-.wx-hlist b{font-size:.85rem;white-space:nowrap}
-.wx-hlist .t{font-weight:500}
-.wx-hlist small{color:var(--muted);font-size:.75rem}
+/* möglich (10 bis 50 %): gestreift */
+i.maybe{-webkit-mask:repeating-linear-gradient(135deg,#000 0 3px,transparent 3px 6px);mask:repeating-linear-gradient(135deg,#000 0 3px,transparent 3px 6px)}
+/* 12 Stunden kompakt: alles in einer Reihe, ohne Wischen */
+.wx-12{list-style:none;margin:0;padding:8px 0;display:grid;grid-template-columns:minmax(0,1.45fr) repeat(11,minmax(0,1fr));border-block:1px solid var(--line)}
+.wx-12 li{position:relative;min-width:0}
+.wx-12 li > span[aria-hidden]{display:flex;flex-direction:column;align-items:center;line-height:1.35;white-space:nowrap}
+.wx-12 b{font-size:.75rem}
+.wx-12 .t{font-size:.88rem}
+.wx-12 .bar{display:flex;align-items:flex-end;width:100%;height:26px;padding:0 2px;border-bottom:1px solid var(--line)}
+.wx-12.dry .bar{height:4px}
+.wx-12 .bar i{display:block;width:100%;border-radius:3px 3px 0 0}
+.wx-12 small{font-size:.72rem;color:var(--muted)}
+.wx-12 small.on{color:var(--ink);font-weight:700}
+.wx-12 small:last-child{font-size:.66rem;font-weight:400}
 .wx-uv{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .wx-uv > b{font-size:2.6rem;line-height:1;font-weight:500}
 .wx-day{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,auto);gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
