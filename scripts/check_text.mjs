@@ -77,7 +77,7 @@ for(const f of readdirSync('public').filter(f => f.endsWith('.html'))){
   if(legal && !ALL) continue;
   files.push(['public/' + f, htmlTexts('public/' + f), legal]);
 }
-for(const f of ['app.js', 'tips.js', 'pollen.js', 'notify.js', 'native.js', 'sw.js']) files.push(['src/' + f, jsTexts('src/' + f)]);
+for(const f of ['app.js', 'tips.js', 'pollen.js', 'notify.js', 'native.js', 'sw.js', 'weather.js', 'weather-ui.js', 'radar.js']) files.push(['src/' + f, jsTexts('src/' + f)]);
 
 let errors = 0, warns = 0;
 const seen = new Set();

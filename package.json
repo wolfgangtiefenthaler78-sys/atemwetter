@@ -8,7 +8,7 @@
     "build": "node scripts/check_text.mjs && node scripts/sync_shared.mjs && vite build && vite build --mode single && node scripts/postbuild.mjs",
     "preview": "vite preview",
     "android": "npm run build && node scripts/build-android.mjs && npx cap sync android",
-    "check": "node --check src/app.js && node --check src/data.js && node --check src/native.js && node --check src/live.js && node scripts/check_text.mjs && node scripts/sync_shared.mjs --check",
+    "check": "node --check src/app.js && node --check src/data.js && node --check src/native.js && node --check src/live.js && node --check src/weather.js && node --check src/weather-ui.js && node --check src/radar.js && node scripts/check_text.mjs && node scripts/sync_shared.mjs --check",
     "ios": "npm run build && node scripts/build-android.mjs && npx cap sync ios",
     "texte": "node scripts/check_text.mjs --all"
   },
@@ -23,6 +23,7 @@
     "@fontsource/familjen-grotesk": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@supabase/supabase-js": "2.119.0",
+    "jsfive": "0.4.2",
     "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {

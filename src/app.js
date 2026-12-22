@@ -3,6 +3,7 @@ import qrcode from 'qrcode-generator';
 import { POLLEN_NAMES, POLLEN_TH, LEVELS, pollenLevel, SEASON_GROUPS, SEASON, SEASON_BY, POT, MN, MS, phase } from './pollen.js';
 import { dailyTip, weeklyTip, isoWeek, weekLabel, partnerLine, manualTipActive, manualTipUntil } from './tips.js';
 import { createNotifier, loadSettings, saveSettings, platform as notePlatform } from './notify.js';
+import { initWeather } from './weather-ui.js';
 export function startApp(D, api){
 const $ = id => document.getElementById(id);
 const STATE = D.state;
@@ -419,11 +420,13 @@ function renderHint(where, lead){
 }
 
 /* ---------- Ansichten ---------- */
+const WX = initWeather({ curPlace, places: () => PLACES, show: v => show(v) });
 function show(view){
-  if(!['atmen','copd','asthma','allergie'].includes(view)) view='heute';
-  $('v-heute').hidden = view!=='heute'; $('v-atmen').hidden = view!=='atmen'; $('v-copd').hidden = view!=='copd'; $('v-asthma').hidden = view!=='asthma'; $('v-allergie').hidden = view!=='allergie';
+  if(!['wetter','atmen','copd','asthma','allergie'].includes(view)) view='heute';
+  $('v-heute').hidden = view!=='heute'; $('v-wetter').hidden = view!=='wetter'; $('v-atmen').hidden = view!=='atmen'; $('v-copd').hidden = view!=='copd'; $('v-asthma').hidden = view!=='asthma'; $('v-allergie').hidden = view!=='allergie';
   document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-selected', String(b.dataset.view===view)));
   if(view!=='atmen') stopBreath();
+  WX.setOpen(view==='wetter');
 }
 document.querySelectorAll('nav.tabs button').forEach(b=>b.addEventListener('click',()=>{ location.hash = b.dataset.view; show(b.dataset.view); }));
 window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
@@ -718,7 +721,7 @@ function maybePopup(){
 $('dtip-pop-ok').addEventListener('click', () => { $('dtip-pop').hidden = true; });
 $('dtip-pop-off').addEventListener('click', async () => { $('dtip-pop').hidden = true; dtipSet.on = false; saveSettings(dtipSet); try { await notifier.disable(); } catch(e){} renderDailyTip(); });
 
-function renderAll(){ renderToday(); renderDailyTip(); renderContent(); renderCopd(); renderAsthma(); renderAllergy(); refreshNotes(); }
+function renderAll(){ renderToday(); renderDailyTip(); renderContent(); renderCopd(); renderAsthma(); renderAllergy(); renderHint('wetter','Eine Auszeit bei jedem Wetter:'); refreshNotes(); WX.update(); }
 window.__AW.rerender = () => { renderAll(); renderPlaces(); };
 window.__AW.setPlace = (id, auto) => setPlace(id, auto);
 window.__AW.setState = (st) => {
@@ -805,7 +808,7 @@ async function initGeo(){
   if(LS.get('aw-auto')==='1'){ $('auto-loc').checked = true; locate(false); }
 }
 
-renderToday(); renderDailyTip(); renderContent(); renderEx(); renderCopd(); renderAsthma(); renderAllergy(); renderHint('atmen','Lust auf eine längere Atempause?'); show(location.hash.slice(1));
+renderToday(); renderDailyTip(); renderContent(); renderEx(); renderCopd(); renderAsthma(); renderAllergy(); renderHint('atmen','Lust auf eine längere Atempause?'); renderHint('wetter','Eine Auszeit bei jedem Wetter:'); show(location.hash.slice(1)); WX.update();
 refreshNotes(); setTimeout(maybePopup, 1500);
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') maybePopup(); });
 // In den installierten Apps und am Home-Bildschirm die Hinweise „Fürs iPhone“ / „Android-App“ ausblenden

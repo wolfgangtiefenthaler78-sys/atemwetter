@@ -28,6 +28,7 @@
     <div class="brand"><b>Atemwetter</b><button class="place-btn" id="place-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Ort ändern"><svg class="pin" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg><span id="place-label">Dornbirn</span><span class="change">ändern</span></button></div>
     <nav class="tabs" role="tablist" aria-label="Ansicht">
       <button id="tab-heute" role="tab" aria-selected="true" data-view="heute">Heute</button>
+      <button id="tab-wetter" role="tab" aria-selected="false" data-view="wetter">Wetter</button>
       <button id="tab-allergie" role="tab" aria-selected="false" data-view="allergie">Allergie</button>
       <button id="tab-atmen" role="tab" aria-selected="false" data-view="atmen">Atmen</button>
       <button id="tab-copd" role="tab" aria-selected="false" data-view="copd">COPD</button>
@@ -55,6 +56,8 @@
       <p class="lede" id="lede"></p>
       <div class="scale" aria-hidden="true"><div class="bar" id="scale-bar"></div><div class="marker" id="scale-marker"></div><div class="labels"><span>gut</span><span></span><span>mäßig</span><span></span><span>schlecht</span><span></span></div></div>
     </section>
+
+    <button class="wx-line" id="wx-line" type="button" hidden><span id="wx-line-ic"></span><span class="b"><b id="wx-line-t"></b><small id="wx-line-s"></small></span><span class="go" aria-hidden="true">Wetter</span></button>
 
     <section class="dtip" id="dtip" aria-labelledby="dtip-title">
       <div class="dtip-top"><div class="eyebrow" id="dtip-eyebrow">Dein Tagestipp</div><button class="linkish" id="dtip-set-btn" type="button" aria-expanded="false" aria-controls="dtip-set">Einstellungen</button></div>
@@ -127,6 +130,65 @@
       <p id="p-contact" style="font-size:.95rem"></p>
       <div class="cta-row" id="p-ctas"></div>
     </section>
+    </div>
+    </div>
+  </main>
+
+  <main id="v-wetter" class="block" hidden style="gap:28px">
+    <section class="wx-hero" aria-labelledby="wx-eyebrow">
+      <h1 class="eyebrow" id="wx-eyebrow">Wetter</h1>
+      <div class="wx-now" id="wx-now" hidden><span id="wx-ic"></span><b id="wx-temp"></b><div><span class="t" id="wx-text"></span><span class="muted" id="wx-more"></span></div></div>
+      <p class="status" id="wx-status" aria-live="polite" hidden></p>
+      <div><button class="btn ghost small" id="wx-retry" type="button" hidden>Nochmals versuchen</button></div>
+    </section>
+
+    <div class="cols">
+    <div class="col">
+    <section class="block" id="wx-rain" aria-labelledby="h-wx-rain" hidden>
+      <h2 id="h-wx-rain">Regnet es bald?</h2>
+      <p class="lede" id="wx-rain-t"></p>
+      <div id="wx-rain-ch" hidden>
+        <div class="wx-bars rain" id="wx-bars" role="img"></div>
+        <div class="wx-x" id="wx-bars-x" aria-hidden="true"></div>
+        <p class="muted" style="font-size:.85rem" id="wx-bars-n"></p>
+      </div>
+    </section>
+
+    <section class="block" id="wx-map" aria-labelledby="h-wx-map" hidden>
+      <h2 id="h-wx-map">Regenradar</h2>
+      <p class="status" id="wx-map-s" aria-live="polite" hidden></p>
+      <div><button class="btn ghost small" id="wx-map-go" type="button" hidden>Regenkarte laden</button></div>
+      <div class="wx-map" id="wx-map-box" hidden>
+        <canvas id="wx-map-c" role="img" aria-label="Karte mit dem Regen rund um deinen Ort"></canvas>
+        <div class="wx-map-h"><span><b class="num" id="wx-map-t"></b> <span class="muted" id="wx-map-d"></span></span><button class="btn small" id="wx-map-p" type="button">Abspielen</button></div>
+        <input type="range" id="wx-map-r" min="0" max="11" step="1" value="0" aria-label="Uhrzeit der Regenkarte">
+        <div class="wx-leg" aria-hidden="true"><span>leichter Regen</span><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r4"></i><i class="r5"></i><span>starker Regen</span></div>
+        <p class="muted" style="font-size:.85rem">Die Karte zeigt die Vorhersage für etwa 3 Stunden. Alle 15 Minuten gibt es neue Werte. Schneefall ist gleich eingefärbt.</p>
+      </div>
+    </section>
+    <p class="muted" id="wx-nomap" hidden>Für diesen Ort gibt es kein Regenradar. Den Regen siehst du in den Stunden unten.</p>
+
+    <section class="block" id="wx-hours" aria-labelledby="h-wx-hours" hidden>
+      <h2 id="h-wx-hours">Die nächsten 24 Stunden</h2>
+      <ol class="wx-hlist" id="wx-hlist" tabindex="0" aria-labelledby="h-wx-hours"></ol>
+    </section>
+    </div>
+    <div class="col">
+    <section class="block" aria-labelledby="h-wx-uv">
+      <h2 id="h-wx-uv">UV-Index heute</h2>
+      <div class="wx-uv"><b class="num" id="wx-uv-n"></b><span class="aqi-pill"><span class="dot" id="wx-uv-dot"></span><span id="wx-uv-b"></span></span><span class="tag" id="wx-uv-tag"></span></div>
+      <p id="wx-uv-t"></p>
+      <div><div class="wx-bars uv" id="wx-uv-bars" role="img"></div><div class="wx-x" id="wx-uv-x" aria-hidden="true"></div></div>
+      <p id="wx-uv-m"></p>
+      <p class="muted" style="font-size:.85rem">Der UV-Index zeigt, wie stark die Sonne die Haut belastet. Ab der Linie (Wert 3) brauchst du Schutz. Wir berechnen ihn aus Sonnenstand, Seehöhe und Wolken. Schnee, Wasser und Berge können ihn erhöhen. Quelle für den Schutz: <a target="_blank" rel="noopener" href="https://www.who.int/news-room/questions-and-answers/item/radiation-the-ultraviolet-(uv)-index">Weltgesundheitsorganisation (WHO)</a></p>
+    </section>
+
+    <section class="block" id="wx-days" aria-labelledby="h-wx-days" hidden>
+      <h2 id="h-wx-days">Die nächsten Tage</h2>
+      <div class="rows" id="wx-dlist"></div>
+    </section>
+    <p class="muted" style="font-size:.85rem">Bei Unwetter gelten die Warnungen der Wetterdienste. Für Österreich: <a target="_blank" rel="noopener" href="https://geosphere.at">geosphere.at</a></p>
+    <div class="hint" id="hint-wetter" hidden></div>
     </div>
     </div>
   </main>
@@ -307,7 +369,7 @@
 
   <footer class="foot">
     <span id="f-stand"></span>
-    <span>Daten: GeoSphere Austria, Data Hub (Lizenz CC BY 4.0), Prognosen der Luftgüte- und Wettermodelle für den gewählten Ort. Den Luftqualitätsindex berechnet Atemwetter selbst nach den überarbeiteten Bändern der Europäischen Umweltagentur. Pollen: enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service 2026 (europäische Ensemble-Prognose); weder die Europäische Kommission noch das ECMWF sind für ihre Verwendung verantwortlich. Modellwerte können von Messstationen abweichen; amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</span>
+    <span>Daten: GeoSphere Austria, Data Hub (Lizenz CC BY 4.0), Prognosen der Luftgüte- und Wettermodelle für den gewählten Ort. Den Luftqualitätsindex berechnet Atemwetter selbst nach den überarbeiteten Bändern der Europäischen Umweltagentur. Pollen: enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service 2026 (europäische Ensemble-Prognose); weder die Europäische Kommission noch das ECMWF sind für ihre Verwendung verantwortlich. Regenradar: Kurzfrist-Vorhersage von GeoSphere Austria. Den UV-Index berechnet Atemwetter selbst. Karte: Natural Earth, Seen © OpenStreetMap-Mitwirkende. Modellwerte können von Messstationen abweichen; amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</span>
     <span>Atemwetter gibt allgemeine Hinweise. Es ersetzt keine ärztliche Beratung. Im Notfall: Rettung 144, Euro-Notruf 112.</span>
     <span>Atemwetter wird betrieben von MAYOKA andersch gsund OG, Dornbirn. Hinweise mit „Partner-Angebot“ sind Angebote von MAYOKA.</span>
     <nav class="foot-legal" aria-label="Rechtliches"><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/impressum.html" target="_blank" rel="noopener">Impressum</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/datenschutz.html" target="_blank" rel="noopener">Datenschutz</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/iphone.html" target="_blank" rel="noopener" id="foot-iphone">Fürs iPhone</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/android.html" target="_blank" rel="noopener" id="foot-android">Android-App</a></nav>
