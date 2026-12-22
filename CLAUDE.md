@@ -85,6 +85,9 @@ das Logo erscheint nur, wenn der Partnername „MAYOKA“ enthält.
 **Farbe sparsam** (Wunsch von Wolfgang, „zu bunt“): Partner-Elemente sichtbar nur in Orange (kein Orange-Blau-Streifen, neutraler Hintergrund).
 Ampelfarben nur, wo sie etwas aussagen: auf der Skala nur die heutige Stufe kräftig, die anderen blass; farbige Randstreifen nur bei Warnung (rot).
 
+**Alles sichtbar und bedienbar** (Wunsch von Wolfgang): keine abgeschnittenen Reiter oder Knöpfe, kein seitliches Wischen; Reiter am Handy in zwei Dreierreihen;
+Knöpfe mindestens 44 px hoch. Nach Änderungen auch mit großer Handy-Schrift (130 %) und 320 px Breite prüfen.
+
 **Stromsparen** (Wunsch von Wolfgang): keine Dauer-Zeitgeber oder Animationen außerhalb der Atemübung; Live-Verbindungen nur, solange die App sichtbar ist;
 Standort automatisch nur sparsam (WLAN/Mobilfunk, bis 2 h alt), GPS nur auf Knopfdruck; Daten auf dem Gerät zwischenspeichern statt neu laden;
 Bildschirm-Sperre (`wakeLock`) nur während der Übung.
