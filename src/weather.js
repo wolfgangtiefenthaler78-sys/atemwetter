@@ -233,11 +233,25 @@ export function build(p, c, at){
   return out;
 }
 
-/** Ein Satz zum Regen der nächsten 12 Stunden. */
-export function rainText(w){
+/** Himmel einer Stunde als Wort, aus Bewölkung und durchkommender Sonne. */
+const skyWord = h => h.tcc == null ? null : h.tcc >= 60 ? 'bewölkt' : h.day ? (h.tcc < 20 ? 'sonnig' : 'teils sonnig') : (h.tcc < 20 ? 'klar' : 'leicht bewölkt');
+/** Fasst die Stunden zu höchstens drei Abschnitten zusammen; kurze Wechsel gehen im längeren Nachbarn auf. */
+function skyRuns(words){
+  let r = []; words.forEach((w, i) => { const l = r[r.length - 1]; if(l && l.w === w) l.n++; else r.push({ w, i, n: 1 }); });
+  while(r.length > 1){
+    const k = r.reduce((m, x, i) => x.n < r[m].n ? i : m, 0); if(r[k].n >= 2 && r.length <= 3) break;
+    const a = r[k - 1], b = r[k + 1], to = !a ? b : !b ? a : a.n >= b.n ? a : b; to.n += r[k].n; to.i = Math.min(to.i, r[k].i); r.splice(k, 1);
+    r = r.reduce((o, x) => { const l = o[o.length - 1]; if(l && l.w === x.w) l.n += x.n; else o.push(x); return o; }, []);
+  }
+  return r;
+}
+/** Wie wird das Wetter in den nächsten 12 Stunden? Ein bis zwei kurze Sätze, nur aus den Werten der Stundenreihe. */
+export function outlook(w){
   const h = w.hours.slice(0, 12); if(!h.length) return '';
-  const hr = t => local(t).hour + ' Uhr', end = hr(h[h.length - 1].t + HOUR), likely = x => x.rain >= DRY && x.prob !== 10;
+  const hr = t => local(t).hour + ' Uhr', end = hr(h[h.length - 1].t + HOUR), likely = x => x.rain >= DRY && x.prob !== 10, big = s => s[0].toUpperCase() + s.slice(1);
   const mmT = x => (x < 10 ? Math.round(x * 10) / 10 : Math.round(x)).toLocaleString('de-AT') + ' mm';
+  const T = h.map(x => x.temp).filter(x => x != null).map(x => Math.round(x) || 0), lo = Math.min(...T), hi = Math.max(...T), n = x => String(x).replace('-', '−');
+  const temp = T.length ? (lo === hi ? 'Um ' + n(lo) : n(lo) + ' bis ' + n(hi)) + ' Grad' : '';
   const parts = [];                                      // zusammenhängende Regenzeiten
   h.forEach((x, i) => { if(!likely(x)) return; const l = parts[parts.length - 1]; if(l && l[1] === i - 1) l[1] = i; else parts.push([i, i]); });
   if(parts.length){
@@ -245,10 +259,23 @@ export function rainText(w){
     const name = kinds.length > 1 ? 'Regen oder Schnee' : kinds[0], sum = h.reduce((s, x) => s + (likely(x) ? x.rain : 0), 0);
     const when = ([a, b]) => a === 0 ? (b === h.length - 1 ? 'bis nach ' : 'bis etwa ') + hr(h[b].t + HOUR) : b === h.length - 1 ? 'ab ' + hr(h[a].t) : 'von ' + local(h[a].t).hour + ' bis ' + hr(h[b].t + HOUR);
     const text = parts.length < 3 ? parts.map(when).join(' und ') : 'mit Pausen ' + (parts[0][0] ? 'ab ' + hr(h[parts[0][0]].t) : 'bis ' + hr(h[parts[parts.length - 1][1]].t + HOUR));
-    return name + ' ' + text + '. Zusammen etwa ' + mmT(sum) + '.' + (h.some(x => likely(x) && x.type === 'ice') ? ' Vorsicht, es kann glatt sein.' : '');
+    const count = {}; h.filter(x => !likely(x)).map(skyWord).filter(Boolean).forEach(x => { count[x] = (count[x] || 0) + 1; });
+    const rest = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+    return name + ' ' + text + '. Zusammen etwa ' + mmT(sum) + '.' + (rest && count[rest] >= 2 ? ' Sonst meist ' + rest + ', ' + (lo === hi ? 'um ' + n(lo) : n(lo) + ' bis ' + n(hi)) + ' Grad.' : temp ? ' ' + temp + '.' : '')
+      + (h.some(x => likely(x) && x.type === 'ice') ? ' Vorsicht, es kann glatt sein.' : '');
   }
-  const m = h.findIndex(x => x.prob === 10);
-  return m >= 0 ? 'Etwas Regen ist ' + (m ? 'ab ' + hr(h[m].t) : 'jetzt') + ' möglich.' : 'Kein Regen bis ' + end + '.';
+  const m = h.findIndex(x => x.prob === 10), dry = m >= 0 ? 'Etwas Regen ist ' + (m ? 'ab ' + hr(h[m].t) : 'jetzt') + ' möglich.' : 'Trocken bis ' + end + (temp ? ', ' + (lo === hi ? 'um ' + n(lo) + ' Grad' : temp) : '') + '.';
+  const words = h.map(skyWord); if(words.some(x => !x)) return dry;
+  // Gemessen geht vor Vorhersage: Was jetzt am Himmel ist, steht am Anfang.
+  const seen = w.now && w.now.st && { Sonnig: 'sonnig', 'Leicht bewölkt': h[0].day ? 'teils sonnig' : 'leicht bewölkt', 'Bewölkt': 'bewölkt', 'Bedeckt': 'bewölkt', Klar: 'klar' }[w.now.text];
+  if(seen) words[0] = seen;
+  let r = skyRuns(words); const all = r.flatMap(x => Array(x.n).fill(x.w)), hit = words.filter((x, i) => x === all[i]).length / words.length;
+  if(hit < 0.7) return 'Die nächsten 12 Stunden wechselnd bewölkt. ' + dry;
+  if(seen && r[0].w !== seen) return 'Jetzt ' + seen + ', ' + (r.length === 1 ? 'danach meist ' + r[0].w : 'dann ' + r[0].w + ', ab ' + hr(h[r[1].i].t) + ' ' + r[1].w) + '. ' + dry;
+  const at = i => hr(h[i].t), sunny = { sonnig: 'Sonnenschein', 'teils sonnig': 'Sonne und Wolken', klar: 'klarer Himmel' };
+  const text = r.length === 1 ? 'Die nächsten 12 Stunden ' + (sunny[r[0].w] || r[0].w) : r.length === 2 ? 'Bis ' + at(r[1].i) + ' ' + r[0].w + ', danach ' + r[1].w
+    : 'Bis ' + at(r[1].i) + ' ' + r[0].w + ', dann ' + r[1].w + ', ab ' + at(r[2].i) + ' ' + r[2].w;
+  return big(text) + '. ' + dry;
 }
 
 /** Stufen und Schutz nach der Weltgesundheitsorganisation (WHO). */

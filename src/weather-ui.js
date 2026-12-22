@@ -1,7 +1,7 @@
 /* Atemwetter – Ansicht „Wetter“ und die Wetterzeile auf „Heute“.
    Stromsparen: kein Zeitgeber. Geladen wird beim Öffnen, Ortswechsel und Zurückkehren, und nur, was veraltet ist (siehe weather.js).
    Die Regenkarte lädt erst, wenn man zu ihr kommt; Abspielen läuft einmal durch und nur auf Knopfdruck. */
-import { load, onPart, cached, build, sky, rainText, uvBand, local, DRY } from './weather.js';
+import { load, onPart, cached, build, sky, outlook, uvBand, local, DRY } from './weather.js';
 
 const $ = id => document.getElementById(id);
 const n0 = x => String(Math.round(x) || 0).replace('-', '−'), n1 = x => x.toLocaleString('de-AT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -41,7 +41,7 @@ export function initWeather({ curPlace, places, show }){
     const now = w.now, uv = w.uv, line = $('wx-line');
     // Zeile auf „Heute“
     line.hidden = !now;
-    if(now){ $('wx-line-ic').innerHTML = icon(now.icon, 30); $('wx-line-t').textContent = deg(now.temp) + ' · ' + now.text; $('wx-line-s').textContent = rainText(w) + ' UV-Index heute: ' + uv.max + ' (' + uvBand(uv.max).name + ').'; }
+    if(now){ $('wx-line-ic').innerHTML = icon(now.icon, 30); $('wx-line-t').textContent = deg(now.temp) + ' · ' + now.text; $('wx-line-s').textContent = outlook(w) + ' UV-Index heute: ' + uv.max + ' (' + uvBand(uv.max).name + ').'; }
     if(!open) return;
     // Jetzt
     $('wx-eyebrow').textContent = p.name + (w.at ? ' · Stand ' + hm(w.at) + ' Uhr' : '');
@@ -59,7 +59,7 @@ export function initWeather({ curPlace, places, show }){
     st.hidden = !st.textContent; $('wx-retry').hidden = !failed || busy;
     // Die nächsten 12 Stunden: Temperatur, Regenmenge, Wahrscheinlichkeit
     const h12 = w.hours.slice(0, 12), top = Math.max(2, ...h12.map(h => h.rain)); $('wx-12').hidden = !h12.length;
-    $('wx-12-t').textContent = rainText(w);
+    $('wx-12-t').textContent = outlook(w);
     const pct = h => h.prob == null ? '–' : h.prob === 0 ? '<10' : h.prob + '+';
     $('wx-12-l').innerHTML = h12.map((h, i) => {
       const s = i ? sky({ mm: h.prob === 10 ? 0 : h.rain, type: h.type, tcc: h.tcc, day: h.day }) : now, wet = h.rain >= DRY;

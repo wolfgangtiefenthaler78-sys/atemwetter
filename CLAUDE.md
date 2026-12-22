@@ -116,6 +116,7 @@ Bildschirm-Sperre (`wakeLock`) nur während der Übung.
   höchstens 12 km und 150 Höhenmeter entfernt; gehen vor Vorhersage). Zusammen rund 8 KB je Ort. Karte: Radar 65–120 KB, Vorhersage 110–300 KB (höchstens alle 2 h).
   Regen: bis 3 h Radar, danach Ensemble. Farbe = Menge (`--rain1..5`, 0,1/0,5/2/5/15 mm pro Stunde), voll = über 50 %, gestreift = 10–50 %.
   Wunsch von Wolfgang: Stundenblock klein und übersichtlich, 12 Stunden, echte Zahlen statt Sätze über 3 Stunden.
+  Der Satz darüber (`outlook()`) sagt, wie das Wetter wird (sonnig, bewölkt, Regen von … bis …), nie nur „kein Regen“.
   Kein Zeitgeber: Kurzfrist höchstens einmal je Viertelstunde (2 min nach der vollen Viertelstunde, davor ist der Dienst langsam), Vorhersage alle 2 h, Karte nur im Arbeitsspeicher.
   Grenze des Dienstes: 5 Abfragen/Sekunde und 240/Stunde je IP-Adresse. Außerhalb des Gebiets kommt Fehler 400 → 30 Tage gemerkt, ehrlicher Hinweis in der App.
 - UV-Index: rechnet das Gerät selbst (Sonnenstand, übliche Ozonmenge, Seehöhe, vorhergesagte Sonnenstrahlung), weil GeoSphere keinen liefert und Open-Meteo nur nicht gewerblich
