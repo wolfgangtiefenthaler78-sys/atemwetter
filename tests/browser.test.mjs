@@ -130,6 +130,22 @@ test('Zusatzseiten: am kleinen Handy vollständig, Jahr der Copernicus-Daten sti
 test('App-Version für Android und iPhone startet aus einer einzigen Datei', opt, async () => {
   const p = await visit(); await p.goto(base + 'app.html'); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute'); await views(p, 'App-Version'); await p.close();
 });
+// Nachgestellte Handy-App: die Erweiterungen von Capacitor, wie sie auf Android und iPhone vorhanden sind
+const PHONE = `window.__AW_SHELL = 99; window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', isPluginAvailable: () => true, Plugins: {
+  Geolocation: { checkPermissions: async () => ({ location: 'granted' }), getCurrentPosition: async () => ({ coords: { latitude: 47.5031, longitude: 9.7471 } }) },
+  Share: { share: async o => { window.shared = o; } },
+  LocalNotifications: { requestPermissions: async () => ({ display: 'granted' }), cancel: async () => {}, addListener(){}, schedule: async o => { window.notes = o.notifications; } } } };`;
+test('App am Handy: Pollen, Weiterempfehlen, Standort und Morgen-Mitteilung', opt, async () => {
+  const p = await visit(); await p.cmd('Page.addScriptToEvaluateOnNewDocument', { source: PHONE });
+  for(const start of ['erster', 'zweiter']){
+    await p.goto(base + 'app.html'); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute, ' + start + ' Start');
+    assert.equal(await p.eval('window.__AW.curPlace().days.every(d => d.pollen && d.pollen.grass === 80)'), true, 'Pollen beim ' + start + ' Start');
+  }
+  await p.eval('[...document.querySelectorAll("#foot-actions button")].find(b => /weiterempfehlen/.test(b.textContent)).click()'); await p.until('window.shared', 'Teilen-Menü'); assert.match(await p.eval('window.shared.url'), /^https:\/\/.+atemwetter/);
+  await p.eval('document.getElementById("dtip-on").click()'); await p.until('window.notes', 'geplante Mitteilungen'); assert.ok(await p.eval('window.notes.length') >= 27); assert.ok(await p.eval('window.notes.every(n => n.title && n.body)'));
+  await p.eval('document.getElementById("place-btn").click()'); await p.eval('document.getElementById("locate-now").click()'); await p.until('document.getElementById("place-label").textContent === "Bei Bregenz"', 'eigener Standort');
+  assert.equal(await p.eval('window.__AW.curPlace().days[0].pollen.grass'), 80, 'Pollen vom nächsten Ort'); assert.deepEqual(p.errors, []); await p.close();
+});
 test('Zweiter Besuch ohne Internet: Seite und Werte kommen vom Gerät', opt, async () => {
   const p = await visit(); await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute');
   await p.eval('navigator.serviceWorker.ready.then(() => 1)'); await p.until('navigator.serviceWorker.controller', 'Service Worker übernimmt');
