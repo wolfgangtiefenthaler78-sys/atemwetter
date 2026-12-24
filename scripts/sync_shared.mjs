@@ -4,7 +4,7 @@
 //         node scripts/sync_shared.mjs --check  → nur prüfen, ob die Kopien aktuell sind (läuft in npm run check)
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
-const SHARED = { 'weekly-tip': ['tips.js', 'pollen.js'], 'daily-air': ['air.js'] };
+const SHARED = { 'weekly-tip': ['tips.js', 'pollen.js'], 'daily-air': ['air.js', 'geo.js'] };
 const HEAD = '// Kopie von src/FILE – nicht hier bearbeiten, sondern dort (scripts/sync_shared.mjs kopiert sie).\n';
 const check = process.argv.includes('--check'), stale = [];
 for(const [fn, files] of Object.entries(SHARED)) for(const f of files){

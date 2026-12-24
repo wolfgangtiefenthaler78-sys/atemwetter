@@ -49,7 +49,7 @@ before(async () => {
 after(async () => { if(chrome) await chrome.close(); if(server){ server.closeAllConnections(); server.close(); } });
 
 /** Neues Fenster. down: Datenbank und GeoSphere sind nicht erreichbar. noApp: Das Programm lässt sich nicht laden. hang: Für diesen Ort kommt nie eine Antwort. */
-async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false } = {}){
+async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false, forecast = () => 'ok' } = {}){
   const errors = [], asked = [], p = await chrome.page((m, e, cmd) => {
     if(m === 'Runtime.exceptionThrown') errors.push(e.exceptionDetails.exception?.description || e.exceptionDetails.text);
     if(m !== 'Fetch.requestPaused') return;
@@ -57,6 +57,7 @@ async function visit({ width = 390, height = 844, down = false, noApp = false, h
     if(u.origin === new URL(base).origin) return noApp && u.pathname.endsWith('.js') ? answer('fulfillRequest', { responseCode: 404 }) : answer('continueRequest');
     if(e.request.method === 'GET') asked.push(u.pathname.split('/').pop());
     if(hang && u.search.includes('place_id=eq.' + hang)) return;
+    const f = u.pathname.includes('nwp-v2') ? forecast(asked.filter(x => x.startsWith('nwp-v2')).length) : 'ok'; if(f === 'hang') return; if(f === 'fail') return answer('failRequest', { errorReason: 'ConnectionReset' });
     if(outside && u.hostname.includes('geosphere')) return answer('fulfillRequest', { responseCode: 400, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from('{"detail":"Requested point 53.55,10.0 is outside of dataset bounds!"}').toString('base64') });   // so antwortet GeoSphere außerhalb des Wettergebiets
     let body; try { body = down ? undefined : u.hostname.endsWith('supabase.co') ? database(u, e.request.method) : u.hostname.includes('geosphere') && u.search.includes('geojson') ? geosphere(u) : undefined; } catch(err){ errors.push(String(err)); }
     if(body === undefined) return answer('failRequest', { errorReason: 'InternetDisconnected' });
@@ -123,6 +124,18 @@ test('Ort ohne Wetterdaten (z. B. Hamburg): Hinweis und UV-Index ohne leere Lüc
   const before = p.asked.filter(x => /1km|10min/.test(x)).length; assert.ok(before > 0);
   await p.goto(base + '?neu#wetter'); await p.until('/keine Wetterdaten/.test(document.getElementById("wx-status").textContent)', 'Hinweis beim zweiten Besuch'); assert.equal(p.asked.filter(x => /1km|10min/.test(x)).length, before, 'für 30 Tage gemerkt');
   assert.deepEqual(p.errors, []); await p.close();
+});
+test('Vorhersage lässt auf sich warten: Messwerte sofort, ehrlicher Hinweis, zweite Abfrage hilft', opt, async () => {
+  const p = await visit({ forecast: nr => nr === 1 ? 'hang' : 'ok' }); await p.goto(base + '#wetter');
+  await p.until('!document.getElementById("wx-now").hidden', 'Messwerte'); assert.equal(await p.text('wx-12-t'), 'Die Vorhersage wird geladen …'); assert.equal(await p.text('wx-line-s'), 'Die Vorhersage wird geladen …'); assert.equal(await p.text('wx-status'), '');
+  const y = 'Math.round(document.getElementById("wx-map").getBoundingClientRect().top)', before = await p.eval(y);
+  await p.until('/Grad/.test(document.getElementById("wx-12-t").textContent)', 'Vorhersage nach der zweiten Abfrage'); assert.equal(p.asked.filter(x => x.startsWith('nwp-v2')).length, 2);
+  assert.match(await p.text('wx-line-s'), /UV-Index heute: \d/); assert.ok(Math.abs(await p.eval(y) - before) < 30, 'die Seite springt nicht'); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Vorhersage fällt aus: Messwerte bleiben, „Nochmals versuchen“ holt sie nach', opt, async () => {
+  let down = true; const p = await visit({ forecast: () => down ? 'fail' : 'ok' }); await p.goto(base + '#wetter');
+  await p.until('!document.getElementById("wx-retry").hidden', 'Knopf'); assert.equal(await p.text('wx-status'), 'Die Vorhersage kann gerade nicht geladen werden.'); assert.match(await p.text('wx-line-s'), /nicht erreichbar.*bei klarem Himmel/); assert.equal(await p.eval('document.getElementById("wx-12").hidden'), true);
+  down = false; await p.eval('document.getElementById("wx-retry").click()'); await p.until('/Grad/.test(document.getElementById("wx-12-t").textContent)', 'Vorhersage'); assert.equal(await p.eval('document.getElementById("wx-retry").hidden'), true); assert.deepEqual(p.errors, []); await p.close();
 });
 test('Programm nicht ladbar: Hinweis statt leerer Seite', opt, async () => {
   const p = await visit({ noApp: true }); await p.goto(base); await p.until('document.getElementById("load-error").offsetParent !== null', 'Hinweis mit „Nochmals versuchen“');

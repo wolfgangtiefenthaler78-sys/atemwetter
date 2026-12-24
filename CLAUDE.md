@@ -18,7 +18,7 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 | Logik der Oberfläche | `src/app.js` (`startApp(D, native)`); zeichnet nur die sichtbare Ansicht (`paint()`), andere erst beim Öffnen |
 | Datenzugriff für Besucher: Abruf per REST ohne Zusatzbibliothek, nur der gewählte Ort (rund 2 KB), Speicher auf dem Gerät (`aw-cache-v2`) | `src/data.js`, Abfragen in `src/queries.js`. Beim ersten Besuch startet schon die Seite dieselben Abfragen (`PRE` in `vite.config.js`), `data.js` übernimmt sie |
 | Verwaltung (Login, Speichern, Partner-Codes) | `src/admin.js`, `src/admin.html`; eigener Programmteil mit `supabase-js`, lädt nur dort. Die Apps öffnen dafür die Website (`#verwalten`) |
-| Live-Daten für den genauen Standort und als Ersatz, wenn die Datenbank fehlt | `src/live.js`; Abruf mit Bremse (höchstens 4 pro Sekunde, für Luft, Wetter und Karte gemeinsam) in `src/geo.js` |
+| Live-Daten für den genauen Standort und als Ersatz, wenn die Datenbank fehlt | `src/live.js`; Abruf mit Bremse (höchstens 4 pro Sekunde, für Luft, Wetter und Karte gemeinsam) in `src/geo.js` (Kopie in `supabase/functions/daily-air/`). GeoSphere antwortet zeitweise erst nach 10–40 s: Nach 3 s ohne Antwort fragt `getData()` dasselbe ein zweites Mal, die schnellere Antwort gilt |
 | Rechnung Luftindex und Luftaustausch (gemeinsam für App und Edge Function `daily-air`) | `src/air.js` (Kopie in `supabase/functions/daily-air/`); `scripts/fetch_air.py` rechnet gleich, `tests/air.test.mjs` vergleicht beide |
 | Wetter: Abruf, Zwischenspeicher, UV-Index, Auswertung (ohne Bildschirmzugriff) | `src/weather.js` |
 | Messstationen (Nummer, Name, Lage) | `src/stations.js` |
@@ -33,7 +33,7 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 | Öffentliche Verbindungsdaten | `src/config.js` (nur URL + anon-Schlüssel) |
 | Datenbank-Schema und Zugriffsregeln | `supabase/migrations/*.sql`, Startdaten `supabase/seed.sql` |
 | Tägliche Daten (GeoSphere, Copernicus) | `scripts/fetch_air.py`, `scripts/fetch_pollen.py`, `scripts/push_supabase.py`, feste Paketversionen in `scripts/requirements.txt`; `daily-data.yml` mit Ersatz-Zeiten (überspringt, wenn heute schon geschrieben) und `keepalive` (GitHub schaltet Zeitpläne sonst nach 60 Tagen ohne Änderung ab) |
-| Tests | `tests/*.test.mjs` (`npm test`): Rechnung, Daten und Ersatzwege, Wetter, Tipps, fertiger Bau, Probelauf im Browser (alle Ansichten bei 320, 390 und 1280 px, ohne Datenbank, ohne Internet). Chrome steuert `scripts/chrome.mjs` ohne Zusatzpaket |
+| Tests | `tests/*.test.mjs` (`npm test`): Rechnung, Abruf bei langsamem oder gestörtem GeoSphere, Morgenlauf `daily-air`, Daten und Ersatzwege, Wetter, Tipps, fertiger Bau, Probelauf im Browser (alle Ansichten bei 320, 390 und 1280 px, ohne Datenbank, ohne Internet). Chrome steuert `scripts/chrome.mjs` ohne Zusatzpaket |
 | Vorschaubild beim Teilen des Links | `public/teilen.png`, erzeugt aus `scripts/teilen.html` mit `node scripts/make_share_image.mjs` |
 | Automatik | `.github/workflows/` (`pruefen.yml` = Prüflauf bei jedem Pull Request, tägliche Daten, Web veröffentlichen (nur wenn alle Tests bestehen), Android-Test-APK, `ios.yml` = iPhone-Prüfbau und TestFlight, `android-release.yml` = unterschriebene App als GitHub-Release) |
 | Download-Seite Android | `public/android.html` (fester Link `releases/latest/download/atemwetter.apk`) |
@@ -61,7 +61,7 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 - Schema nur über **neue** Migrationsdateien ändern (`supabase/migrations/<Zeitstempel>_<name>.sql`), nie alte bearbeiten.
   Jede neue Tabelle bekommt RLS mit Regeln. Nach Änderungen die Advisors (Sicherheit, Performance) prüfen.
 
-- Tägliche Daten starten zuverlässig über pg_cron `atemwetter-daily-data` (04:45–08:45 UTC) → `trigger_daily_data()`: fehlen die Luftwerte von heute, ruft sie die Edge Function `supabase/functions/daily-air` auf (GeoSphere, gleiche Rechnung wie `fetch_air.py`, schreibt die Luftspalten; Ergebnis in `app_secrets.daily_air_result`). Pollen liefert weiter `daily-data.yml` (Copernicus) und setzt `app_secrets.pollen_updated`; dessen Ersatz-Läufe prüfen diesen Merker. Der Pollenlauf legt zusätzlich den vierten Vorhersagetag in `app_secrets.pollen_ahead` ab: `daily-air` füllt damit am Morgen den neuen letzten Tag, bis die frischen Pollen da sind. Optional: mit `app_secrets.github_token` (fine-grained, nur Actions: Read and write, läuft jährlich ab) stößt die Funktion auch den GitHub-Lauf an.
+- Tägliche Daten starten zuverlässig über pg_cron `atemwetter-daily-data` (04:45–08:45 UTC) → `trigger_daily_data()`: fehlen die Luftwerte von heute, ruft sie die Edge Function `supabase/functions/daily-air` auf (GeoSphere, gleiche Rechnung wie `fetch_air.py`, 6 Abfragen gleichzeitig, zuerst alle Luftwerte; auf das Wetter wartet sie höchstens 90 s, weil Supabase nach 150 s beendet; schreibt die Luftspalten; Ergebnis in `app_secrets.daily_air_result`). Pollen liefert weiter `daily-data.yml` (Copernicus) und setzt `app_secrets.pollen_updated`; dessen Ersatz-Läufe prüfen diesen Merker. Der Pollenlauf legt zusätzlich den vierten Vorhersagetag in `app_secrets.pollen_ahead` ab: `daily-air` füllt damit am Morgen den neuen letzten Tag, bis die frischen Pollen da sind. Optional: mit `app_secrets.github_token` (fine-grained, nur Actions: Read and write, läuft jährlich ab) stößt die Funktion auch den GitHub-Lauf an.
 
 ## Geheimnisse – nie in Code, Commits oder Antworten
 - `SUPABASE_SERVICE_ROLE_KEY`, `ADS_API_KEY` (Copernicus), `ANDROID_KEYSTORE_B64`/`ANDROID_KEYSTORE_PASSWORD` (App-Signatur, Sicherung bei Wolfgang),
@@ -72,7 +72,7 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 - Lokal: `npm install`, `npm run dev` (Vorschau), `npm run check`, `npm run build`, danach `npm test`.
 - `public/snapshot.json` enthält Orte und Partner-Texte (keine Luftwerte) als Ersatz, wenn die Datenbank beim ersten Start nicht erreichbar ist oder `src/config.js` leer ist;
   die Luftwerte kommen dann live von GeoSphere, Pollen fehlen. Nach neuen Orten oder geänderter Partner-Box die Datei nachziehen.
-- Geänderte Edge Functions neu bereitstellen: `daily-air` = `index.ts` + `air.js`, `weekly-tip` = `index.ts` + `tips.js` + `pollen.js`, `send-push` = `index.ts`.
+- Geänderte Edge Functions neu bereitstellen: `daily-air` = `index.ts` + `air.js` + `geo.js`, `weekly-tip` = `index.ts` + `tips.js` + `pollen.js`, `send-push` = `index.ts`.
 - Nach jeder Änderung an der Oberfläche: `npm run build`, dann im Browser bei 390 px und 1280 px Breite, hell und dunkel,
   prüfen (Playwright-Screenshot). Kein horizontales Scrollen am Handy.
 - Push auf `main` veröffentlicht die Web-App automatisch (GitHub Pages). Die Android-App lädt neue Programmversionen

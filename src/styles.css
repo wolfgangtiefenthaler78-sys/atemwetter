@@ -302,6 +302,10 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn,.controls select,.dtip-hour sel
 @media (max-width:370px){.wx-line.wait{min-height:132px}}
 @media (min-width:600px){.wx-line.wait{min-height:91px}}
 @media (min-width:960px){.wx-line.wait{min-height:71px}}
+/* Vorhersage lässt auf sich warten: Platz der Stundenwerte freihalten */
+#wx-12.wait{min-height:283px}
+#wx-12.wait :is(ol,.wx-key){display:none}
+@media (min-width:600px){#wx-12.wait{min-height:268px}}
 .wx-line .b{flex:1 1 auto;min-width:0}
 .wx-line .b b,.wx-line .b small{display:block}
 .wx-line .b small{color:var(--muted);font-size:.9rem;line-height:1.4}

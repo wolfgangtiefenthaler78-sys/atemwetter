@@ -2,64 +2,66 @@
 // Läuft als Supabase Edge Function, aufgerufen von pg_cron über trigger_daily_data()
 // (Migration 20261119190000_daily_air_function.sql), sobald am Morgen noch keine Daten von heute da sind.
 // GeoSphere Austria (CC BY 4.0): Luft chem-v2-1h-3km bzw. -9km, Wetter nwp-v2-1h-1km (bis ca. 51,5° N).
-// Gleiche Rechnung wie in der App: air.js ist eine Kopie aus src/ (scripts/sync_shared.mjs).
+// Gleiche Rechnung und gleicher Abruf wie in der App: air.js und geo.js sind Kopien aus src/ (scripts/sync_shared.mjs).
 // Schreibt nur Luftspalten. Pollen kommen aus dem GitHub-Lauf mit Copernicus; nur den dritten Tag, den dieser Lauf
 // schon gestern mitgeliefert hat (app_secrets.pollen_ahead), setzt die Funktion ein, solange er noch leer ist.
 // Schutz: Aufruf nur mit dem Kopf „x-cron-key“ (app_secrets.cron_key).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { CHEM, daysFrom, NWP, todayAt, weatherHours } from "./air.js";
+import { getData, HUB } from "./geo.js";
 
-const BASE = "https://dataset.api.hub.geosphere.at/v1/timeseries/forecast/";
+const BASE = HUB + "timeseries/forecast/";
 const NWP_BOX = { latMin: 43.0, latMax: 51.49, lonMin: 5.04, lonMax: 22.56 };   // nwp-v2-1h-1km (EPSG:4326)
 const CHEM3_LAT_MAX = 53.6;                                                      // darüber gleich das 9-km-Modell
+const LANES = 6;                                                                 // so viele Abfragen (zu je 10 Orten) laufen gleichzeitig
+// Supabase beendet eine Funktion nach 150 s. Luftwerte gehen vor und kommen zuerst; auf das Wetter (für den Luftaustausch) wartet sie höchstens 90 s.
+const WAIT_MET = 90000, WAIT_ALL = 130000;
+const SLOW = 8000;                                                               // Pakete brauchen normal 2 bis 5 s: erst danach ein zweites Mal fragen
 type Place = { id: string; name: string; lat: number; lon: number };
+// deno-lint-ignore no-explicit-any
+type Series = { t: string[]; P: any } | null;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-class OutOfBounds extends Error {}
 
-async function get(url: string) {
-  let last = "";
-  for (const wait of [3000, 10000, 20000, 0]) {
-    try {
-      const r = await fetch(url);
-      const body = await r.text();
-      await sleep(250);   // GeoSphere: höchstens 5 Anfragen pro Sekunde
-      if (r.ok) return JSON.parse(body);
-      if ((r.status === 400 || r.status === 422) && body.includes("outside")) throw new OutOfBounds(body.slice(0, 200));
-      last = `HTTP ${r.status} ${body.slice(0, 120)}`;
-    } catch (e) {
-      if (e instanceof OutOfBounds) throw e;
-      last = String(e);
+/** Abruf mit Geduld bis zum Zeitpunkt „until“. geo.js hält die Grenze von GeoSphere ein und fragt bei langsamer Antwort ein zweites Mal. */
+async function get(url: string, until: number) {
+  for (let wait = 3000; ; wait *= 2) {
+    try { return await getData(url, "json", Math.min(40000, Math.max(1, until - Date.now())), SLOW); }
+    catch (e) {
+      const { status } = e as { status?: number };        // 4xx: Ein neuer Versuch ändert nichts
+      if ((status && status < 500) || Date.now() + wait >= until) throw e;
+      await sleep(wait);
     }
-    if (wait) await sleep(wait);
   }
-  throw new Error("Abruf fehlgeschlagen: " + last);
 }
 
-// Liefert je Ort [feature, timestamps] oder null (außerhalb des Modellgebiets)
-async function features(dataset: string, params: string, pts: Place[], start: string) {
+/** Liefert je Ort die Reihe oder null (außerhalb des Modellgebiets). */
+async function features(set: string, params: string, pts: Place[], start: string, until: number): Promise<Series[]> {
   const one = async (batch: Place[]) => {
-    const ll = batch.map((p) => `lat_lon=${p.lat},${p.lon}`).join("&");
-    const url = `${BASE}${dataset}?parameters=${params}&${ll}&output_format=geojson`;
-    let j;
-    try { j = await get(url + "&start=" + start); }
-    catch (e) { if (e instanceof OutOfBounds) throw e; j = await get(url); }   // Lauf beginnt erst nach Mitternacht
-    return j.features.map((f: unknown) => [f, j.timestamps] as [any, string[]]);
+    const j = await get(`${BASE}${set}?parameters=${params}&${batch.map((p) => `lat_lon=${p.lat},${p.lon}`).join("&")}&output_format=geojson&start=${start}`, until);
+    // deno-lint-ignore no-explicit-any
+    return j.features.map((f: any) => ({ t: j.timestamps, P: f.properties.parameters })) as Series[];
   };
+  const outside = (e: unknown) => { if ((e as { outside?: boolean }).outside) return null; throw e; };
   try { return await one(pts); }
-  catch (e) {
-    if (!(e instanceof OutOfBounds)) throw e;
-    const out: ([any, string[]] | null)[] = [];
-    for (const p of pts) { try { out.push(...await one([p])); } catch (e2) { if (e2 instanceof OutOfBounds) out.push(null); else throw e2; } }
-    return out;
-  }
+  catch (e) { outside(e); return Promise.all(pts.map((p) => one([p]).then((x) => x[0], outside))); }   // einer liegt außerhalb: einzeln fragen
 }
 
-// deno-lint-ignore no-explicit-any
-const raw = (x: [any, string[]] | null) => x && { t: x[1], P: x[0].properties.parameters };
-// deno-lint-ignore no-explicit-any
-function build(place: Place, chem: [any, string[]], nwp: [any, string[]] | null, updated: string) {
-  return daysFrom(raw(chem), weatherHours(raw(nwp))).map((d: Record<string, unknown>) => ({ place_id: place.id, ...d, updated_at: updated }));
+/** Luft für ein Paket Orte. Im Randgebiet gilt für Einzelne das 9-km-Modell. */
+async function air(batch: Place[], set: string, start: string, until: number) {
+  const list = await features(set, CHEM, batch, start, until), miss = batch.filter((_, i) => !list[i]);
+  if (!miss.length || !set.endsWith("3km")) return list;
+  const wide = await features("chem-v2-1h-9km", CHEM, miss, start, until);
+  let k = 0;
+  return list.map((c) => c ?? wide[k++]);
+}
+
+const inBox = (p: Place) => p.lat >= NWP_BOX.latMin && p.lat <= NWP_BOX.latMax && p.lon >= NWP_BOX.lonMin && p.lon <= NWP_BOX.lonMax;
+/** Wetter für ein Paket Orte. Fehlt es, fehlt nur der Luftaustausch. */
+async function weather(batch: Place[], start: string, until: number): Promise<Series[]> {
+  const pts = batch.filter(inBox);
+  const list = pts.length ? await features("nwp-v2-1h-1km", NWP, pts, start, until).catch((e) => { console.warn("Wetter fehlt: " + e); return []; }) : [];
+  return batch.map((p) => list[pts.indexOf(p)] ?? null);
 }
 
 /** Pollen für den dritten Tag einsetzen, die der gestrige Copernicus-Lauf schon kannte. Vorhandene Werte bleiben. */
@@ -81,29 +83,23 @@ async function addPollen(sb: ReturnType<typeof createClient>) {
 async function run(sb: ReturnType<typeof createClient>) {
   const { data: places, error } = await sb.from("places").select("id,name,lat,lon").eq("active", true).order("sort");
   if (error || !places) throw new Error("Orte nicht lesbar: " + error?.message);
-  const start = todayAt(0), updated = new Date().toISOString();
-  const rows: Record<string, unknown>[] = [];
-  let ok = 0, skipped = 0;
-  const near = places.filter((p) => p.lat <= CHEM3_LAT_MAX), far = places.filter((p) => p.lat > CHEM3_LAT_MAX);
-  for (const [group, chemSet] of [[near, "chem-v2-1h-3km"], [far, "chem-v2-1h-9km"]] as [Place[], string][]) {
-    for (let s = 0; s < group.length; s += 10) {
-      const batch = group.slice(s, s + 10);
-      let chem = await features(chemSet, CHEM, batch, start);
-      if (chemSet.endsWith("3km") && chem.some((c) => c == null)) {   // Randgebiet: Einzelne über das 9-km-Modell
-        const miss = batch.filter((_, i) => chem[i] == null);
-        const wide = await features("chem-v2-1h-9km", CHEM, miss, start);
-        let k = 0; chem = chem.map((c) => c ?? wide[k++]);
-      }
-      const inBox = batch.filter((p) => p.lat >= NWP_BOX.latMin && p.lat <= NWP_BOX.latMax && p.lon >= NWP_BOX.lonMin && p.lon <= NWP_BOX.lonMax);
-      const nwpList = inBox.length ? await features("nwp-v2-1h-1km", NWP, inBox, start) : [];
-      batch.forEach((p, i) => {
-        const c = chem[i];
-        if (!c) { skipped++; return; }
-        const j = inBox.indexOf(p);
-        rows.push(...build(p, c, j >= 0 ? nwpList[j] : null, updated)); ok++;
-      });
-    }
+  const start = todayAt(0), updated = new Date().toISOString(), t0 = Date.now();
+  const packs: [Place[], string][] = [], chem: Series[][] = [], met: Series[][] = [];
+  for (const [group, set] of [[places.filter((p) => p.lat <= CHEM3_LAT_MAX), "chem-v2-1h-3km"], [places.filter((p) => p.lat > CHEM3_LAT_MAX), "chem-v2-1h-9km"]] as [Place[], string][]) {
+    for (let i = 0; i < group.length; i += 10) packs.push([group.slice(i, i + 10), set]);
   }
+  const todo = [
+    ...packs.map(([batch, set], i) => async () => { chem[i] = await air(batch, set, start, t0 + WAIT_ALL); }),
+    ...packs.map(([batch], i) => async () => { met[i] = await weather(batch, start, t0 + WAIT_MET); }),
+  ];
+  await Promise.all(Array.from({ length: LANES }, async () => { for (let job; (job = todo.shift());) await job(); }));
+  const rows: Record<string, unknown>[] = [];
+  let ok = 0, skipped = 0, noMet = 0;
+  packs.forEach(([batch], i) => batch.forEach((p, k) => {
+    if (!chem[i][k]) { skipped++; return; }
+    ok++; if (inBox(p) && !met[i][k]) noMet++;
+    for (const d of daysFrom(chem[i][k], weatherHours(met[i][k]))) rows.push({ place_id: p.id, ...d, updated_at: updated });
+  }));
   // Fehlt der Luftaustausch, bleibt die Spalte ganz weg: So überschreibt eine Lücke nie einen vorhandenen Wert
   const full = rows.filter((r) => r.inversion), bare = rows.filter((r) => !r.inversion).map(({ inversion: _, ...r }) => r);
   for (const list of [full, bare]) {
@@ -114,7 +110,7 @@ async function run(sb: ReturnType<typeof createClient>) {
   }
   await sb.rpc("cleanup_air_days", { keep_days: 7 });
   const pollen = await addPollen(sb).catch((e) => String(e).slice(0, 80));   // Pollen sind Beiwerk: Ein Fehler hier darf die Luftwerte nicht aufhalten
-  return { ok, skipped, rows: rows.length, pollen };
+  return { ok, skipped, rows: rows.length, ohneWetter: noMet, pollen, sekunden: Math.round((Date.now() - t0) / 1000) };
 }
 
 Deno.serve(async (req: Request) => {

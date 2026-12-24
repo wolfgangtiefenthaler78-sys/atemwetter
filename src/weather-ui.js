@@ -39,9 +39,11 @@ export function initWeather({ place, places, go }){
     const now = w.now, uv = w.uv, line = $('wx-line');
     // Zeile auf „Heute“
     const wait = busy && !now && !w.outFc;              // Platz freihalten, damit beim Eintreffen nichts springt
-    line.hidden = !now && !wait; line.classList.toggle('wait', wait); $('v-wetter').classList.toggle('wait', wait);
+    const soon = busy && !!now && !w.hours.length && !w.outFc;   // Messwerte sind da, die Vorhersage lässt noch auf sich warten
+    line.hidden = !now && !wait; line.classList.toggle('wait', wait || soon); $('v-wetter').classList.toggle('wait', wait);
     if(wait){ $('wx-line-ic').innerHTML = ''; $('wx-line-t').textContent = 'Wetter'; $('wx-line-s').textContent = 'Wird geladen …'; }
-    if(now){ $('wx-line-ic').innerHTML = icon(now.icon, 30); $('wx-line-t').textContent = deg(now.temp) + ' · ' + now.text; $('wx-line-s').textContent = outlook(w) + ' UV-Index heute: ' + uv.max + ' (' + uvBand(uv.max).name + ').'; }
+    if(now){ $('wx-line-ic').innerHTML = icon(now.icon, 30); $('wx-line-t').textContent = deg(now.temp) + ' · ' + now.text; 
+      $('wx-line-s').textContent = soon ? 'Die Vorhersage wird geladen …' : (outlook(w) || 'Die Vorhersage ist gerade nicht erreichbar.') + (uv.clear ? ' UV-Index bei klarem Himmel: ' : ' UV-Index heute: ') + uv.max + ' (' + uvBand(uv.max).name + ').'; }
     if(!open) return;
     // Jetzt
     $('wx-eyebrow').textContent = p.name + (w.at ? ' · Stand ' + hm(w.at) + ' Uhr' : '');
@@ -56,12 +58,12 @@ export function initWeather({ place, places, go }){
     const st = $('wx-status'), none = !now && w.outFc;
     st.className = failed && !now ? 'status err' : 'status';
     st.textContent = busy && !now ? 'Das Wetter wird geladen …' : none ? 'Für diesen Ort haben wir leider keine Wetterdaten. Den UV-Index rechnen wir trotzdem aus.'
-      : busy && now && !w.rain && !w.outNow ? 'Genauere Regenwerte werden noch geladen …'
-      : failed ? (now ? 'Neue Werte konnten nicht geladen werden. Du siehst den letzten Stand.' : 'Das Wetter kann gerade nicht geladen werden.') : '';
+      : soon ? '' : busy && now && !w.rain && !w.outNow ? 'Genauere Regenwerte werden noch geladen …'
+      : failed ? (now ? w.hours.length ? 'Neue Werte konnten nicht geladen werden. Du siehst den letzten Stand.' : 'Die Vorhersage kann gerade nicht geladen werden.' : 'Das Wetter kann gerade nicht geladen werden.') : '';
     st.hidden = !st.textContent; $('wx-retry').hidden = !failed || busy;
     // Die nächsten 12 Stunden: Temperatur, Regenmenge, Wahrscheinlichkeit
-    const h12 = w.hours.slice(0, 12), top = Math.max(2, ...h12.map(h => h.rain)); $('wx-12').hidden = !h12.length;
-    $('wx-12-t').textContent = outlook(w);
+    const h12 = w.hours.slice(0, 12), top = Math.max(2, ...h12.map(h => h.rain)); $('wx-12').hidden = !h12.length && !soon; $('wx-12').classList.toggle('wait', soon);
+    $('wx-12-t').textContent = soon ? 'Die Vorhersage wird geladen …' : outlook(w);
     const pct = h => h.prob == null ? '–' : h.prob === 0 ? '<10' : h.prob + '+';
     $('wx-12-l').innerHTML = h12.map((h, i) => {
       const s = i ? sky({ mm: h.prob === 10 ? 0 : h.rain, type: h.type, tcc: h.tcc, day: h.day }) : now, wet = h.rain >= DRY;
