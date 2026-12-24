@@ -4,8 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Atemwetter für Android</title>
-<meta name="description" content="Atemwetter kostenlos aufs Android-Handy laden: Luftqualität, Pollen und Atemübungen für Österreich, Deutschland, die Schweiz und Liechtenstein.">
-<link rel="icon" href="./icon.png">
+<meta name="description" content="Atemwetter kostenlos aufs Android-Handy laden: Luftqualität, Pollen, Wetter und Atemübungen für Österreich, Deutschland, die Schweiz und Liechtenstein.">
+<link rel="icon" href="./favicon.png" type="image/png" sizes="48x48">
+<link rel="canonical" href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/android.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Atemwetter">
+<meta property="og:locale" content="de_AT">
+<meta property="og:url" content="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/android.html">
+<meta property="og:title" content="Atemwetter für Android">
+<meta property="og:description" content="Kostenlos und ohne Anmeldung: Luftqualität, Pollen, Wetter mit Regenradar und geführte Atemübungen für deinen Ort.">
+<meta property="og:image" content="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/teilen.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Atemwetter: Luft, Pollen und Wetter für deinen Ort">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#2f5d8a">
 <style>
 :root{--bg:#eef2f1;--surface:#f8faf9;--ink:#17262b;--muted:#56676c;--line:#cfd9d8;--accent:#2f5d8a;--accent-ink:#fff;--accent-soft:#dfe8f1;--warn:#8a5a00;--warn-soft:#fbf1dc}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0f1a1d;--surface:#16252a;--ink:#e3ecec;--muted:#93a6aa;--line:#2a3d43;--accent:#8fb4dd;--accent-ink:#0f1a1d;--accent-soft:#1d3346;--warn:#f0c46a;--warn-soft:#2c2617;color-scheme:dark}}
@@ -36,8 +49,8 @@ small{font-size:.85rem}
 </head>
 <body>
 <main>
-  <div class="head"><img src="./icon.png" alt="" width="64" height="64"><div><div class="eyebrow">Kostenlos · ohne Anmeldung</div><h1>Atemwetter für Android</h1></div></div>
-  <p class="lede">Luftqualität, Pollen, Luftaustausch und geführte Atemübungen für deinen Ort in Österreich, Deutschland, der Schweiz und Liechtenstein.</p>
+  <div class="head"><img src="./icon-192.png" alt="" width="64" height="64"><div><div class="eyebrow">Kostenlos · ohne Anmeldung</div><h1>Atemwetter für Android</h1></div></div>
+  <p class="lede">Luftqualität, Pollen, Wetter mit Regenradar und geführte Atemübungen für deinen Ort. Für Österreich, Deutschland, die Schweiz und Liechtenstein.</p>
 
   <a class="btn" href="https://github.com/wolfgangtiefenthaler78-sys/atemwetter/releases/latest/download/atemwetter.apk" download>
     <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 3h2v10.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17V3Zm-6 16h14v2H5v-2Z"/></svg>
@@ -57,7 +70,7 @@ small{font-size:.85rem}
 
   <section class="card note">
     <h2>Gut zu wissen</h2>
-    <p>Die App braucht kein Konto und sammelt keine persönlichen Daten. Den Standort nutzt sie nur, wenn du das ausdrücklich einschaltest; er bleibt auf deinem Handy. Details in der <a href="./datenschutz.html">Datenschutzerklärung</a>.</p>
+    <p>Die App braucht kein Konto und sammelt keine persönlichen Daten. Den Standort nutzt sie nur, wenn du das ausdrücklich einschaltest. An den Wetterdienst GeoSphere geht dann nur ein ungefährer Punkt (auf etwa 1 km gerundet). Details in der <a href="./datenschutz.html">Datenschutzerklärung</a>.</p>
     <p><b>Updates:</b> Neue Inhalte holt sich die App selbst. Braucht eine Neuerung eine neue App-Version, zeigt Atemwetter „Jetzt aktualisieren“ an: Datei laden, antippen, „Aktualisieren“ wählen. Die neue Version wird über die alte installiert, deine Einstellungen bleiben erhalten. Nicht vorher deinstallieren.</p>
     <p class="muted"><small>Hast du eine ganz frühe Test-Version? Dann musst du sie einmal deinstallieren. Du erkennst das an der Meldung „App nicht installiert“.</small></p>
   </section>
@@ -68,8 +81,9 @@ small{font-size:.85rem}
     <div class="qr"><img src="./android-qr.svg" alt="QR-Code zu dieser Seite" width="150" height="150"><p class="muted"><small>Am Computer? QR-Code mit dem Handy scannen, um diese Seite dort zu öffnen.</small></p></div>
   </section>
 
-  <p class="muted"><small>Daten: GeoSphere Austria (CC BY 4.0); enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service 2026. Atemwetter wird betrieben von MAYOKA andersch gsund OG, Dornbirn.</small></p>
+  <p class="muted"><small>Daten: GeoSphere Austria (CC BY 4.0); enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service <span class="jahr">2026</span>. Atemwetter wird betrieben von MAYOKA andersch gsund OG, Dornbirn.</small></p>
   <p><small><a href="./impressum.html">Impressum</a> · <a href="./datenschutz.html">Datenschutz</a></small></p>
 </main>
+<script>/* Jahr der Copernicus-Daten (Pflichtangabe) */document.querySelectorAll(".jahr").forEach(function(e){e.textContent=new Date().getFullYear()})</script>
 </body>
 </html>

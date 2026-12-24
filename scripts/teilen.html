@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="de-AT">
+<!-- Vorlage für das Vorschaubild beim Teilen des Links (public/teilen.png, 1200 × 630 Punkte).
+     Neu erzeugen: node scripts/make_share_image.mjs -->
+<meta charset="utf-8">
+<style>
+@font-face{font-family:F;src:url(../node_modules/@fontsource/familjen-grotesk/files/familjen-grotesk-latin-700-normal.woff2)}
+@font-face{font-family:A;src:url(../node_modules/@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-400-normal.woff2)}
+@font-face{font-family:A;font-weight:700;src:url(../node_modules/@fontsource/atkinson-hyperlegible/files/atkinson-hyperlegible-latin-700-normal.woff2)}
+*{box-sizing:border-box;margin:0}
+body{width:1200px;height:630px;overflow:hidden;background:#eef2f1;color:#17262b;font-family:A;position:relative;display:flex;flex-direction:column;justify-content:center;padding:0 84px 34px}
+.top{display:flex;align-items:center;gap:36px}
+.top img{width:148px;height:148px;border-radius:34px}
+h1{font:700 118px/1 F;letter-spacing:-.02em}
+p{font-size:53px;line-height:1.22;margin-top:44px;max-width:1010px}
+small{display:block;font-size:35px;color:#56676c;margin-top:26px}
+svg{position:absolute;left:0;bottom:0}
+</style>
+<div class="top"><img src="../public/icon-512.png" alt=""><h1>Atemwetter</h1></div>
+<p><b>Luft, Pollen und Wetter</b> für deinen Ort. Dazu geführte Atemübungen.</p>
+<small>Kostenlos und ohne Anmeldung</small>
+<svg width="1200" height="118" viewBox="0 0 1200 118" fill="none" stroke-linecap="round" stroke-width="13"><path stroke="#dfe8f1" d="M-20 40c100-40 200-40 300 0s200 40 300 0 200-40 300 0 200 40 340 0"/><path stroke="#2f5d8a" d="M-20 74c100-40 200-40 300 0s200 40 300 0 200-40 300 0 200 40 340 0"/></svg>
+</html>
