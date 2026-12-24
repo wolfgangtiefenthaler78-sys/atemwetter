@@ -25,6 +25,7 @@ test('App-Version: ohne Nachladen, ohne Anmelde-Bibliothek, mit den Kennzeichen 
   const html = read('app.html'), v = JSON.parse(read('version.json'));
   assert.ok(html.includes('<title>Atemwetter') && html.includes('aw-root')); assert.doesNotMatch(html, /<script[^>]+src=|<link[^>]+stylesheet/); assert.ok(!html.includes('GoTrueClient'));
   assert.match(v.version, /^[0-9a-f]{12}$/); assert.ok(v.shell >= v.minShell && v.minShell >= 1); assert.match(v.apkUrl, /^https:/);
+  assert.match(v.name, /^2\.0(\.\d+)?$/); assert.ok(html.includes(v.name)); assert.ok(readdirSync('dist/assets').some(f => f.endsWith('.js') && read('assets/' + f).includes('Version ') && read('assets/' + f).includes(v.name)), 'gleiche Nummer auf der Website');
 });
 test('Service Worker: Platzhalter ersetzt, jede Datei zum Speichern vorhanden', opt, () => {
   const sw = read('sw.js'); assert.doesNotMatch(sw, /__VERSION__|__FILES__/);

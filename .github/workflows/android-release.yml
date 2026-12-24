@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # ganzer Verlauf für die Versionsnummer (scripts/version.mjs)
       - name: Schlüssel prüfen
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -34,6 +36,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Versionsnummer
+        run: |
+          V=$(node scripts/version.mjs)   # gleiche Nummer wie auf der Website; ohne Nummer bricht der Lauf hier ab
+          echo "AW_VERSION_NAME=$V" | tee -a "$GITHUB_ENV"
       - run: npm ci
       - run: npm run check
       - run: npm run android
@@ -43,8 +49,7 @@ jobs:
         env:
           AW_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           AW_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          AW_VERSION_CODE: ${{ github.run_number }}
-          AW_VERSION_NAME: 2.0.${{ github.run_number }}
+          AW_VERSION_CODE: ${{ github.run_number }}   # zählt bei jedem Bau weiter: Nur so lässt sich eine App über die alte installieren
         run: |
           # Bauwerkzeug (Gradle) laden – bei kurzen Störungen des Download-Servers bis zu 5 Versuche
           for i in 1 2 3 4 5; do ./gradlew --version --no-daemon && break; [ "$i" = 5 ] && exit 1; echo "Gradle-Download fehlgeschlagen, neuer Versuch in $((i*30)) s"; sleep $((i*30)); done
@@ -57,8 +62,8 @@ jobs:
       - name: Als „neueste Version“ veröffentlichen
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: app-2.0.${{ github.run_number }}
-          name: Atemwetter für Android 2.0.${{ github.run_number }}
+          tag_name: app-${{ env.AW_VERSION_NAME }}
+          name: Atemwetter für Android ${{ env.AW_VERSION_NAME }}
           make_latest: true
           body: |
             Atemwetter für Android. Installieren: atemwetter.apk am Handy öffnen.

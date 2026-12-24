@@ -1,0 +1,86 @@
+name: App am virtuellen Handy prüfen
+
+# Startet ein echtes Android-System bei GitHub und spielt durch, was am Handy passiert:
+#   alt = ältere App-Versionen: Kommen sie zur neuesten, bleiben die Einstellungen, lässt sich die Regenkarte mit Fingern bedienen?
+#   neu = die App aus diesem Stand: Startet sie, findet sie neue Versionen, antwortet der Knopf „Nach Update suchen“?
+# Nur auf Knopfdruck. Veröffentlicht und ändert nichts, das Ergebnis steht im Protokoll (Zeilen mit PROBE).
+on:
+  workflow_dispatch:
+    inputs:
+      alt:
+        description: Ältere App-Version, die zur neuesten kommen soll
+        default: 2.0.19
+      frisch:
+        description: App-Version, die sich schon beim Öffnen melden soll
+        default: 2.0.22
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    uses: ./.github/workflows/android.yml
+  neu:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd   # sonst legt das Werkzeug das Handy woanders an, als es der Emulator sucht
+    steps:
+      - uses: actions/checkout@v5
+      - name: Virtuelles Handy anlegen und starten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          BIN="$ANDROID_HOME/cmdline-tools/latest/bin"; IMG="system-images;android-34;google_apis;x86_64"; mkdir -p "$ANDROID_AVD_HOME"
+          yes | "$BIN/sdkmanager" --licenses >/dev/null 2>&1 || true
+          time "$BIN/sdkmanager" --install emulator platform-tools "$IMG" >/dev/null
+          echo no | "$BIN/avdmanager" create avd -n handy -k "$IMG" -d pixel_6 >/dev/null
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; df -h / | tail -1
+          nohup "$ANDROID_HOME/emulator/emulator" -avd handy -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > /tmp/emulator.log 2>&1 &
+          sleep 20; tail -5 /tmp/emulator.log
+      - name: Warten, bis es läuft
+        run: |
+          timeout 240 adb wait-for-device || { echo "Das virtuelle Handy startet nicht:"; tail -40 /tmp/emulator.log; exit 1; }
+          for i in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; [ "$i" = 120 ] && { tail -40 /tmp/emulator.log; exit 1; }; sleep 2; done
+          adb shell 'input keyevent 82; settings put global window_animation_scale 0; dumpsys package com.google.android.webview | grep -m1 versionName; getprop ro.build.version.release'
+      - uses: actions/download-artifact@v5
+        with:
+          name: Atemwetter-Test-APK
+      - name: Probe
+        run: |
+          mv app-debug.apk neu.apk; pip install --quiet --break-system-packages pillow || pip install --quiet pillow
+          timeout 900 node scripts/app_probe.mjs neu || true
+  alt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd   # sonst legt das Werkzeug das Handy woanders an, als es der Emulator sucht
+    steps:
+      - uses: actions/checkout@v5
+      - name: Virtuelles Handy anlegen und starten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          BIN="$ANDROID_HOME/cmdline-tools/latest/bin"; IMG="system-images;android-34;google_apis;x86_64"; mkdir -p "$ANDROID_AVD_HOME"
+          yes | "$BIN/sdkmanager" --licenses >/dev/null 2>&1 || true
+          time "$BIN/sdkmanager" --install emulator platform-tools "$IMG" >/dev/null
+          echo no | "$BIN/avdmanager" create avd -n handy -k "$IMG" -d pixel_6 >/dev/null
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; df -h / | tail -1
+          nohup "$ANDROID_HOME/emulator/emulator" -avd handy -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > /tmp/emulator.log 2>&1 &
+          sleep 20; tail -5 /tmp/emulator.log
+      - name: Warten, bis es läuft
+        run: |
+          timeout 240 adb wait-for-device || { echo "Das virtuelle Handy startet nicht:"; tail -40 /tmp/emulator.log; exit 1; }
+          for i in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; [ "$i" = 120 ] && { tail -40 /tmp/emulator.log; exit 1; }; sleep 2; done
+          adb shell 'input keyevent 82; settings put global window_animation_scale 0; dumpsys package com.google.android.webview | grep -m1 versionName; getprop ro.build.version.release'
+      - name: App-Dateien laden
+        env:
+          ALT: ${{ inputs.alt }}
+          FRISCH: ${{ inputs.frisch }}
+        run: |
+          L="https://github.com/${{ github.repository }}/releases"
+          curl -sSfL -o alt.apk "$L/download/app-$ALT/atemwetter.apk"; curl -sSfL -o frisch.apk "$L/download/app-$FRISCH/atemwetter.apk"; curl -sSfL -o neueste.apk "$L/latest/download/atemwetter.apk"
+          pip install --quiet --break-system-packages pillow || pip install --quiet pillow
+      - name: Probe
+        run: timeout 900 node scripts/app_probe.mjs alt || true

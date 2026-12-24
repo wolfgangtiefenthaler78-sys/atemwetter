@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { chromePath, openChrome } from '../scripts/chrome.mjs';
+import { loader, sum } from '../scripts/loader.mjs';
 import { isoWeek } from '../src/tips.js';
+import { SITE_URL } from '../src/config.js';
 import { karte } from './fixtures/karte.mjs';
 
 const ready = existsSync('dist/sw.js') && chromePath() && typeof WebSocket === 'function';
@@ -35,12 +37,14 @@ function geosphere(u){
 
 /* ---------- Server und Browser ---------- */
 const TYPE = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', webmanifest: 'application/manifest+json', svg: 'image/svg+xml' };
+const extra = {};   // Seiten, die es nur im Test gibt
 let chrome, server, base, online = true;
 before(async () => {
   if(!ready) return;
   server = createServer((q, r) => {
     const f = 'dist' + decodeURI(new URL(q.url, 'http://x').pathname).replace(/^\/atemwetter/, '').replace(/\/$/, '/index.html');
     if(!online) return q.socket.destroy();
+    const own = extra[q.url.split('/').pop()]; if(own){ r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return r.end(own); }
     if(!existsSync(f) || !statSync(f).isFile()){ r.writeHead(404); return r.end(); }
     r.writeHead(200, { 'Content-Type': TYPE[f.split('.').pop()] || 'application/octet-stream', 'Cache-Control': 'no-cache' }); r.end(readFileSync(f));
   });
@@ -49,15 +53,19 @@ before(async () => {
 });
 after(async () => { if(chrome) await chrome.close(); if(server){ server.closeAllConnections(); server.close(); } });
 
-/** Neues Fenster. down: Datenbank und GeoSphere sind nicht erreichbar. noApp: Das Programm lässt sich nicht laden. hang: Für diesen Ort kommt nie eine Antwort. */
-async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false, forecast = () => 'ok', points = () => 'ok' } = {}){
-  const errors = [], asked = [], maps = [], p = await chrome.page((m, e, cmd) => {
+/** Neues Fenster. down: Datenbank und GeoSphere sind nicht erreichbar. noApp: Das Programm lässt sich nicht laden. hang: Für diesen Ort kommt nie eine Antwort.
+    slow: Die Datenbank antwortet erst nach so vielen Millisekunden. site: Was die veröffentlichte Website liefert (nur die Apps fragen dort nach);
+    null: nicht erreichbar, undefined: keine Antwort. */
+async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false, slow = 0, site = () => null, forecast = () => 'ok', points = () => 'ok' } = {}){
+  const errors = [], asked = [], maps = [], p = await chrome.page(async (m, e, cmd) => {
     if(m === 'Runtime.exceptionThrown') errors.push(e.exceptionDetails.exception?.description || e.exceptionDetails.text);
     if(m !== 'Fetch.requestPaused') return;
     const u = new URL(e.request.url), answer = (how, o) => cmd('Fetch.' + how, { requestId: e.requestId, ...o }).catch(() => {});   // Fenster inzwischen geschlossen
     if(u.origin === new URL(base).origin) return noApp && u.pathname.endsWith('.js') ? answer('fulfillRequest', { responseCode: 404 }) : answer('continueRequest');
     if(e.request.method === 'GET') asked.push(u.pathname.split('/').pop());
     if(hang && u.search.includes('place_id=eq.' + hang)) return;
+    if(u.origin === new URL(SITE_URL).origin || u.hostname === 'github.com'){ const b = site(u); if(b === undefined) return; return b === null ? answer('failRequest', { errorReason: 'InternetDisconnected' }) : answer('fulfillRequest', { responseCode: b ? 200 : 204, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from(b).toString('base64') }); }
+    if(slow && u.hostname.endsWith('supabase.co')) await new Promise(r => setTimeout(r, slow));
     const f = u.pathname.includes('nwp-v2') ? forecast(asked.filter(x => x.startsWith('nwp-v2')).length) : 'ok'; if(f === 'hang') return; if(f === 'fail') return answer('failRequest', { errorReason: 'ConnectionReset' });
     if(outside && u.hostname.includes('geosphere')) return answer('fulfillRequest', { responseCode: 400, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from('{"detail":"Requested point 53.55,10.0 is outside of dataset bounds!"}').toString('base64') });   // so antwortet GeoSphere außerhalb des Wettergebiets
     const many = u.searchParams.getAll('lat_lon').length; if(u.search.includes('bbox=')) maps.push(u.pathname.split('/').pop().split('-')[0]); else if(many > 1){ maps.push(many); if(points() === 'fail') return answer('failRequest', { errorReason: 'ConnectionReset' }); }      // Regenkarte
@@ -185,7 +193,7 @@ test('Zusatzseiten: am kleinen Handy vollständig, Jahr der Copernicus-Daten sti
   const p = await visit({ width: 320, height: 568 });
   for(const f of ['android', 'iphone', 'impressum', 'datenschutz']){
     await p.goto(base + f + '.html'); await p.until('document.querySelector("h1")', f);
-    assert.ok(await p.eval('document.documentElement.scrollWidth - innerWidth') <= 0, f + ': zu breit'); assert.equal(await p.eval('[...document.images].filter(i => !i.complete || !i.naturalWidth).length'), 0, f + ': Bild fehlt');
+    for(const z of ['100%', '130%']) assert.ok(await p.eval('document.documentElement.style.fontSize = "' + z + '", document.documentElement.scrollWidth - innerWidth') <= 0, f + ' bei Schrift ' + z + ': zu breit'); assert.equal(await p.eval('[...document.images].filter(i => !i.complete || !i.naturalWidth).length'), 0, f + ': Bild fehlt');
     assert.equal(await p.eval('[...document.querySelectorAll(".jahr")].every(e => e.textContent === String(new Date().getFullYear()))'), true, f + ': Jahr');
   }
   assert.deepEqual(p.errors, []); await p.close();
@@ -208,6 +216,44 @@ test('App am Handy: Pollen, Weiterempfehlen, Standort und Morgen-Mitteilung', op
   await p.eval('document.getElementById("dtip-on").click()'); await p.until('window.notes', 'geplante Mitteilungen'); assert.ok(await p.eval('window.notes.length') >= 27); assert.ok(await p.eval('window.notes.every(n => n.title && n.body)'));
   await p.eval('document.getElementById("place-btn").click()'); await p.eval('document.getElementById("locate-now").click()'); await p.until('document.getElementById("place-label").textContent === "Bei Bregenz"', 'eigener Standort');
   assert.equal(await p.eval('window.__AW.curPlace().days[0].pollen.grass'), 80, 'Pollen vom nächsten Ort'); assert.deepEqual(p.errors, []); await p.close();
+});
+/* Neue Versionen in den Apps: Lader (scripts/loader.mjs), Nachsehen und Herunterladen (src/native.js). Bis 2.0.19 sah die App beim Öffnen nie nach,
+   weil die Werte aus der Datenbank länger brauchen als das Programm. Darum antwortet die Datenbank hier wie am Handy mit Verzögerung. */
+const APP = ready ? readFileSync('dist/app.html', 'utf8') : '', OLD = APP + '<!-- ältere Version -->', INFO = ready ? JSON.parse(readFileSync('dist/version.json', 'utf8')) : {};
+async function phone({ builtin = OLD, shell = INFO.shell, app = APP, id = sum(app) } = {}){
+  const web = { app, id, up: true, asked: [] }; extra['handy.html'] = loader(builtin, shell);      // up: false = nicht erreichbar, 'stumm' = antwortet nie
+  const p = await visit({ slow: 600, site: u => { const f = u.pathname.split('/').pop(); web.asked.push(f); return web.up === 'stumm' ? undefined : !web.up ? null : f === 'version.json' ? JSON.stringify({ ...INFO, version: web.id }) : f === 'app.html' ? web.app : ''; } });
+  await p.cmd('Page.addScriptToEvaluateOnNewDocument', { source: PHONE });
+  const open = async () => { await p.goto(base + 'handy.html'); }, values = () => p.until('document.getElementById("aqi-val") && document.getElementById("aqi-val").textContent === "47"', 'Werte von heute');
+  const search = async want => { await p.eval('document.getElementById("foot-update").click()'); await p.until(want + '.test(document.getElementById("foot-update-text").textContent)', 'Antwort im Fußbereich ' + want); return p.text('foot-update'); };
+  return { ...p, web, open, values, search, tap: id => p.eval('document.querySelector("' + id + '").click()'), runs: () => p.eval('window.__AW_RUNNING'), bar: () => p.eval('(document.querySelector("#aw-bar span") || {}).textContent || ""') };
+}
+test('App am Handy: findet eine neue Version schon beim Öffnen, lädt und startet sie', opt, async () => {
+  const p = await phone(); await p.open(); await p.values(); assert.equal(await p.runs(), sum(OLD));
+  await p.until('document.getElementById("aw-bar")', 'Hinweis auf die neue Version, ohne dass jemand die App verlässt'); assert.equal(await p.bar(), 'Eine neue Version von Atemwetter ist bereit (' + INFO.name + ').');
+  assert.equal(await p.search('/ist bereit/'), 'Jetzt neu laden'); await p.tap('#aw-bar .linkish'); await p.until('window.__AW_RUNNING === "' + sum(APP) + '"', 'neue Version läuft'); await p.values();
+  assert.equal(await p.text('foot-version'), 'Version ' + INFO.name); assert.equal(await p.search('/neueste Version/'), 'Nach Update suchen'); assert.equal(await p.bar(), '', 'kein Hinweis mehr'); assert.deepEqual(p.errors, []); await p.close();
+});
+test('App am Handy: Antwortet die Website nicht, sagt der Knopf das nach einer Frist', opt, async () => {
+  const p = await phone(); p.web.up = 'stumm'; await p.open(); await p.values(); await p.eval('{ const s = window.setTimeout; window.setTimeout = (f, ms, ...a) => s(f, ms === 20000 ? 200 : ms, ...a); }');
+  assert.equal(await p.search('/nicht geklappt/'), 'Nach Update suchen'); p.web.up = true; assert.equal(await p.search('/ist bereit/'), 'Jetzt neu laden'); assert.deepEqual(p.errors, []); await p.close();
+});
+test('App am Handy: unvollständige Datei und fehlendes Internet schaden nicht, neuer Versuch auf Knopfdruck', opt, async () => {
+  const p = await phone(); p.web.app = APP.slice(0, APP.length >> 1); await p.open(); await p.values(); await p.until('performance.now() > 1500', 'Prüfung fertig');
+  assert.ok(p.web.asked.includes('app.html')); assert.equal(await p.eval('localStorage.getItem("aw-bundle-v")'), null, 'halbe Datei nicht gespeichert'); assert.equal(await p.bar(), '');
+  p.web.up = false; assert.equal(await p.search('/nicht geklappt/'), 'Nach Update suchen'); p.web.up = true; p.web.app = APP; assert.equal(await p.search('/ist bereit/'), 'Jetzt neu laden');
+  await p.tap('#foot-update'); await p.until('window.__AW_RUNNING === "' + sum(APP) + '"', 'neue Version läuft'); await p.values(); assert.deepEqual(p.errors, []); await p.close();
+});
+test('App am Handy: ältere App bietet die neue App-Datei an', opt, async () => {
+  const p = await phone({ builtin: APP, shell: INFO.shell - 1 }); await p.open(); await p.values(); await p.until('document.getElementById("aw-bar")', 'Hinweis'); assert.match(await p.bar(), /^Es gibt eine neue App-Version/);
+  assert.equal(await p.eval('scrollTo(0, 1e6), new Promise(r => setTimeout(() => { const b = document.getElementById("foot-update"), q = b.getBoundingClientRect(); r(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2) === b); }, 600))'), true, 'Hinweis verdeckt den Knopf am Ende der Seite');
+  assert.equal(await p.search('/neue App-Version/'), 'Jetzt aktualisieren'); await p.tap('#foot-update'); await p.until('/atemwetter\\.apk/.test(document.getElementById("foot-update-text").textContent)', 'Anleitung nach dem Antippen');
+  for(let i = 0; i < 40 && !p.web.asked.includes('atemwetter.apk'); i++) await new Promise(r => setTimeout(r, 50)); assert.ok(p.web.asked.includes('atemwetter.apk')); assert.deepEqual(p.errors, []); await p.close();
+});
+test('App am Handy: startet eine neue Version nicht, läuft beim nächsten Öffnen wieder die mitgelieferte', opt, async () => {
+  const bad = '<!doctype html><title>Atemwetter</title><div class="aw-root"></div><script>throw new Error("kaputt")</script>', p = await phone({ app: bad }); await p.open(); await p.values(); await p.until('document.getElementById("aw-bar")', 'Hinweis');
+  await p.open(); assert.equal(await p.runs(), sum(bad)); await p.open(); await p.values(); assert.equal(await p.runs(), sum(OLD)); await p.until('performance.now() > 1500', 'Prüfung fertig'); assert.equal(await p.bar(), '', 'nicht noch einmal von selbst');
+  p.web.app = APP; p.web.id = sum(APP); await p.search('/ist bereit/'); await p.open(); await p.values(); assert.equal(await p.runs(), sum(APP)); assert.equal(p.errors.length, 1); await p.close();
 });
 test('Zweiter Besuch ohne Internet: Seite und Werte kommen vom Gerät', opt, async () => {
   const p = await visit(); await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute');

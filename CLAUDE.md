@@ -25,7 +25,8 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 | Ansicht „Wetter“ und Wetterzeile auf „Heute“ | `src/weather-ui.js` |
 | Regenradar-Karte (eigener Programmteil, wird erst geladen, wenn sie ins Bild kommt) | `src/radar.js` (Abruf, NetCDF mit `jsfive`, Zeichnen), `src/radar-ui.js` (Bedienung, Hinweise), `src/map-zoom.js` (Ausschnitt: Knöpfe, Finger, Maus, Tasten) |
 | Umrisse und Städte der Karte (kein Kartendienst) | `src/map.js`, erzeugt von `scripts/make_map.mjs` aus OpenStreetMap (Grenzen, Seen; ODbL) und GeoNames (Städte, CC BY 4.0). Beide Quellen stehen unter der Karte und im Impressum |
-| Android-Zusatz (Standort, Teilen, Selbst-Update) | `src/native.js` |
+| Android- und iPhone-Zusatz (Standort, Teilen, Selbst-Update) | `src/native.js`. Selbst-Update: sieht beim Öffnen und bei jeder Rückkehr (höchstens alle 6 h) in `version.json` nach, lädt `app.html`, vergleicht die Kennung der geladenen Datei und startet sie ab dem nächsten Öffnen oder über „Jetzt neu laden“. Im Fußbereich: Versionsnummer und Knopf „Nach Update suchen“, der immer eine Antwort gibt |
+| Versionsnummer | `scripts/version.mjs`: **eine** Nummer für Website, Android und iPhone (`2.0.x`). Sie zählt von selbst weiter, wenn sich am Programm etwas ändert, darum brauchen alle Bau-Workflows den ganzen Verlauf (`fetch-depth: 0`). Nach einem Selbst-Update steht in den Handy-Einstellungen weiter die Nummer der installierten App-Datei; es zählt die Nummer in der App |
 | Pollen- und Sporenkatalog (Blühzeiten, Hauptblüte, Allergiepotenzial) | `src/pollen.js` |
 | Tagestipp und automatischer Tipp der Woche (gemeinsame Logik für App, Mitteilungen und Edge Function `weekly-tip`) | `src/tips.js` (Kopie mit `src/pollen.js` in `supabase/functions/weekly-tip/`, nachgezogen von `scripts/sync_shared.mjs` bei `npm run build`; `npm run check` stoppt bei veralteter Kopie → Funktion neu bereitstellen) |
 | Morgen-Mitteilung: Steuerung je Plattform | `src/notify.js` (App: LocalNotifications, 28 Tage im Voraus geplant; Browser: Web-Push mit `src/sw.js` → `dist/sw.js`; ein-/ausschaltbar über „Jeden Morgen als Mitteilung“) |
@@ -34,12 +35,12 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 | Öffentliche Verbindungsdaten | `src/config.js` (nur URL + anon-Schlüssel) |
 | Datenbank-Schema und Zugriffsregeln | `supabase/migrations/*.sql`, Startdaten `supabase/seed.sql` |
 | Tägliche Daten (GeoSphere, Copernicus) | `scripts/fetch_air.py`, `scripts/fetch_pollen.py`, `scripts/push_supabase.py`, feste Paketversionen in `scripts/requirements.txt`; `daily-data.yml` mit Ersatz-Zeiten (überspringt, wenn heute schon geschrieben) und `keepalive` (GitHub schaltet Zeitpläne sonst nach 60 Tagen ohne Änderung ab) |
-| Tests | `tests/*.test.mjs` (`npm test`): Rechnung, Abruf bei langsamem oder gestörtem GeoSphere, Regenkarte (mit zwei kleinen echten Dateien in `tests/fixtures/`), Morgenlauf `daily-air`, Daten und Ersatzwege, Wetter, Tipps, fertiger Bau, Probelauf im Browser (alle Ansichten bei 320, 390 und 1280 px, ohne Datenbank, ohne Internet). Chrome steuert `scripts/chrome.mjs` ohne Zusatzpaket |
+| Tests | `tests/*.test.mjs` (`npm test`): Rechnung, Abruf bei langsamem oder gestörtem GeoSphere, Regenkarte (mit zwei kleinen echten Dateien in `tests/fixtures/`), Morgenlauf `daily-air`, Daten und Ersatzwege, Wetter, Tipps, fertiger Bau, Probelauf im Browser (alle Ansichten bei 320, 390 und 1280 px, ohne Datenbank, ohne Internet) und die Updates in den Apps (langsame Datenbank, halbe Datei, ältere App, Fehlstart). Chrome steuert `scripts/chrome.mjs` ohne Zusatzpaket |
 | Vorschaubild beim Teilen des Links | `public/teilen.png`, erzeugt aus `scripts/teilen.html` mit `node scripts/make_share_image.mjs` |
-| Automatik | `.github/workflows/` (`pruefen.yml` = Prüflauf bei jedem Pull Request, tägliche Daten, Web veröffentlichen (nur wenn alle Tests bestehen), Android-Test-APK, `ios.yml` = iPhone-Prüfbau und TestFlight, `android-release.yml` = unterschriebene App als GitHub-Release) |
+| Automatik | `.github/workflows/` (`pruefen.yml` = Prüflauf bei jedem Pull Request, tägliche Daten, Web veröffentlichen (nur wenn alle Tests bestehen), Android-Test-APK, `ios.yml` = iPhone-Prüfbau und TestFlight, `android-release.yml` = unterschriebene App als GitHub-Release). `app-probe.yml` + `scripts/app_probe.mjs` = echtes Android-System bei GitHub: spielt Updates älterer Apps und die Regenkarte mit Fingern durch, Ergebnis und Bilder im Protokoll |
 | Download-Seite Android | `public/android.html` (fester Link `releases/latest/download/atemwetter.apk`) |
 | iPhone ohne App Store | `public/iphone.html` (Anleitung „Zum Home-Bildschirm“, QR `iphone-qr.svg`), `public/manifest.webmanifest`, `apple-touch-icon.png` |
-| Android (Capacitor 7, `at.mayoka.atemwetter`) | `android/`, Lader `scripts/build-android.mjs`; Zurück-Taste geht zur vorigen Ansicht (`MainActivity.java`), keine Sicherung der App-Daten bei Google (`allowBackup="false"`, `data_extraction_rules.xml`) |
+| Android (Capacitor 7, `at.mayoka.atemwetter`) | `android/`, Startseite `scripts/build-android.mjs` mit dem Lader `scripts/loader.mjs` (startet die mitgelieferte oder die geladene neuere Version, bei einem Fehlstart wieder die mitgelieferte); Zurück-Taste geht zur vorigen Ansicht (`MainActivity.java`), keine Sicherung der App-Daten bei Google (`allowBackup="false"`, `data_extraction_rules.xml`) |
 | iPhone (Capacitor 7, Swift Package Manager, gleiche ID) | `ios/`, `npm run ios`; Bau und TestFlight-Upload über `.github/workflows/ios.yml` (macOS bei GitHub, kein eigener Mac nötig) |
 
 ## Datenbank (Supabase, Region Frankfurt)
@@ -82,6 +83,7 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
   „Jetzt aktualisieren“ und installieren die neue Version **über** die alte (keine Neuinstallation, Einstellungen bleiben). `minShell` nur erhöhen,
   wenn ältere Apps neue Programmversionen gar nicht mehr laden dürfen – oder die neue Funktion so bauen, dass ältere Apps ohne die Erweiterung
   verständlich darauf hinweisen (so bei den Mitteilungen: `notify.js` → „native-old“) – und eine neue APK/AAB bauen (Play-Store-Update) bzw. eine neue iPhone-Version hochladen.
+- **Apps bis 2.0.19 sehen beim Öffnen nicht nach neuen Versionen**, nur wenn man kurz zum Startbildschirm und zurück geht. Wer so eine App hat, lädt sie einmal neu (`android.html`).
 - Für größere Änderungen einen Branch und Pull Request anlegen und Wolfgang die Vorschau beschreiben.
 - **Immer alle Anwendungen nachziehen** (Wunsch von Wolfgang): Nach jeder Veröffentlichung auf `main`
   1. Web: Lauf „Web-App veröffentlichen“ abwarten und online prüfen.

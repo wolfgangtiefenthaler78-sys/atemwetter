@@ -1,19 +1,18 @@
 // Nach dem Build:
-// 1. Einzeldatei-Version als dist/app.html bereitstellen und dist/version.json schreiben. Die Android- und iPhone-App
-//    vergleicht version.json mit ihrer laufenden Version und lädt app.html bei Bedarf nach.
+// 1. Einzeldatei-Version als dist/app.html bereitstellen und dist/version.json schreiben (version = Kennung, name = Versionsnummer).
+//    Die Android- und iPhone-App vergleicht version.json mit ihrer laufenden Version und lädt app.html bei Bedarf nach.
 // 2. Service Worker dist/sw.js bauen: Er bekommt die Liste der Dateien, die die Website zum Öffnen braucht (auch ohne Internet).
 import { readFileSync, writeFileSync, copyFileSync, readdirSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
-
-const sum = text => createHash('sha256').update(text).digest('hex').slice(0, 12);
+import { sum } from './loader.mjs';
+import { appVersion } from './version.mjs';
 
 const html = readFileSync('dist-single/index.html', 'utf8'), version = sum(html);
 if(!html.includes('<title>Atemwetter') || !html.includes('aw-root')) throw new Error('app.html: Kennzeichen fehlen, installierte Apps würden diese Version ablehnen (src/native.js).');
 const meta = JSON.parse(readFileSync('data/app-meta.json', 'utf8'));
 copyFileSync('dist-single/index.html', 'dist/app.html');
-writeFileSync('dist/version.json', JSON.stringify({ version, shell: meta.shell || meta.minShell, minShell: meta.minShell, storeUrl: meta.storeUrl, iosStoreUrl: meta.iosStoreUrl || '', apkUrl: meta.apkUrl || '', built: new Date().toISOString() }, null, 2));
-console.log('app.html + version.json', version);
+writeFileSync('dist/version.json', JSON.stringify({ version, name: appVersion(), shell: meta.shell || meta.minShell, minShell: meta.minShell, storeUrl: meta.storeUrl, iosStoreUrl: meta.iosStoreUrl || '', apkUrl: meta.apkUrl || '', built: new Date().toISOString() }, null, 2));
+console.log('app.html + version.json', version, appVersion());
 
 // Nur, was die Startseite selbst nennt (Programm, Gestaltung), und die Schriften. Regenradar und Verwaltung erst, wenn jemand sie öffnet.
 const page = readFileSync('dist/index.html', 'utf8');

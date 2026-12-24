@@ -19,11 +19,11 @@ async function run(){
   let D; try { D = await start(want); } catch(e){ console.error('Atemwetter: keine Daten verfügbar', e); return sorry(); }
   try { startApp(D, native); } catch(e){ broken = true; sorry(); throw e; }
 }
-run().then(() => {
+run().finally(() => {
   bootOk();
-  if(native) return native.watch();
+  if(native) return native.watch();      // auch nach einem Fehler: So kommt eine neue, reparierte Version auf das Gerät
   // Website: Programm auf dem Gerät speichern, damit sie sofort und auch ohne Internet öffnet (src/sw.js)
-  if(!import.meta.env.PROD || !('serviceWorker' in navigator) || !window.isSecureContext) return;
+  if(broken || !import.meta.env.PROD || !('serviceWorker' in navigator) || !window.isSecureContext) return;
   const reg = () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(e => console.warn('Speichern für unterwegs nicht möglich', e));
   if(document.readyState === 'complete') reg(); else window.addEventListener('load', reg);
 });

@@ -759,6 +759,7 @@ function initAdmin(){
 if(LS.get('aw-auto') === '1'){ const g = savedGps(); if(g) putGps(g); }        // letzter Standort von heute: sofort zeigen, ohne Umweg über einen anderen Ort
 window.__AW = { curPlace };
 loading = !today(); shownDay = todayKey();
+$('foot-version').textContent = 'Version ' + __VERSION_NAME__;                 // scripts/version.mjs, gleiche Nummer für Website und Apps
 renderHead(); show(location.hash.slice(1)); refreshNotes();
 // In den installierten Apps und am Home-Bildschirm die Hinweise „Fürs iPhone“ / „Android-App“ ausblenden
 if(native || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true){ $('foot-iphone').hidden = true; $('foot-android').hidden = true; }

@@ -28,7 +28,7 @@ html,body{margin:0;background:var(--bg);color:var(--ink)}
 body{font-family:"Atkinson Hyperlegible","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;font-size:17px;line-height:1.55}
 main{max-width:640px;margin:0 auto;padding:28px 16px 48px;display:flex;flex-direction:column;gap:24px}
 h1,h2{font-family:"Familjen Grotesk","Helvetica Neue",Arial,sans-serif;margin:0;line-height:1.15;text-wrap:balance}
-h1{font-size:clamp(2rem,8vw,2.8rem);letter-spacing:-.02em}
+h1{font-size:clamp(min(2rem,10vw),8vw,2.8rem);letter-spacing:-.02em}
 h2{font-size:1.35rem}
 p{margin:0}
 a{color:var(--accent)}
@@ -68,10 +68,17 @@ small{font-size:.85rem}
     <p class="muted"><small>Neue Inhalte und Verbesserungen holt sich die App danach von selbst. Funktioniert ab Android 6.</small></p>
   </section>
 
+  <section class="card">
+    <h2>Du hast Atemwetter schon?</h2>
+    <p>Tippe oben auf „App herunterladen“, öffne die Datei und wähle <b>„Aktualisieren“</b>. Deine Einstellungen bleiben erhalten. Bitte nicht vorher deinstallieren.</p>
+    <p><b>Version 2.0.19 oder älter:</b> Diese Apps melden neue Versionen beim Öffnen nicht. Lade die App bitte einmal neu. Danach geht es von selbst.</p>
+    <p class="muted"><small>So findest du deine Version: Halte das Atemwetter-Symbol gedrückt und tippe auf „App-Info“. Sie steht dort ganz unten.</small></p>
+  </section>
+
   <section class="card note">
     <h2>Gut zu wissen</h2>
     <p>Die App braucht kein Konto und sammelt keine persönlichen Daten. Den Standort nutzt sie nur, wenn du das ausdrücklich einschaltest. An den Wetterdienst GeoSphere geht dann nur ein ungefährer Punkt (auf etwa 1 km gerundet). Details in der <a href="./datenschutz.html">Datenschutzerklärung</a>.</p>
-    <p><b>Updates:</b> Neue Inhalte holt sich die App selbst. Braucht eine Neuerung eine neue App-Version, zeigt Atemwetter „Jetzt aktualisieren“ an: Datei laden, antippen, „Aktualisieren“ wählen. Die neue Version wird über die alte installiert, deine Einstellungen bleiben erhalten. Nicht vorher deinstallieren.</p>
+    <p><b>Updates:</b> Atemwetter sieht beim Öffnen nach, ob es eine neue Version gibt, und lädt sie. Ganz unten in der App steht deine Version. Mit „Nach Update suchen“ siehst du sofort, ob sie aktuell ist. Selten braucht es eine neue App-Datei. Dann zeigt Atemwetter „Jetzt aktualisieren“ an.</p>
     <p class="muted"><small>Hast du eine ganz frühe Test-Version? Dann musst du sie einmal deinstallieren. Du erkennst das an der Meldung „App nicht installiert“.</small></p>
   </section>
 

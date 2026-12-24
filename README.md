@@ -31,7 +31,7 @@ GeoSphere Austria ──> Wetter, Regenradar und Werte für den genauen Standort
 | Tipp der Woche, Partner-Box, Links | Website → „Verwaltung“ (Fußzeile) → anmelden → speichern. Gilt überall ab dem nächsten Öffnen. |
 | Partner-Codes zählen | Verwaltung → Partner-Codes |
 | Neuer Ort | Zeile in der Tabelle `places` (oder Claude Code bitten) |
-| Programm ändern | Claude Code → Änderung → Pull Request → Freigabe → die Website ist nach wenigen Minuten neu. Installierte Apps holen sich die neue Version selbst. |
+| Programm ändern | Claude Code → Änderung → Pull Request → Freigabe → die Website ist nach wenigen Minuten neu. Installierte Apps holen sich die neue Version beim Öffnen selbst (Apps bis 2.0.19 bitte einmal neu herunterladen). Ganz unten in der App stehen die Version und der Knopf „Nach Update suchen“. |
 | Neue Android-App zum Herunterladen | Actions → „Android-App veröffentlichen“ → Run workflow |
 | Android-Test-App | Actions → „Android-Test-APK bauen“ → Run workflow → Datei unter „Artifacts“ |
 

@@ -257,6 +257,8 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn,.controls select,.dtip-hour sel
 .phone{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
 .foot-legal{display:flex;gap:16px;flex-wrap:wrap;font-weight:700}
 .foot-actions{display:flex;gap:16px;flex-wrap:wrap;padding-top:6px;font-size:.88rem}
+.foot-app{display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center;padding-top:6px;font-size:.88rem}
+.foot-app b{flex-basis:100%;color:var(--ink)}
 .cols{display:flex;flex-direction:column;gap:32px;min-width:0}
 .col{display:flex;flex-direction:column;gap:32px;min-width:0}
 .cols-atmen{gap:24px}

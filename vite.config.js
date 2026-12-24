@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, DEFAULT_PLACE } from './src/config.js';
 import { CACHE_KEY, Q } from './src/queries.js';
+import { appVersion } from './scripts/version.mjs';
 
 /* Website: Was sofort gebraucht wird, gleich mit der Seite anfordern, nicht erst nach dem Laden des Programms:
    die beiden sichtbaren Schriften, die Verbindungen zu Datenbank und GeoSphere und – wenn auf dem Gerät noch nichts für heute liegt –
@@ -24,6 +25,7 @@ const early = () => ({
 // Zwei Builds:
 //  - normal  → dist/        (Website auf GitHub Pages)
 //  - single  → dist-single/ (eine einzige HTML-Datei für die Android- und iPhone-App und deren Selbst-Update)
+const define = { __VERSION_NAME__: JSON.stringify(appVersion()) };   // steht im Fußbereich
 export default defineConfig(({ mode }) => mode === 'single'
-  ? { base: './', plugins: [viteSingleFile()], publicDir: false, build: { outDir: 'dist-single', emptyOutDir: true } }
-  : { base: './', plugins: [early()], build: { outDir: 'dist', emptyOutDir: true } });
+  ? { base: './', define, plugins: [viteSingleFile()], publicDir: false, build: { outDir: 'dist-single', emptyOutDir: true } }
+  : { base: './', define, plugins: [early()], build: { outDir: 'dist', emptyOutDir: true } });
