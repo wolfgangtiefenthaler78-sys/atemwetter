@@ -13,10 +13,13 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 | Teil | Ort |
 |---|---|
 | Oberfläche (Markup) | `index.html` |
-| Gestaltung (Farb-Tokens, Hell/Dunkel) | `src/styles.css` |
-| Logik der Oberfläche | `src/app.js` (`startApp(data, api)`) |
-| Datenzugriff Supabase, Login, Speichern | `src/data.js` |
-| Live-Daten für den genauen Standort (Web und Android) | `src/live.js` |
+| Gestaltung (Farb-Tokens, Hell/Dunkel), Schriften | `src/styles.css`, `src/fonts.css` |
+| Einstieg: Daten laden, Oberfläche starten, Service Worker anmelden | `src/main.js` |
+| Logik der Oberfläche | `src/app.js` (`startApp(D, native)`); zeichnet nur die sichtbare Ansicht (`paint()`), andere erst beim Öffnen |
+| Datenzugriff für Besucher: Abruf per REST ohne Zusatzbibliothek, nur der gewählte Ort (rund 2 KB), Speicher auf dem Gerät (`aw-cache-v2`) | `src/data.js`, Abfragen in `src/queries.js`. Beim ersten Besuch startet schon die Seite dieselben Abfragen (`PRE` in `vite.config.js`), `data.js` übernimmt sie |
+| Verwaltung (Login, Speichern, Partner-Codes) | `src/admin.js`, `src/admin.html`; eigener Programmteil mit `supabase-js`, lädt nur dort. Die Apps öffnen dafür die Website (`#verwalten`) |
+| Live-Daten für den genauen Standort und als Ersatz, wenn die Datenbank fehlt | `src/live.js`; Abruf mit Bremse (höchstens 4 pro Sekunde, für Luft, Wetter und Karte gemeinsam) in `src/geo.js` |
+| Rechnung Luftindex und Luftaustausch (gemeinsam für App und Edge Function `daily-air`) | `src/air.js` (Kopie in `supabase/functions/daily-air/`); `scripts/fetch_air.py` rechnet gleich, `tests/air.test.mjs` vergleicht beide |
 | Wetter: Abruf, Zwischenspeicher, UV-Index, Auswertung (ohne Bildschirmzugriff) | `src/weather.js` |
 | Messstationen (Nummer, Name, Lage) | `src/stations.js` |
 | Ansicht „Wetter“ und Wetterzeile auf „Heute“ | `src/weather-ui.js` |
@@ -25,20 +28,25 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 | Pollen- und Sporenkatalog (Blühzeiten, Hauptblüte, Allergiepotenzial) | `src/pollen.js` |
 | Tagestipp und automatischer Tipp der Woche (gemeinsame Logik für App, Mitteilungen und Edge Function `weekly-tip`) | `src/tips.js` (Kopie mit `src/pollen.js` in `supabase/functions/weekly-tip/`, nachgezogen von `scripts/sync_shared.mjs` bei `npm run build`; `npm run check` stoppt bei veralteter Kopie → Funktion neu bereitstellen) |
 | Morgen-Mitteilung: Steuerung je Plattform | `src/notify.js` (App: LocalNotifications, 28 Tage im Voraus geplant; Browser: Web-Push mit `src/sw.js` → `dist/sw.js`; ein-/ausschaltbar über „Jeden Morgen als Mitteilung“) |
+| Service Worker (Mitteilung zeigen, Start ohne Internet) | `src/sw.js`; Dateiliste und Version setzt `scripts/postbuild.mjs` ein. Die Startseite kommt immer zuerst aus dem Netz, darum gilt eine neue Version ab dem nächsten Öffnen |
 | Versand Web-Push (Schlüsselpaar in `app_secrets`, öffentlicher Teil in `content.push_public_key`) | Edge Function `supabase/functions/send-push` (in Supabase bereitgestellt, `verify_jwt` aus, Schutz über `app_secrets.cron_key`), ausgelöst von pg_cron alle 10 min (`atemwetter-push`). `scripts/send_push.mjs` + `push.yml` nur noch von Hand (Schlüssel anlegen). Nicht auf GitHub-Zeitpläne verlassen: die laufen verspätet oder gar nicht. |
 | Öffentliche Verbindungsdaten | `src/config.js` (nur URL + anon-Schlüssel) |
 | Datenbank-Schema und Zugriffsregeln | `supabase/migrations/*.sql`, Startdaten `supabase/seed.sql` |
-| Tägliche Daten (GeoSphere, Copernicus) | `scripts/fetch_air.py`, `scripts/fetch_pollen.py`, `scripts/push_supabase.py`; `daily-data.yml` mit Ersatz-Zeiten (überspringt, wenn heute schon geschrieben) |
-| Automatik | `.github/workflows/` (tägliche Daten, Web veröffentlichen, Android-Test-APK, `ios.yml` = iPhone-Prüfbau und TestFlight, `android-release.yml` = unterschriebene App als GitHub-Release) |
+| Tägliche Daten (GeoSphere, Copernicus) | `scripts/fetch_air.py`, `scripts/fetch_pollen.py`, `scripts/push_supabase.py`, feste Paketversionen in `scripts/requirements.txt`; `daily-data.yml` mit Ersatz-Zeiten (überspringt, wenn heute schon geschrieben) und `keepalive` (GitHub schaltet Zeitpläne sonst nach 60 Tagen ohne Änderung ab) |
+| Tests | `tests/*.test.mjs` (`npm test`): Rechnung, Daten und Ersatzwege, Wetter, Tipps, fertiger Bau, Probelauf im Browser (alle Ansichten bei 320, 390 und 1280 px, ohne Datenbank, ohne Internet). Chrome steuert `scripts/chrome.mjs` ohne Zusatzpaket |
+| Vorschaubild beim Teilen des Links | `public/teilen.png`, erzeugt aus `scripts/teilen.html` mit `node scripts/make_share_image.mjs` |
+| Automatik | `.github/workflows/` (`pruefen.yml` = Prüflauf bei jedem Pull Request, tägliche Daten, Web veröffentlichen (nur wenn alle Tests bestehen), Android-Test-APK, `ios.yml` = iPhone-Prüfbau und TestFlight, `android-release.yml` = unterschriebene App als GitHub-Release) |
 | Download-Seite Android | `public/android.html` (fester Link `releases/latest/download/atemwetter.apk`) |
 | iPhone ohne App Store | `public/iphone.html` (Anleitung „Zum Home-Bildschirm“, QR `iphone-qr.svg`), `public/manifest.webmanifest`, `apple-touch-icon.png` |
-| Android (Capacitor 7, `at.mayoka.atemwetter`) | `android/`, Lader `scripts/build-android.mjs` |
+| Android (Capacitor 7, `at.mayoka.atemwetter`) | `android/`, Lader `scripts/build-android.mjs`; Zurück-Taste geht zur vorigen Ansicht (`MainActivity.java`), keine Sicherung der App-Daten bei Google (`allowBackup="false"`, `data_extraction_rules.xml`) |
 | iPhone (Capacitor 7, Swift Package Manager, gleiche ID) | `ios/`, `npm run ios`; Bau und TestFlight-Upload über `.github/workflows/ios.yml` (macOS bei GitHub, kein eigener Mac nötig) |
 
 ## Datenbank (Supabase, Region Frankfurt)
 - `places` – Orte (Standardort `dornbirn`). Neue Orte als Zeile einfügen, nicht im Code.
 - `air_days` – je Ort und Tag: `aqi_max`, `pm25`, `pm10`, `no2`, `o3_max`, `inversion`, `aqi_hourly`, `pollen`, `pollen_hourly`.
   Schreiben die Edge Function `daily-air` (Luft) und die GitHub-Action (Luft + Pollen), beide mit service_role. Alte Tage löscht `cleanup_air_days()`.
+  Fehlt ein Wert, bleibt er leer (`null`) und wird nie als „0“ oder „gut“ gezeigt; fehlende Teile überschreiben vorhandene nicht.
+- Die App gibt nie Werte eines anderen Tages als „heute“ aus (`todayOf()` in `src/data.js`): zuerst Speicher am Gerät, dann Datenbank, dann GeoSphere direkt, sonst ehrlicher Hinweis.
 - `content` – genau eine Zeile `id='main'`: `tip`, `partner`, `app_link`, `store_url`. Schreibt das Dashboard (Admins).
   Ein eigener Tipp (`tip.title/text`, `tip.date`) gilt bis Sonntag der Woche, in der er gespeichert wurde; danach automatisch.
 - `weekly_tips` – Tipp der Woche je ISO-Woche und Ort (`week`, `place_id`, `title`, `text`), lesbar für alle.
@@ -49,11 +57,11 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 - `admins` – freigeschaltete Konten (Supabase-Auth-Nutzer-IDs).
 - `push_subscriptions` – Browser-Anmeldungen für die Morgen-Mitteilung (nur Empfangsadresse, Ort, Uhrzeit; keine Gesundheitsangaben).
   Schreiben nur über `save_push_subscription()` / `delete_push_subscription()`, Versand mit service_role.
-- `app_secrets` – nur service_role (VAPID-Schlüsselpaar). Profil und Allergien bleiben immer auf dem Gerät.
+- `app_secrets` – nur service_role (VAPID-Schlüsselpaar, `cron_key`, Merker wie `daily_air_result`, `pollen_updated`, `pollen_ahead`). Profil und Allergien bleiben immer auf dem Gerät.
 - Schema nur über **neue** Migrationsdateien ändern (`supabase/migrations/<Zeitstempel>_<name>.sql`), nie alte bearbeiten.
   Jede neue Tabelle bekommt RLS mit Regeln. Nach Änderungen die Advisors (Sicherheit, Performance) prüfen.
 
-- Tägliche Daten starten zuverlässig über pg_cron `atemwetter-daily-data` (04:45–08:45 UTC) → `trigger_daily_data()`: fehlen die Luftwerte von heute, ruft sie die Edge Function `supabase/functions/daily-air` auf (GeoSphere, gleiche Rechnung wie `fetch_air.py`, schreibt nur Luftspalten; Ergebnis in `app_secrets.daily_air_result`). Pollen liefert weiter `daily-data.yml` (Copernicus) und setzt `app_secrets.pollen_updated`; dessen Ersatz-Läufe prüfen diesen Merker. Optional: mit `app_secrets.github_token` (fine-grained, nur Actions: Read and write, läuft jährlich ab) stößt die Funktion auch den GitHub-Lauf an.
+- Tägliche Daten starten zuverlässig über pg_cron `atemwetter-daily-data` (04:45–08:45 UTC) → `trigger_daily_data()`: fehlen die Luftwerte von heute, ruft sie die Edge Function `supabase/functions/daily-air` auf (GeoSphere, gleiche Rechnung wie `fetch_air.py`, schreibt die Luftspalten; Ergebnis in `app_secrets.daily_air_result`). Pollen liefert weiter `daily-data.yml` (Copernicus) und setzt `app_secrets.pollen_updated`; dessen Ersatz-Läufe prüfen diesen Merker. Der Pollenlauf legt zusätzlich den vierten Vorhersagetag in `app_secrets.pollen_ahead` ab: `daily-air` füllt damit am Morgen den neuen letzten Tag, bis die frischen Pollen da sind. Optional: mit `app_secrets.github_token` (fine-grained, nur Actions: Read and write, läuft jährlich ab) stößt die Funktion auch den GitHub-Lauf an.
 
 ## Geheimnisse – nie in Code, Commits oder Antworten
 - `SUPABASE_SERVICE_ROLE_KEY`, `ADS_API_KEY` (Copernicus), `ANDROID_KEYSTORE_B64`/`ANDROID_KEYSTORE_PASSWORD` (App-Signatur, Sicherung bei Wolfgang),
@@ -61,8 +69,10 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 - Im Code steht ausschließlich der öffentliche anon-Schlüssel in `src/config.js`.
 
 ## Arbeiten
-- Lokal: `npm install`, `npm run dev` (Vorschau), `npm run check`, `npm run build`.
-- Ohne Supabase-Konfiguration nutzt die App `public/snapshot.json` – so lässt sich die Oberfläche immer testen.
+- Lokal: `npm install`, `npm run dev` (Vorschau), `npm run check`, `npm run build`, danach `npm test`.
+- `public/snapshot.json` enthält Orte und Partner-Texte (keine Luftwerte) als Ersatz, wenn die Datenbank beim ersten Start nicht erreichbar ist oder `src/config.js` leer ist;
+  die Luftwerte kommen dann live von GeoSphere, Pollen fehlen. Nach neuen Orten oder geänderter Partner-Box die Datei nachziehen.
+- Geänderte Edge Functions neu bereitstellen: `daily-air` = `index.ts` + `air.js`, `weekly-tip` = `index.ts` + `tips.js` + `pollen.js`, `send-push` = `index.ts`.
 - Nach jeder Änderung an der Oberfläche: `npm run build`, dann im Browser bei 390 px und 1280 px Breite, hell und dunkel,
   prüfen (Playwright-Screenshot). Kein horizontales Scrollen am Handy.
 - Push auf `main` veröffentlicht die Web-App automatisch (GitHub Pages). Die Android-App lädt neue Programmversionen
@@ -81,7 +91,7 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 ## Gestaltung
 Ruhige Spalte, ab 960 px zwei Spalten. Farben nur als Tokens in `:root` (Hell- und Dunkelmodus).
 Schriften: Familjen Grotesk (Titel), Atkinson Hyperlegible (Text), IBM Plex Mono (Zahlen).
-MAYOKA-Farben (Tokens `--mk-*`: Orange `#fb8a40`, Hellblau `#5cc0de`) und Logo (`src/mayoka-logo.png`) nur in Partner-Elementen;
+MAYOKA-Farben (Tokens `--mk-*`: Orange `#fb8a40`, Hellblau `#5cc0de`) und Logo (`src/mayoka-logo.webp`) nur in Partner-Elementen;
 das Logo erscheint nur, wenn der Partnername „MAYOKA“ enthält.
 **Farbe sparsam** (Wunsch von Wolfgang, „zu bunt“): Partner-Elemente sichtbar nur in Orange (kein Orange-Blau-Streifen, neutraler Hintergrund).
 Ampelfarben nur, wo sie etwas aussagen: auf der Skala nur die heutige Stufe kräftig, die anderen blass; farbige Randstreifen nur bei Warnung (rot).
@@ -89,7 +99,7 @@ Ampelfarben nur, wo sie etwas aussagen: auf der Skala nur die heutige Stufe krä
 **Alles sichtbar und bedienbar** (Wunsch von Wolfgang): keine abgeschnittenen Reiter oder Knöpfe, kein seitliches Wischen; Reiter am Handy in zwei Dreierreihen;
 Knöpfe mindestens 44 px hoch. Nach Änderungen auch mit großer Handy-Schrift (130 %) und 320 px Breite prüfen.
 
-**Stromsparen** (Wunsch von Wolfgang): keine Dauer-Zeitgeber oder Animationen außerhalb der Atemübung; Live-Verbindungen nur, solange die App sichtbar ist;
+**Stromsparen** (Wunsch von Wolfgang): keine Dauer-Zeitgeber oder Animationen außerhalb der Atemübung; Live-Verbindungen nur, solange die App sichtbar ist (derzeit keine: Beim Zurückkehren in die App frischt sie alte Werte auf);
 Standort automatisch nur sparsam (WLAN/Mobilfunk, bis 2 h alt), GPS nur auf Knopfdruck; Daten auf dem Gerät zwischenspeichern statt neu laden;
 Bildschirm-Sperre (`wakeLock`) nur während der Übung.
 
@@ -97,7 +107,7 @@ Bildschirm-Sperre (`wakeLock`) nur während der Übung.
 - **Einfache Sprache** für alle Texte, die Nutzer sehen – auch automatische (Tagestipp, Tipp der Woche, Mitteilungen, Hinweise):
   Regeln und Wortliste in `docs/einfache-sprache.md` (Sätze höchstens 16 Wörter, Alltagswörter, Fachwörter erklären,
   Studien so beschreiben: was untersucht, was herausgekommen, wie sicher). `scripts/check_text.mjs` prüft das bei
-  `npm run check` und `npm run build`; ein Verstoß stoppt den Bau. `npm run texte` zeigt zusätzlich Hinweise.
+  `npm run check` und `npm run build` für alle Seiten und Programmdateien; ein Verstoß stoppt den Bau. `npm run texte` zeigt zusätzlich Hinweise.
   Kennzeichnungen selbsterklärend als Wort-Schild (z. B. „Vorhersage“, „Kalender“), nicht als Punkt oder Symbol.
 - Begriffe: „Longevity“ als Leitbegriff, dazu Wellness, Gesundheit, Auszeit. Longevity als Thema, nie als Versprechen.
 - Sauerstoff-Sole-Inhalationsraum immer als Ergänzung, nie als Therapie oder Heilversprechen.
