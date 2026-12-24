@@ -49,7 +49,7 @@ before(async () => {
 after(async () => { if(chrome) await chrome.close(); if(server){ server.closeAllConnections(); server.close(); } });
 
 /** Neues Fenster. down: Datenbank und GeoSphere sind nicht erreichbar. noApp: Das Programm lässt sich nicht laden. hang: Für diesen Ort kommt nie eine Antwort. */
-async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null } = {}){
+async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false } = {}){
   const errors = [], asked = [], p = await chrome.page((m, e, cmd) => {
     if(m === 'Runtime.exceptionThrown') errors.push(e.exceptionDetails.exception?.description || e.exceptionDetails.text);
     if(m !== 'Fetch.requestPaused') return;
@@ -57,6 +57,7 @@ async function visit({ width = 390, height = 844, down = false, noApp = false, h
     if(u.origin === new URL(base).origin) return noApp && u.pathname.endsWith('.js') ? answer('fulfillRequest', { responseCode: 404 }) : answer('continueRequest');
     if(e.request.method === 'GET') asked.push(u.pathname.split('/').pop());
     if(hang && u.search.includes('place_id=eq.' + hang)) return;
+    if(outside && u.hostname.includes('geosphere')) return answer('fulfillRequest', { responseCode: 400, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from('{"detail":"Requested point 53.55,10.0 is outside of dataset bounds!"}').toString('base64') });   // so antwortet GeoSphere außerhalb des Wettergebiets
     let body; try { body = down ? undefined : u.hostname.endsWith('supabase.co') ? database(u, e.request.method) : u.hostname.includes('geosphere') && u.search.includes('geojson') ? geosphere(u) : undefined; } catch(err){ errors.push(String(err)); }
     if(body === undefined) return answer('failRequest', { errorReason: 'InternetDisconnected' });
     return answer('fulfillRequest', { responseCode: 200, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: '*' }, { name: 'Content-Type', value: 'application/json' }], body: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)).toString('base64') });
@@ -113,6 +114,15 @@ test('Datenbank und GeoSphere nicht erreichbar: ehrlicher Hinweis, Übungen gehe
   const p = await visit({ down: true }); await p.goto(base); await p.until('document.getElementById("verdict").textContent === "Keine Werte"', 'Hinweis „Keine Werte“', 15000);
   assert.equal(await p.eval('document.querySelector("#v-heute .day-retry").offsetParent !== null'), true, '„Nochmals versuchen“ ist da'); assert.equal(await p.eval('document.getElementById("aqi-val").offsetParent === null'), true, 'kein alter Indexwert sichtbar');
   await p.eval('document.querySelector(\'nav.tabs button[data-view="atmen"]\').click()'); assert.equal(await p.text('ex-name'), 'Ruhige Atmung'); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Ort ohne Wetterdaten (z. B. Hamburg): Hinweis und UV-Index ohne leere Lücke, kein zweiter Versuch', opt, async () => {
+  const p = await visit({ outside: true }); await p.goto(base + '#wetter');
+  await p.until('/keine Wetterdaten/.test(document.getElementById("wx-status").textContent)', 'Hinweis');
+  assert.match(await p.text('wx-uv-n'), /^\d+$/); const gap = await p.eval('document.getElementById("h-wx-uv").getBoundingClientRect().top - document.getElementById("wx-status").getBoundingClientRect().bottom');
+  assert.ok(gap > 0 && gap < 45, 'Abstand ' + gap); assert.equal(await p.eval('document.getElementById("wx-line").hidden'), true, 'keine Wetterzeile auf „Heute“');
+  const before = p.asked.filter(x => /1km|10min/.test(x)).length; assert.ok(before > 0);
+  await p.goto(base + '?neu#wetter'); await p.until('/keine Wetterdaten/.test(document.getElementById("wx-status").textContent)', 'Hinweis beim zweiten Besuch'); assert.equal(p.asked.filter(x => /1km|10min/.test(x)).length, before, 'für 30 Tage gemerkt');
+  assert.deepEqual(p.errors, []); await p.close();
 });
 test('Programm nicht ladbar: Hinweis statt leerer Seite', opt, async () => {
   const p = await visit({ noApp: true }); await p.goto(base); await p.until('document.getElementById("load-error").offsetParent !== null', 'Hinweis mit „Nochmals versuchen“');

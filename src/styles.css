@@ -307,6 +307,8 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn,.controls select,.dtip-hour sel
 .wx-line .b small{color:var(--muted);font-size:.9rem;line-height:1.4}
 .wx-line .go{color:var(--accent);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .wx-hero{display:flex;flex-direction:column;gap:10px}
+/* Orte ohne Wetterdaten: leere Bereiche nehmen keinen Platz ein */
+.wx-hero>div:has(>button[hidden]:only-child),#v-wetter .col:not(:has(>:not([hidden]))){display:none}
 .wx-hero h1.eyebrow{font-family:var(--font-body);line-height:1.55}
 .wx-now{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .wx-now > b{font-family:var(--font-display);font-size:clamp(3rem,13vw,4.4rem);line-height:1;letter-spacing:-.02em}
