@@ -10,6 +10,9 @@ on:
     - cron: '17 12 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency: daily-data
 
 jobs:
@@ -34,6 +37,19 @@ jobs:
           echo "Pollen zuletzt geschrieben: ${last:-unbekannt}"
           if [ "$last" = "$(TZ=Europe/Vienna date +%F)" ]; then echo "Pollen von heute sind schon da – nichts zu tun."; echo "skip=1" >> "$GITHUB_OUTPUT"; fi
 
+  keepalive:
+    # GitHub schaltet Zeitpläne nach 60 Tagen ohne Änderung am Projekt still ab. Dann kämen keine Pollenwerte mehr.
+    # Darum bei jedem Lauf den eigenen Zeitplan neu bestätigen (ändert sonst nichts).
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/daily-data.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   update:
     needs: check
     if: needs.check.outputs.skip != '1'
@@ -43,11 +59,13 @@ jobs:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: pip install -q cdsapi xarray netCDF4
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -q -r scripts/requirements.txt
       - name: Luftgüte (GeoSphere Austria)
         run: python3 scripts/fetch_air.py air.json
       - name: Pollen (Copernicus CAMS)

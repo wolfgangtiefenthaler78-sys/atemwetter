@@ -4,12 +4,14 @@ von GeoSphere Austria (Data Hub, Lizenz CC BY 4.0, kommerzielle Nutzung erlaubt)
 und schreibt air.json.
   Luftgüte: chem-v2-1h-3km (PM2.5, PM10, NO2, O3); Orte außerhalb (z. B. Norddeutschland) aus chem-v2-1h-9km (Europa)
   Wetter:   nwp-v2-1h-1km (nur bis ca. 51,5° N; weiter nördlich bleibt der Luftaustausch leer) (Wind 10 m, rel. Feuchte, Temperatur 2 m); nwp-v1-1h-2500m wurde im Nov. 2026 eingestellt
-Der Luftqualitätsindex wird nach den 2024 überarbeiteten EEA-Bändern selbst berechnet.
-Pollen: keine frei kommerziell nutzbare Quelle eingebunden (pollen = null).
+Der Luftqualitätsindex wird nach den 2024 überarbeiteten EEA-Bändern selbst berechnet. Gleiche Rechnung wie src/air.js
+(App und Edge Function „daily-air“); tests/air.test.mjs vergleicht beide mit denselben Rohdaten.
+Grundregel: Fehlt ein Wert, bleibt er leer (null). Eine Lücke darf nie als „0“ oder „gut“ erscheinen.
+Pollen kommen danach aus scripts/fetch_pollen.py.
 Orte: aus der Datenbank (Tabelle places), wenn SUPABASE_URL und SUPABASE_SERVICE_ROLE_KEY gesetzt sind,
 sonst aus der eingebauten Liste PLACES unten.
 Aufruf: python3 scripts/fetch_air.py [ausgabe.json]"""
-import json, os, subprocess, sys, datetime, statistics, time, math, urllib.request
+import json, os, subprocess, sys, datetime, time, math, urllib.request
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Europe/Vienna")
@@ -46,10 +48,20 @@ def places_from_db():
     rows = json.load(urllib.request.urlopen(req, timeout=60))
     return [(r["id"], r["name"], r["region"], r["lat"], r["lon"], r["elev"]) for r in rows]
 
-PLACES = places_from_db() or PLACES
-
 # EEA-Bänder (Revision 2024, Stundenwerte) – Obergrenzen je Kategorie in µg/m³
 BANDS = {"pm25":[5,15,50,90,140,800], "pm10":[15,45,120,195,270,1200], "no2":[10,25,60,100,150,1000], "o3":[60,100,120,160,180,800]}
+
+def rnd(x, digits=0):
+    """Kaufmännisch runden, genau wie Math.round in src/air.js (Python rundet 0,5 sonst zur geraden Zahl)."""
+    f = 10 ** digits
+    n = math.floor(x * f + 0.5) / f
+    return n if digits else int(n)
+
+def avg(xs):
+    """Mittelwert, einfach der Reihe nach summiert wie in src/air.js (statistics und sum() gleichen Rundungsfehler aus)."""
+    s = 0.0
+    for x in xs: s += x
+    return s / len(xs)
 
 def sub_index(k, c):
     """Konzentration -> Indexwert 0..120 (je Kategorie 20 Punkte, linear)."""
@@ -57,7 +69,7 @@ def sub_index(k, c):
     lo = 0
     for i, hi in enumerate(BANDS[k]):
         if c <= hi or i == len(BANDS[k]) - 1:
-            return round(i * 20 + 20 * min(1, (c - lo) / (hi - lo)))
+            return rnd(i * 20 + 20 * min(1, (c - lo) / (hi - lo)))
         lo = hi
 
 class OutOfBounds(Exception):
@@ -85,16 +97,15 @@ def get(url):
             time.sleep(wait)
     raise SystemExit("Abruf fehlgeschlagen: %s" % last)
 
-def features(dataset, params, pts, with_start=True):
+def features(dataset, params, pts, start):
     """Liefert je Ort (feature, timestamps) oder None, wenn der Ort außerhalb des Modellgebiets liegt.
     Liegt ein Ort eines Pakets außerhalb, werden die Orte einzeln abgefragt."""
     def one(batch):
         ll = "&".join("lat_lon=%s,%s" % (p[3], p[4]) for p in batch)
         url = BASE + "%s?parameters=%s&%s&output_format=geojson" % (dataset, params, ll)
         try:
-            j = get(url + ("&start=" + start if with_start else ""))
+            j = get(url + "&start=" + start)
         except SystemExit:
-            if not with_start: raise
             j = get(url)   # Lauf beginnt erst nach Mitternacht: ohne Startzeit
         return [(f, j["timestamps"]) for f in j["features"]]
     try:
@@ -126,47 +137,52 @@ def build(place, chem, nwp, ctimes, wtimes):
     days = []
     for d in sorted(hours)[:3]:
         hh = hours[d]
-        def mean(k): xs = [h[k] for h in hh.values() if h[k] is not None]; return round(statistics.mean(xs), 1) if xs else 0
+        def known(k): return [h[k] for h in hh.values() if h[k] is not None]
+        def mean(k): xs = known(k); return rnd(avg(xs), 1) if xs else None
         aqi_h = []
         for hr in range(24):
             h = hh.get(hr)
-            aqi_h.append(None if not h else max(x for x in (sub_index(k, h[k]) for k in BANDS) if x is not None))
+            aqi_h.append(max((x for x in (sub_index(k, h[k]) for k in BANDS) if x is not None), default=None) if h else None)
         valid = [x for x in aqi_h if x is not None]
-        m = met.get(d, {}); morning = [m[h] for h in range(6, 11) if h in m and m[h]["wind"] is not None]
+        # Luftaustausch am Morgen: mindestens 4 der 5 Stunden von 6 bis 10 Uhr, sonst keine Angabe.
+        # (Der Lauf am Mittag kennt den Morgen nicht mehr; push_supabase.py lässt den Wert vom Morgen dann stehen.)
+        m = met.get(d, {}); morning = [m[h] for h in range(6, 11) if h in m and m[h]["wind"] is not None and m[h]["rh"] is not None]
         inv = None
-        if morning:
-            wind = statistics.mean(x["wind"] for x in morning); rh = statistics.mean(x["rh"] for x in morning)
+        if len(morning) >= 4:
+            wind = avg([x["wind"] for x in morning]); rh = avg([x["rh"] for x in morning])
             t7 = (m.get(7) or morning[0])["t2m"]
             level = "stark" if (wind < 1.5 and rh >= 88) else ("leicht" if wind < 2.5 else "keine")
-            inv = {"level": level, "wind": round(wind, 1), "rh": round(rh), "t2m": t7}
-        days.append({"date": d, "aqi_max": max(valid) if valid else 0,
-                     "pm25": mean("pm25"), "pm10": mean("pm10"), "no2": mean("no2"),
-                     "o3_max": round(max([h["o3"] for h in hh.values() if h["o3"] is not None] or [0]), 1),
+            inv = {"level": level, "wind": rnd(wind, 1), "rh": rnd(rh), "t2m": t7}
+        o3 = known("o3")
+        days.append({"date": d, "aqi_max": max(valid) if valid else None,
+                     "pm25": mean("pm25"), "pm10": mean("pm10"), "no2": mean("no2"), "o3_max": rnd(max(o3), 1) if o3 else None,
                      "pollen": None, "inversion": inv, "aqi_hourly": aqi_h})
     return {"id": pid, "name": name, "region": region, "lat": lat, "lon": lon, "elev": elev, "days": days}
 
-today = datetime.datetime.now(TZ).date()
-start = datetime.datetime.combine(today, datetime.time(0), TZ).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M")
-out_places = []
-B = 10
-fine, coarse, no_wx = 0, 0, 0
-for s in range(0, len(PLACES), B):
-    batch = PLACES[s:s+B]
-    chem = features("chem-v2-1h-3km", "pm25surf,pm10surf,no2surf,o3surf", batch)
-    missing = [p for p, c in zip(batch, chem) if c is None]
-    if missing:   # außerhalb des 3-km-Gebiets: europaweites 9-km-Modell
-        wide = iter(features("chem-v2-1h-9km", "pm25surf,pm10surf,no2surf,o3surf", missing))
-        chem = [c if c is not None else next(wide) for c in chem]
-    nwp = features("nwp-v2-1h-1km", "2t,2r,10u,10v", batch)
-    for p, c, w in zip(batch, chem, nwp):
-        if c is None:
-            print("übersprungen (keine Luftdaten):", p[1]); continue
-        fine += 1 if p not in missing else 0; coarse += 1 if p in missing else 0; no_wx += 1 if w is None else 0
-        out_places.append(build(p, c[0], w and w[0], c[1], w[1] if w else []))
-print("Luftgüte 3 km: %d, 9 km: %d, ohne Wetterdaten: %d" % (fine, coarse, no_wx))
+def main(path):
+    places = places_from_db() or PLACES
+    today = datetime.datetime.now(TZ).date()
+    start = datetime.datetime.combine(today, datetime.time(0), TZ).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M")
+    out = []
+    fine, coarse, no_wx = 0, 0, 0
+    for s in range(0, len(places), 10):
+        batch = places[s:s+10]
+        chem = features("chem-v2-1h-3km", "pm25surf,pm10surf,no2surf,o3surf", batch, start)
+        missing = [p for p, c in zip(batch, chem) if c is None]
+        if missing:   # außerhalb des 3-km-Gebiets: europaweites 9-km-Modell
+            wide = iter(features("chem-v2-1h-9km", "pm25surf,pm10surf,no2surf,o3surf", missing, start))
+            chem = [c if c is not None else next(wide) for c in chem]
+        nwp = features("nwp-v2-1h-1km", "2t,2r,10u,10v", batch, start)
+        for p, c, w in zip(batch, chem, nwp):
+            if c is None:
+                print("übersprungen (keine Luftdaten):", p[1]); continue
+            fine += 1 if p not in missing else 0; coarse += 1 if p in missing else 0; no_wx += 1 if w is None else 0
+            out.append(build(p, c[0], w and w[0], c[1], w[1] if w else []))
+    print("Luftgüte 3 km: %d, 9 km: %d, ohne Wetterdaten: %d" % (fine, coarse, no_wx))
+    data = {"updated": datetime.datetime.now(TZ).isoformat(timespec="minutes"),
+            "source": "GeoSphere Austria (CC BY 4.0)", "default": "dornbirn", "places": out}
+    json.dump(data, open(path, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print("ok", path, len(out), "Orte;", [(p["name"], p["days"][0]["aqi_max"], p["days"][0]["inversion"]) for p in out[:3]])
 
-data = {"updated": datetime.datetime.now(TZ).isoformat(timespec="minutes"),
-        "source": "GeoSphere Austria (CC BY 4.0)", "default": "dornbirn", "places": out_places}
-path = sys.argv[1] if len(sys.argv) > 1 else "air.json"
-json.dump(data, open(path, "w"), ensure_ascii=False, separators=(",", ":"))
-print("ok", path, len(out_places), "Orte;", [(p["name"], p["days"][0]["aqi_max"], p["days"][0]["inversion"]) for p in out_places[:3]])
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "air.json")

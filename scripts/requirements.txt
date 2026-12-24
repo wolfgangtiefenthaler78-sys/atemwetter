@@ -1,0 +1,5 @@
+# Pakete für scripts/fetch_pollen.py (täglicher Lauf bei GitHub). Feste Versionen: Eine neue Paketversion kann den Lauf so nicht über Nacht lahmlegen.
+cdsapi==0.7.7
+netCDF4==1.7.6
+numpy==2.5.5
+xarray==2026.12.0
