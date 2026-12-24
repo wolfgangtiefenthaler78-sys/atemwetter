@@ -1,0 +1,66 @@
+<section class="dash" id="dash" hidden aria-label="Verwalten">
+  <div class="wrap">
+    <div class="dash-head"><div><div class="eyebrow">Verwaltung</div><h1 style="font-size:1.8rem">Atemwetter verwalten</h1></div><div class="controls"><button class="btn ghost small" id="d-logout" type="button" hidden>Abmelden</button><button class="btn ghost small" id="close-dash" type="button">Zurück zur App</button></div></div>
+
+    <fieldset id="d-login"><legend>Anmelden</legend>
+      <p class="muted" style="font-size:.9rem">Die Verwaltung ist nur für freigeschaltete Konten. Du bekommst einen Anmeldelink per E-Mail.</p>
+      <label class="f">E-Mail-Adresse<input id="d-email" type="email" autocomplete="email" inputmode="email"></label>
+      <div class="controls" style="justify-content:flex-start"><button class="btn" id="d-send-link" type="button">Anmeldelink senden</button><span class="status" id="d-login-status" aria-live="polite"></span></div>
+    </fieldset>
+
+    <div id="d-admin" class="dash-admin" hidden>
+
+    <fieldset><legend>Tipp der Woche</legend>
+      <label class="check" for="d-tip-auto"><input type="checkbox" id="d-tip-auto"><span><b>Automatisch aus den Daten erstellen</b><br><small class="muted">Die App erstellt jeden Montag einen neuen Tipp für die ganze Woche, für jeden Ort. Er richtet sich nach Jahreszeit, Luft, Pollen, Kälte oder Ozon. Überschrift und Text unten werden dann nicht angezeigt.</small></span></label>
+      <label class="f">Überschrift<input id="d-tip-title" maxlength="90"></label>
+      <label class="f">Text<textarea id="d-tip-text" maxlength="600"></textarea></label>
+      <p class="muted" style="font-size:.85rem;margin:0">Ein eigener Text gilt bis Sonntag. Ab Montag zeigt die App wieder den automatischen Tipp.</p>
+      <div class="controls" style="justify-content:flex-start"><span class="status" id="d-tip-status" aria-live="polite"></span></div>
+    </fieldset>
+
+    <fieldset><legend>Partner-Box</legend>
+      <div class="grid2">
+        <label class="f">Name<input id="d-p-name"></label>
+        <label class="f">Überschrift<input id="d-p-head"></label>
+      </div>
+      <label class="f">Text<textarea id="d-p-text"></textarea></label>
+      <div class="grid2">
+        <label class="f">Code für App-Nutzer<input id="d-p-code" maxlength="24"></label>
+        <label class="f">Hinweis zum Angebot<input id="d-p-note"></label>
+        <label class="f">Adresse / Kontakt<input id="d-p-contact"></label>
+        <label class="f">Website (https://…)<input id="d-p-url" inputmode="url"></label>
+        <label class="f">Telefon<input id="d-p-phone" inputmode="tel"></label>
+        <label class="f">Online-Buchung (https://…)<input id="d-p-booking" inputmode="url"></label>
+      </div>
+      <label class="f">Kurzer Hinweis für alle Bereiche<input id="d-p-hint" maxlength="120" placeholder="z. B. Eine ruhige Atempause im Sauerstoff-Sole-Inhalationsraum in Dornbirn."></label>
+      <label class="check" for="d-p-showhints"><input type="checkbox" id="d-p-showhints"><span>Dezente Hinweise anzeigen<br><small class="muted">Ein kleiner Hinweis je Bereich, als Partner-Angebot gekennzeichnet. In „Atmen“ verschwindet er während der Übung; in COPD, Asthma und Allergie steht er unter den medizinischen Inhalten. Nutzer können jeden Hinweis für den Tag ausblenden.</small></span></label>
+    </fieldset>
+
+    <fieldset><legend>App-Link und QR-Code</legend>
+      <label class="f">Link zum Weiterempfehlen (leer = Adresse der Website)<input id="d-link" inputmode="url" placeholder="https://…"></label>
+      <div class="qr" id="qr" hidden></div>
+      <div class="controls" style="justify-content:flex-start"><button class="btn ghost small" id="d-qr-save" type="button" hidden>QR-Code als Bild speichern</button><span class="status" id="d-qr-status"></span></div>
+      <label class="f">Play-Store-Link der Android-App (sobald vorhanden)<input id="d-store" inputmode="url" placeholder="https://play.google.com/store/apps/details?id=at.mayoka.atemwetter"></label>
+    </fieldset>
+
+    <div class="controls" style="justify-content:flex-start"><button class="btn" id="d-publish" type="button">Änderungen veröffentlichen</button><span class="status" id="d-pub-status" aria-live="polite"></span></div>
+    <p class="muted" style="font-size:.9rem">Die Änderungen erscheinen auf der Website und in den Apps beim nächsten Öffnen, spätestens nach 10 Minuten.</p>
+
+    <fieldset><legend>Partner-Codes und Einlösungen</legend>
+      <p class="muted" style="font-size:.9rem">Jeder Partner bekommt einen eigenen Code für seine Flyer. Zähle hier mit, wie oft er an der Rezeption genannt wurde. Diese Liste sieht nur, wer die App bearbeiten darf.</p>
+      <div class="tablebox"><table class="codes"><thead><tr><th>Partner</th><th>Code</th><th>Einlösungen</th><th></th></tr></thead><tbody id="codes-body"></tbody></table></div>
+      <div class="empty" id="codes-empty">Noch keine Partner-Codes. Lege unten den ersten an, zum Beispiel für eine Arztpraxis oder Selbsthilfegruppe.</div>
+      <div class="grid2">
+        <label class="f">Partner<input id="c-name" placeholder="z. B. Lungenpraxis"></label>
+        <label class="f">Code<input id="c-code" placeholder="z. B. LUNGE24" maxlength="24"></label>
+      </div>
+      <div class="controls" style="justify-content:flex-start"><button class="btn ghost small" id="c-add" type="button">Code anlegen</button><span class="status" id="c-status" aria-live="polite"></span></div>
+    </fieldset>
+
+    <fieldset><legend>Luftdaten</legend>
+      <p id="d-air"></p>
+      <p class="muted" style="font-size:.9rem">Die Luftwerte kommen jeden Morgen ab etwa 5:45 Uhr automatisch, die Pollenwerte im Lauf des Vormittags.</p>
+    </fieldset>
+    </div>
+  </div>
+</section>

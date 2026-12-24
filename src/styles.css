@@ -4,7 +4,17 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;padding:0}
 img{max-width:100%}
 [hidden]:not([hidden=until-found i]){display:none!important}
-.load-error{max-width:720px;margin:16px auto;padding:12px 16px;border-radius:10px;background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.load-error{max-width:720px;margin:16px auto;padding:12px 16px;border-radius:10px;background:var(--surface);color:var(--ink);border:1px solid var(--line);display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+:root:not(.failed) #load-error,.failed #app{display:none}
+/* Beim Öffnen: Bis die ersten Werte da sind, bleibt alles unter der Überschrift unsichtbar. So springt nichts.
+   „Einen Moment“ erscheint erst nach einer halben Sekunde; meist sind die Werte vorher da. */
+.start :is(#v-heute,#v-copd,#v-asthma) > :not(.hero),.start footer{visibility:hidden}
+.start .hero{animation:late .5s step-end}
+@keyframes late{from{visibility:hidden}}
+/* Ohne Tageswerte: alles ausblenden, was sie braucht. „Nochmals versuchen“ erscheint, sobald das Laden gescheitert ist */
+.no-day [data-day]{display:none!important}
+.day-retry{display:none!important;align-self:flex-start}
+.no-day:not(.busy) .day-retry{display:inline-flex!important}
 
 /* Layout: eine ruhige Spalte wie ein Wetterbericht fürs Atmen; Kennzahlen als Messstreifen, nicht als Kacheln */
 :root{
@@ -44,15 +54,14 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:12p
 .brand > span{font-size:.8rem;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
 nav.tabs{display:flex;flex-wrap:wrap;max-width:100%;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px}
 nav.tabs button{border:0;background:transparent;padding:8px 16px;border-radius:999px;cursor:pointer;font-weight:700}
-nav.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+nav.tabs button[aria-current]{background:var(--accent);color:var(--accent-ink)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);padding:10px 18px;border-radius:999px;font-weight:700;cursor:pointer;text-decoration:none}
 .btn.ghost{background:transparent;color:var(--accent)}
 .btn.small{padding:6px 12px;font-size:.88rem}
 .btn:disabled{opacity:.5;cursor:default}
 .eyebrow{font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
-h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:1.15}
+h1,h2{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:1.15}
 h2{font-size:clamp(1.45rem,4.6vw,1.75rem);font-weight:700;letter-spacing:-.01em}
-h3{font-weight:700}
 p{margin:0}
 .muted{color:var(--muted)}
 .num{font-family:var(--font-data);font-variant-numeric:tabular-nums}
@@ -77,7 +86,9 @@ p{margin:0}
 /* Messstreifen */
 .block{display:flex;flex-direction:column;gap:12px}
 .rows{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.rows > p{padding-top:10px}
 .row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.row.fact{grid-template-columns:auto minmax(0,1fr) auto}
 .row .name b{display:block}
 .row .name small{color:var(--muted);font-size:.82rem}
 .meter{height:6px;background:var(--line);border-radius:999px;position:relative;overflow:hidden}
@@ -94,7 +105,7 @@ p{margin:0}
 .day .q{display:flex;align-items:center;gap:6px;font-size:.92rem}
 .spark svg{width:100%;height:auto;display:block}
 .tip{display:flex;flex-direction:column;gap:6px}
-.tip h3{font-size:1.35rem}
+.tip h2{font-size:1.35rem}
 .partner,.hint{--accent:var(--mk-ink);--accent-ink:var(--mk-on);--accent-soft:var(--mk-soft)}
 .partner{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:24px 20px 20px;display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden}
 .partner::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--mk-orange)}
@@ -103,7 +114,7 @@ p{margin:0}
 .p-title{display:flex;flex-direction:column;gap:10px;min-width:0}
 .p-logo{flex:none;width:84px;height:auto;background:#fff;border-radius:10px;padding:6px 8px;box-sizing:content-box}
 @media (min-width:600px){.p-logo{width:100px}}
-.partner h3{font-size:1.35rem}
+.partner h2{font-size:1.35rem}
 .code{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
 .code .num{font-size:1.15rem;font-weight:500;letter-spacing:.08em;background:var(--surface);border:1px dashed var(--accent);padding:6px 12px;border-radius:8px}
 footer.foot{font-size:.82rem;color:var(--muted);display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:16px}
@@ -158,11 +169,19 @@ table.codes td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-alig
 .place-list{display:flex;flex-direction:column;gap:12px;max-height:46vh;overflow:auto}
 .place-group{display:flex;flex-direction:column;gap:6px}
 .place-group .chips{gap:6px}
-.al-table td,.al-table th{white-space:nowrap}
-.al-table .cal-jump{border:0;background:none;padding:2px 0;margin:0;color:inherit;cursor:pointer;text-align:left;display:inline-flex;align-items:center;gap:6px;font:inherit}
+.al-table tbody th{font-size:inherit;font-weight:400;letter-spacing:0;text-transform:none;color:inherit;padding:8px 4px}
+.al-table .cal-jump{border:0;background:none;padding:2px 0;margin:-8px 0;min-height:44px;color:inherit;cursor:pointer;text-align:left;display:inline-flex;align-items:center;gap:6px;font:inherit}
 .al-table .cal-jump:hover b{text-decoration:underline;text-underline-offset:3px}
 .season .s-row.flash{box-shadow:0 0 0 3px var(--accent);transition:box-shadow .4s}
 .al-table .lv{display:inline-flex;align-items:center;gap:6px}
+/* Am Handy: Art in einer eigenen Zeile, darunter die Tage nebeneinander. So ist alles ohne seitliches Wischen zu sehen. */
+@media (max-width:600px){
+  .al-table,.al-table thead,.al-table tbody{display:block}
+  .al-table tr{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:4px 8px;padding:9px 0;border-bottom:1px solid var(--line)}
+  table.al-table :is(th,td){border:0;padding:0;min-width:0;overflow-wrap:anywhere;hyphens:auto}
+  table.al-table tbody th{grid-column:1/-1;padding:0}
+  .al-table thead th:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
 .al-tips{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px}
 .s-pick{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .s-pick-head{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
@@ -225,12 +244,14 @@ table.codes td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-alig
 /* Am Handy zwei Reihen mit je drei großen Reitern. Bei sehr großer Schrift bricht es weiter um, nichts wird abgeschnitten. */
 @media (max-width:719px){nav.tabs{width:100%;border-radius:26px}nav.tabs button{flex:1 1 30%;min-width:max-content;padding:8px 4px}}
 /* Bedienung mit dem Finger: mindestens 44 px hoch */
-nav.tabs button,.btn,.btn.small,.chip,.place-btn{min-height:44px}
+nav.tabs button,.btn,.btn.small,.chip,.place-btn,.controls select,.dtip-hour select,label.f input:not([type=checkbox]){min-height:44px}
 .hint{display:flex;gap:6px 10px;align-items:baseline;flex-wrap:wrap;font-size:.92rem;padding:10px 12px 10px 16px;border-radius:10px;background:var(--surface);color:var(--ink);position:relative;padding-right:48px;width:100%;border:1px solid var(--line);border-left:0;overflow:hidden}
 .hint::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--mk-orange)}
 .hint .eyebrow{color:var(--mk-ink)}
 .hint .lead{font-weight:700}
-.linkish{border:0;background:none;padding:0;color:var(--accent);font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.hint .wide{width:100%}
+.aw-bar{position:fixed;z-index:30;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));width:auto;max-width:720px;margin:0 auto;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+.linkish{border:0;background:none;padding:0;text-align:left;color:var(--accent);font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .hint .x{position:absolute;top:0;right:0;min-width:44px;min-height:44px;border:0;background:none;color:var(--muted);font-size:1.2rem;line-height:1;cursor:pointer;padding:4px 6px;border-radius:6px}
 .cta-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .phone{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -244,7 +265,7 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn{min-height:44px}
   .wrap{max-width:1120px;padding-block:28px 56px}
   .cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:40px;align-items:start}
   .cols-atmen{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}
-  #v-copd,#v-allergie{max-width:780px;width:100%;margin-inline:auto}
+  #v-copd,#v-asthma,#v-allergie{max-width:780px;width:100%;margin-inline:auto}
   #v-heute .hero,#v-atmen > section:first-child{max-width:780px}
   .picker{max-width:780px}
   .dash .wrap{max-width:860px}
@@ -260,7 +281,7 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn{min-height:44px}
 /* Tagestipp */
 .dtip{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;gap:8px}
 .dtip.l3{border-left:5px solid var(--q6)}
-.dtip h3{font-size:1.25rem}
+.dtip h2,.dtip-pop h2{font-size:1.25rem}
 .dtip p{margin:0}
 .dtip-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
 .dtip-set{display:flex;flex-direction:column;gap:14px;border-top:1px solid var(--line);padding-top:14px;margin-top:4px}
@@ -268,13 +289,19 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn{min-height:44px}
 .dtip-hour select{max-width:12em;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-weight:400}
 .dtip-pop{position:fixed;z-index:40;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:520px;margin:0 auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:14px;padding:16px 18px;box-shadow:0 10px 32px rgba(0,0,0,.22);display:flex;flex-direction:column;gap:8px}
 .dtip-pop[hidden]{display:none}
-.dtip-pop p,.dtip-pop h3{margin:0}
+
 
 /* Wetter */
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .wx-ic{display:block;flex:none}
 .wx-line{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:12px 16px;cursor:pointer}
 .wx-line:hover{border-color:var(--accent)}
+/* Solange das Wetter lädt: Platz für die Zeile freihalten (übliche Höhe je Breite), Ansicht „Wetter“ erst vollständig zeigen */
+#v-wetter.wait .cols{visibility:hidden}
+.wx-line.wait{min-height:112px}
+@media (max-width:370px){.wx-line.wait{min-height:132px}}
+@media (min-width:600px){.wx-line.wait{min-height:91px}}
+@media (min-width:960px){.wx-line.wait{min-height:71px}}
 .wx-line .b{flex:1 1 auto;min-width:0}
 .wx-line .b b,.wx-line .b small{display:block}
 .wx-line .b small{color:var(--muted);font-size:.9rem;line-height:1.4}

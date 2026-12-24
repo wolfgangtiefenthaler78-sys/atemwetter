@@ -74,6 +74,7 @@ def splash(w, h):
 
 if __name__ == "__main__":
     square_icon(512).save("public/icon.png", optimize=True)
+    square_icon(48).convert("RGB").save("public/favicon.png", optimize=True)   # Symbol im Browser-Reiter
     # Web-App am Home-Bildschirm (iPhone: apple-touch-icon ohne Transparenz; Android/Chrome: Manifest-Symbole)
     square_icon(180, 0.92).convert("RGB").save("public/apple-touch-icon.png", optimize=True)
     square_icon(192, 0.92).convert("RGB").save("public/icon-192.png", optimize=True)

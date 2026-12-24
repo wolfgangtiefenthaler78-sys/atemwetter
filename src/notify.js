@@ -6,7 +6,7 @@
    - Wo keine Mitteilung möglich ist: Tagestipp beim ersten Öffnen am Tag als Einblendung in der App. */
 import { dailyTip } from './tips.js';
 
-const KEY = 'aw-dtip';
+const KEY = 'aw-dtip', SENT = 'aw-push-sent', WEEK_MS = 7 * 86400000;
 // 4 Wochen im Voraus geplant: So kommt der Tipp auch, wenn die App länger nicht geöffnet wird.
 // Beim Öffnen wird neu geplant (dann mit den aktuellen Tageswerten). iPhone erlaubt bis zu 64 geplante Mitteilungen.
 const NOTE_IDS = Array.from({ length: 28 }, (_, k) => 101 + k);
@@ -43,7 +43,7 @@ const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + 
 const localIso = d => d.toLocaleDateString('sv-SE');
 
 /**
- * @param ctx { api, pushKey(), place(), serverPlaceId(), days(), prefs() }
+ * @param ctx { push: {enabled, save(), remove()}, pushKey(), place(), serverPlaceId(), days(), prefs() }
  */
 export function createNotifier(ctx){
   const LN = () => cap().Plugins.LocalNotifications;
@@ -58,7 +58,7 @@ export function createNotifier(ctx){
       if(at <= now) return;
       const d = days.find(x => x.date === localIso(at));
       let title = 'Dein Atemwetter', body = 'Öffne Atemwetter für deinen Tagestipp: Luft, Pollen und eine passende Atemübung.';
-      if(d){ const t = dailyTip(d, prefs, place.name); title = t.title + ' · ' + place.name; body = t.text; }
+      if(d && d.aqi_max != null){ const t = dailyTip(d, prefs, place.name); title = t.title + ' · ' + place.name; body = t.text; }
       notes.push({ id, title, body, largeBody: body, schedule: { at, allowWhileIdle: true }, smallIcon: 'ic_stat_atemwetter', iconColor: '#2f5d8a', extra: { view: 'heute' } });
     });
     if(notes.length) await ln.schedule({ notifications: notes });
@@ -68,12 +68,20 @@ export function createNotifier(ctx){
     const reg = await navigator.serviceWorker.getRegistration();
     return reg ? reg.pushManager.getSubscription() : null;
   }
+  const subscribe = (reg, key) => reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
 
-  async function saveWeb(s){
+  /** Einstellungen für den Service Worker merken und die Anmeldung am Server auffrischen – nur, wenn sich etwas geändert hat (sonst einmal pro Woche). */
+  async function saveWeb(s, force){
     await idbSet('prefs', ctx.prefs());
-    const sub = await webSub(); if(!sub) return false;
-    const j = sub.toJSON();
-    await ctx.api.savePush(j.endpoint, j.keys.p256dh, j.keys.auth, ctx.serverPlaceId(), s.hour);
+    const reg = await navigator.serviceWorker.getRegistration(); if(!reg) return false;
+    let sub = await reg.pushManager.getSubscription();
+    if(!sub && ctx.pushKey()) sub = await subscribe(reg, ctx.pushKey());      // Anmeldung ging verloren (z. B. nach einem Browser-Update): erneuern
+    if(!sub) return false;
+    const j = sub.toJSON(), place = ctx.serverPlaceId(), sig = [j.endpoint.slice(-40), place, s.hour].join('|');
+    let last = null; try { last = JSON.parse(localStorage.getItem(SENT) || 'null'); } catch(e){}
+    if(!force && last && last.sig === sig && Date.now() - last.at < WEEK_MS) return true;
+    await ctx.push.save(j.endpoint, j.keys.p256dh, j.keys.auth, place, s.hour);
+    try { localStorage.setItem(SENT, JSON.stringify({ sig, at: Date.now() })); } catch(e){}
     return true;
   }
 
@@ -90,14 +98,13 @@ export function createNotifier(ctx){
       }
       if(pf === 'web'){
         const key = ctx.pushKey();
-        if(!key || !ctx.api.enabled) throw new Error('Mitteilungen sind gerade nicht verfügbar. Bitte später nochmals versuchen.');
+        if(!key || !ctx.push.enabled) throw new Error('Mitteilungen sind gerade nicht verfügbar. Bitte später nochmals versuchen.');
         const perm = await Notification.requestPermission();
         if(perm !== 'granted') throw new Error('Der Browser hat Mitteilungen blockiert. Erlauben: auf das Schloss- oder Einstellungs-Symbol neben der Adresse tippen › Mitteilungen › Zulassen.');
-        const reg = await navigator.serviceWorker.register('sw.js');
+        const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
         await navigator.serviceWorker.ready;
-        let sub = await reg.pushManager.getSubscription();
-        if(!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
-        await saveWeb(s);
+        if(!await reg.pushManager.getSubscription()) await subscribe(reg, key);
+        await saveWeb(s, true);
         return 'Eingeschaltet. Dein Tagestipp kommt jeden Morgen gegen ' + s.hour + ':00 Uhr, auch wenn Atemwetter geschlossen ist.';
       }
       return 'Eingeschaltet. Dein Tagestipp erscheint jeden Morgen beim ersten Öffnen von Atemwetter.';
@@ -106,8 +113,8 @@ export function createNotifier(ctx){
       const pf = platform();
       if(pf === 'native'){ try { await LN().cancel({ notifications: NOTE_IDS.map(id => ({ id })) }); } catch(e){} }
       if(pf === 'web'){
-        const sub = await webSub();
-        if(sub){ const ep = sub.endpoint; try { await sub.unsubscribe(); } catch(e){} try { await ctx.api.deletePush(ep); } catch(e){} }
+        const sub = await webSub(); try { localStorage.removeItem(SENT); } catch(e){}
+        if(sub){ const ep = sub.endpoint; try { await sub.unsubscribe(); } catch(e){} try { await ctx.push.remove(ep); } catch(e){} }
       }
     },
     /** Nach Änderungen an Ort, Daten oder Einstellungen: Planung bzw. Anmeldung auffrischen. */

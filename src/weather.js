@@ -7,19 +7,15 @@
    Stromsparen: kein Zeitgeber. Neu geladen wird nur bei sichtbarer App und erst, wenn es neue Werte geben kann
    (Kurzfrist je Viertelstunde einmal, Vorhersage alle 2 Stunden); dazwischen gilt der Stand auf dem Gerät. */
 import { STATIONS } from './stations.js';
+import { HUB, getData } from './geo.js';
+import { local } from './air.js';
+export { local };
 
-const BASE = 'https://dataset.api.hub.geosphere.at/v1/timeseries/forecast/';
-const NOW = 'nowcast-v1-15min-1km', FC = 'nwp-v2-1h-1km', ENS = 'ensemble-v2-1h-1km', ST = 'https://dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min';
-const TZ = 'Europe/Vienna', MIN = 60000, HOUR = 3600000, KEY = 'aw-wx2';
+const BASE = HUB + 'timeseries/forecast/', ST = HUB + 'station/current/tawes-v1-10min';
+const NOW = 'nowcast-v1-15min-1km', FC = 'nwp-v2-1h-1km', ENS = 'ensemble-v2-1h-1km';
+const MIN = 60000, HOUR = 3600000, KEY = 'aw-wx2';
 const FC_MS = 2 * HOUR, RETRY_MS = 2 * MIN, KEEP = 4;
 export const DRY = 0.1;                      // mm pro Stunde: darunter gilt es als trocken
-
-/* ---------- Zeit ---------- */
-const FMT = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-export function local(t){
-  const p = Object.fromEntries(FMT.formatToParts(new Date(t)).map(x => [x.type, x.value]));
-  return { date: p.year + '-' + p.month + '-' + p.day, hour: Number(p.hour), time: p.hour + ':' + p.minute };
-}
 
 /* ---------- Sonne und UV-Index ---------- */
 const rad = d => d * Math.PI / 180;
@@ -54,7 +50,6 @@ export function sunShare(t, lat, lon, ssrd){
 }
 
 /* ---------- Laden und Merken ---------- */
-try { localStorage.removeItem('aw-wx1'); } catch(e){}     // alter Zwischenspeicher
 /** Nächste Messstation: höchstens 12 km entfernt und auf ähnlicher Seehöhe, sonst passen die Werte nicht zum Ort. */
 export function station(p){
   let best = null, bd = 12;
@@ -64,22 +59,14 @@ export function station(p){
   }
   return best && { id: best[0], name: best[1] };
 }
+let mem = null;                                           // einmal lesen, dann aus dem Arbeitsspeicher
 const store = {
-  all(){ try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ return {}; } },
+  all(){ if(!mem){ try { mem = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ mem = {}; } } return mem; },
   get(k){ return store.all()[k] || {}; },
   set(k, v){ const a = store.all(); a[k] = Object.assign({}, a[k], v, { used: Date.now() });
     Object.keys(a).sort((x, y) => a[y].used - a[x].used).slice(KEEP).forEach(x => delete a[x]);   // nur die letzten Orte behalten
     try { localStorage.setItem(KEY, JSON.stringify(a)); } catch(e){} }
 };
-export async function getData(url, kind){
-  const c = new AbortController(), timer = setTimeout(() => c.abort(), 30000);
-  try {
-    const r = await fetch(url, { signal: c.signal });
-    if(r.status === 400 || r.status === 422){ const e = new Error('außerhalb'); e.outside = /outside|bounds/i.test(await r.text()); throw e; }
-    if(!r.ok) throw new Error('HTTP ' + r.status);
-    return await r[kind || 'json']();
-  } finally { clearTimeout(timer); }
-}
 async function series(set, params, ll, start, end){
   const d = await getData(BASE + set + '?parameters=' + params + '&lat_lon=' + ll + (start ? '&start=' + start : '') + (end ? '&end=' + end : '') + '&output_format=geojson');
   const P = d.features[0].properties.parameters, out = { ref: Date.parse(d.reference_time), t: d.timestamps.map(x => Date.parse(x)) };
@@ -108,9 +95,9 @@ export function load(p, retry){
 }
 async function refresh(p, ll){
   const c = store.get(ll), jobs = [], now = Date.now();
-  const again = k => !(c[k + 'Err'] && now - c[k + 'Err'] < RETRY_MS);
-  const nowOld = !(c.now && c.now.slot === slot()) && !(c.nowOut && now - c.nowOut < 30 * 86400000);
-  const fcOld = !(c.fc && now - c.fc.at < FC_MS) && !(c.fcOut && now - c.fcOut < 30 * 86400000);
+  const young = (at, ms) => !!at && now >= at && now - at < ms, again = k => !young(c[k + 'Err'], RETRY_MS), AWAY = 30 * 24 * HOUR;   // AWAY: so lange gilt „außerhalb des Gebiets“
+  const nowOld = !(c.now && c.now.slot === slot()) && !young(c.nowOut, AWAY);
+  const fcOld = !young(c.fc && c.fc.at, FC_MS) && !young(c.fcOut, AWAY);
   if(nowOld && again('now')) jobs.push(series(NOW, 'rr,pt,t2m,ff,fx,rh2m', ll)
     .then(d => store.set(ll, { now: Object.assign(d, { slot: slot(), at: Date.now() }), nowErr: 0 }), e => store.set(ll, e.outside ? { nowOut: Date.now() } : { nowErr: Date.now() })));
   if(fcOld && again('fc')){
@@ -122,7 +109,7 @@ async function refresh(p, ll){
       store.set(ll, { fc: Object.assign(d, { at: Date.now() }), fcErr: 0 });
     }).catch(e => store.set(ll, e.outside ? { fcOut: Date.now() } : { fcErr: Date.now() })));
   }
-  if(!(c.ens && now - c.ens.at < FC_MS) && !(c.fcOut && now - c.fcOut < 30 * 86400000) && again('ens')) jobs.push(series(ENS, 'tp_p10,tp_p50,tp_p90', ll, iso(now), iso(now + 16 * HOUR))
+  if(!young(c.ens && c.ens.at, FC_MS) && !young(c.fcOut, AWAY) && again('ens')) jobs.push(series(ENS, 'tp_p10,tp_p50,tp_p90', ll, iso(now), iso(now + 16 * HOUR))
     .then(d => store.set(ll, { ens: Object.assign(d, { at: Date.now() }), ensErr: 0 }), () => store.set(ll, { ensErr: Date.now() })));
   const s = station(p);
   if(s && !(c.st && c.st.id === s.id && c.st.slot === stSlot()) && again('st')) jobs.push(getData(ST + '?parameters=TL,RF,FF,FFX,RR,RRM,SO&station_ids=' + s.id + '&output_format=geojson').then(d => {
