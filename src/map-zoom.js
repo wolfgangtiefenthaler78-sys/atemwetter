@@ -12,7 +12,7 @@
 export function mapView({ map, plus, minus, home }, steps, base, change){
   const min = steps[0], max = steps[steps.length - 1], calm = matchMedia('(prefers-reduced-motion: reduce)');
   let mid = { x: 0, y: 0 }, v = { x: 0, y: 0, w: base };     // Mitte des Ortes; Ausschnitt: Mitte und Breite in km
-  let raf = 0, glide = 0, wheel = false;
+  let raf = 0, glide = 0, goal = null, wheel = false;        // goal: Ziel des laufenden Übergangs
   const width = w => Math.min(max, Math.max(min, w));
   const fit = n => { const w = width(n.w), r = (max - w) / 2, c = (a, m) => Math.min(m + r, Math.max(m - r, a)); return { x: c(n.x, mid.x), y: c(n.y, mid.y), w }; };   // nie weiter hinaus als der größte Ausschnitt
   const moved = () => Math.abs(v.w / base - 1) > 0.01 || Math.hypot(v.x - mid.x, v.y - mid.y) > v.w / 100;
@@ -23,19 +23,23 @@ export function mapView({ map, plus, minus, home }, steps, base, change){
     home.hidden = !free; off(plus, v.w <= min * 1.01); off(minus, v.w >= max / 1.01);
   }
   const set = n => { v = fit(n); if(!raf) raf = requestAnimationFrame(() => { raf = 0; state(); change(); }); };
+  const halt = () => { cancelAnimationFrame(glide); goal = null; };
+  /** Davon geht der nächste Schritt aus: bei einem laufenden Übergang von dessen Ziel. So zählt auch schnelles Tippen jedes Mal. */
+  const at = () => goal || v;
   /** Neue Breite; der Punkt der Karte unter (fx, fy) bleibt, wo er ist. fx und fy von −0,5 bis 0,5, die Mitte ist 0. */
-  const around = (w, fx = 0, fy = 0) => { w = width(w); return { x: v.x + fx * (v.w - w), y: v.y - fy * (v.w - w), w }; };
+  const around = (w, fx = 0, fy = 0) => { const a = at(); w = width(w); return { x: a.x + fx * (a.w - w), y: a.y - fy * (a.w - w), w }; };
   /** Kurzer weicher Übergang, damit man sieht, wohin es geht. */
   function go(to){
-    cancelAnimationFrame(glide); const from = v, end = fit(to), t0 = performance.now(), dw = Math.log(end.w / from.w);
+    halt(); const from = v, end = fit(to), t0 = performance.now(), dw = Math.log(end.w / from.w);
     if(calm.matches) return set(end);
+    goal = end;
     const step = t => {
       const q = Math.min(1, Math.max(0, (t - t0) / 200)), e = 1 - (1 - q) ** 3, w = from.w * Math.exp(dw * e), s = Math.abs(dw) > 0.01 ? (w - from.w) / (end.w - from.w) : e;
-      set({ x: from.x + (end.x - from.x) * s, y: from.y + (end.y - from.y) * s, w }); if(q < 1) glide = requestAnimationFrame(step);
+      set({ x: from.x + (end.x - from.x) * s, y: from.y + (end.y - from.y) * s, w }); if(q < 1) glide = requestAnimationFrame(step); else goal = null;
     };
     glide = requestAnimationFrame(step);
   }
-  const closer = () => [...steps].reverse().find(s => s < v.w * 0.95) || min, further = () => steps.find(s => s > v.w * 1.05) || max;
+  const closer = () => [...steps].reverse().find(s => s < at().w * 0.95) || min, further = () => steps.find(s => s > at().w * 1.05) || max;
   const reset = () => go({ ...mid, w: base });
 
   /* ---- Finger und Maus ---- */
@@ -45,8 +49,8 @@ export function mapView({ map, plus, minus, home }, steps, base, change){
   const gap = p => Math.max(20, Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y)), half = p => ({ x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 });
   map.addEventListener('pointerdown', e => {
     if(e.button || on.size > 1) return;
-    cancelAnimationFrame(glide); const p = { x: e.clientX, y: e.clientY }; on.set(e.pointerId, p); if(e.pointerType === 'mouse') map.setPointerCapture(e.pointerId);
-    tap = on.size > 1 ? null : { ...p, t: e.timeStamp }; wheel = true; hold();
+    const p = { x: e.clientX, y: e.clientY }, to = goal; halt(); on.set(e.pointerId, p); if(e.pointerType === 'mouse') map.setPointerCapture(e.pointerId);
+    tap = on.size > 1 ? null : { ...p, t: e.timeStamp, to }; wheel = true; hold();
   });
   map.addEventListener('pointermove', e => {
     if(!on.has(e.pointerId)) return;
@@ -63,8 +67,9 @@ export function mapView({ map, plus, minus, home }, steps, base, change){
   map.addEventListener('pointercancel', e => { tap = null; lift(e); });
   map.addEventListener('pointerup', e => {
     lift(e); if(!tap || e.timeStamp - tap.t > 300){ last = null; return; }
+    goal = tap.to;                                            // nur getippt, nicht gezogen: Ein laufender Übergang geht weiter
     if(last && e.timeStamp - last.t < 400 && Math.hypot(tap.x - last.x, tap.y - last.y) < 40){ last = null; go(around(closer(), ...place(tap))); }
-    else last = { x: tap.x, y: tap.y, t: e.timeStamp };
+    else { last = { x: tap.x, y: tap.y, t: e.timeStamp }; if(goal) go(goal); }
   });
   // Zwei Finger gehören der Karte, nicht der Seite. Ein Finger nur, wenn der Ausschnitt verschoben ist.
   const mine = e => { if(e.cancelable && (e.touches.length > 1 || moved())) e.preventDefault(); };
@@ -74,7 +79,7 @@ export function mapView({ map, plus, minus, home }, steps, base, change){
   map.addEventListener('wheel', e => {
     if(!wheel && !e.ctrlKey) return;
     e.preventDefault(); const d = e.deltaY * (e.deltaMode ? 30 : 1) * (e.ctrlKey && Math.abs(e.deltaY) < 50 ? 0.02 : 0.004);
-    cancelAnimationFrame(glide); set(around(v.w * 2 ** Math.max(-1, Math.min(1, d)), ...place({ x: e.clientX, y: e.clientY })));
+    halt(); set(around(v.w * 2 ** Math.max(-1, Math.min(1, d)), ...place({ x: e.clientX, y: e.clientY })));
   }, { passive: false });
   map.addEventListener('pointerleave', e => { if(e.pointerType === 'mouse') wheel = false; });
 
@@ -84,12 +89,13 @@ export function mapView({ map, plus, minus, home }, steps, base, change){
   home.addEventListener('click', () => { reset(); if(document.activeElement === home) plus.focus({ preventScroll: true }); });   // der Knopf verschwindet: Tastatur-Fokus behalten
   for(const b of [plus, minus, home]) b.addEventListener('keydown', e => {
     if(e.key === '+' || e.key === '-'){ e.preventDefault(); return go(around(e.key === '+' ? closer() : further())); }
-    const k = keys[e.key]; if(k && moved()){ e.preventDefault(); go({ x: v.x + k[0] * v.w / 4, y: v.y + k[1] * v.w / 4, w: v.w }); }
+    const k = keys[e.key], { w } = at(), a = e.repeat ? v : at();   // gehaltene Taste: gleichmäßig weiter
+    if(k && moved()){ e.preventDefault(); go({ x: a.x + k[0] * w / 4, y: a.y + k[1] * w / 4, w }); }
   });
 
   return {
     get now(){ return v; },
     /** Neuer Ort: normaler Ausschnitt rund um dessen Mitte (km). Gleicher Ort: Ausschnitt bleibt. */
-    center([x, y]){ if(x === mid.x && y === mid.y) return; cancelAnimationFrame(glide); cancelAnimationFrame(raf); raf = 0; mid = { x, y }; v = { x, y, w: base }; state(); }
+    center([x, y]){ if(x === mid.x && y === mid.y) return; halt(); cancelAnimationFrame(raf); raf = 0; mid = { x, y }; v = { x, y, w: base }; state(); }
   };
 }

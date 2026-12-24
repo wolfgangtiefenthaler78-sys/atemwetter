@@ -43,7 +43,7 @@ test('Umkreis: Regen aus dem Norden steht im Norden, rund um den Ort gelten die 
   const d = await loadRadar(DORNBIRN, false); assert.deepEqual(asked.sort(), ['ensemble', 'nowcast-']); assert.ok(d.frames.length >= 20, d.frames.length + ' Zeitschritte'); assert.equal(d.wide, null);
   let parts = 0; await assert.rejects(loadWide(DORNBIRN, false, d, () => parts++)); assert.equal(parts, 1, 'das Radar ist schon zu sehen'); assert.ok(!d.full);
   while(asked.length < 6) await new Promise(r => setTimeout(r, 50));      // die Bremse lässt höchstens 4 Abfragen pro Sekunde hinaus
-  broken = false; asked.length = 0; await loadWide(DORNBIRN, false, d, () => parts++); assert.ok(d.full); assert.deepEqual(asked, [97, 97, 95], 'nur die Vorhersage, auf drei Abfragen verteilt');
+  broken = false; asked.length = 0; await loadWide(DORNBIRN, false, d, () => parts++); assert.ok(d.full); assert.deepEqual(asked.sort(), [95, 97, 97], 'nur die Vorhersage, auf drei Abfragen verteilt; die Reihenfolge ist egal');
   const i = d.frames.length - 1, o = wideFrame(d, i), f = d.frames[i], cell = (dx, dy) => (o.n / 2 - 0.5 - dy | 0) * o.n + (o.n / 2 - 0.5 + dx | 0);
   assert.equal(o.n, WIDE + 2); assert.equal(o.kind[cell(0, 120)], 2, '120 km nördlich: Regen'); assert.ok(Math.abs(o.mm[cell(0, 120)] - 3) < 0.01); assert.equal(o.kind[cell(0, -120)], 0, '120 km südlich: trocken'); assert.equal(o.kind[cell(120, -90)], 0);
   for(const [x, y] of [[0, 0], [5, 3], [-6, -4], [3, -7]]){ const j = (f.o.n / 2 - 0.5 - y | 0) * f.o.n + (f.o.n / 2 - 0.5 + x | 0); assert.equal(o.kind[cell(x, y)], f.o.kind[j]); assert.ok(Math.abs(o.mm[cell(x, y)] - f.o.mm[j]) < 1e-5); }

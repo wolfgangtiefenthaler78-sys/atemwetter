@@ -153,6 +153,7 @@ test('Regenkarte: Knöpfe vergrößern, verkleinern und stellen zurück; der Umk
   assert.equal(await p.eval('document.documentElement.scrollWidth <= innerWidth'), true); assert.equal(await p.eval('[...document.querySelectorAll("#wx-map button")].filter(b => b.offsetParent && (b.getBoundingClientRect().height < 43.5 || b.getBoundingClientRect().width < 43.5)).length'), 0, 'Knöpfe groß genug');
   await p.tap('in'); const near = await p.pic(); assert.notEqual(near, start); assert.equal(await p.shown('home'), true, '„Mein Ort“ ist da'); await p.tap('in'); assert.equal(await p.off('in'), true, 'näher geht es nicht'); assert.notEqual(await p.pic(), near);
   await p.tap('home'); assert.equal(await p.pic(), start, 'wieder wie am Anfang'); assert.equal(await p.shown('home'), false); assert.equal(p.maps.length, 2, 'Vergrößern lädt nichts');
+  await p.eval(p.$('in') + '.click(); ' + p.$('in') + '.click()'); await p.rest(); assert.equal(await p.off('in'), true, 'zweimal schnell tippen sind zwei Stufen'); await p.tap('home'); assert.equal(await p.pic(), start);
   await p.tap('out'); await p.until($none(p), 'Umkreis geladen'); assert.deepEqual(p.maps.slice(2).sort(), [95, 97, 97, 'nowcast']); const [r, g, b] = await p.color(0.12, 0.75); assert.ok(b > r + 40 && b > g, 'Regen im Umkreis ist blau: ' + [r, g, b]);
   await p.tap('out'); assert.equal(await p.off('out'), true, 'weiter hinaus geht es nicht'); assert.equal(p.maps.length, 6, 'kein weiteres Laden');
   await p.tap('p'); assert.equal(await p.eval(p.$('p') + '.textContent'), 'Anhalten'); await p.tap('in'); assert.equal(await p.eval(p.$('p') + '.textContent'), 'Anhalten', 'Vergrößern hält das Abspielen nicht an'); await p.tap('p'); assert.deepEqual(p.errors, []); await p.close();
@@ -165,7 +166,10 @@ test('Regenkarte mit Fingern: einer scrollt die Seite, zwei vergrößern die Kar
   const start = await p.pic(); let a = await spot(); await move([[a.x, a.y + 60]], [[a.x, a.y - 60]]); let b = await spot(); assert.ok(b.top > a.top + 60, 'Seite scrollt: ' + a.top + ' → ' + b.top); assert.equal(await p.pic(), start, 'Karte bleibt');
   a = b; await move([[a.x - 40, a.y], [a.x + 40, a.y]], [[a.x - 110, a.y], [a.x + 110, a.y]]); b = await spot(); const near = await p.pic(); assert.notEqual(near, start, 'zwei Finger vergrößern'); assert.equal(b.page, 1, 'die Seite selbst bleibt gleich groß'); assert.equal(b.top, a.top);
   await move([[a.x, a.y]], [[a.x + 60, a.y + 60]]); b = await spot(); assert.notEqual(await p.pic(), near, 'ein Finger verschiebt'); assert.equal(b.top, a.top, 'die Seite bleibt stehen'); assert.equal(p.maps.length, 2, 'nichts nachgeladen');
-  await p.tap('home'); assert.equal(await p.pic(), start); assert.deepEqual(p.errors, []); await p.close();
+  await p.tap('home'); assert.equal(await p.pic(), start);
+  const knock = async n => { for(let i = 0; i < n; i++){ await touch('touchStart', [[a.x, a.y]]); await touch('touchEnd', []); await p.wait(60); } await p.rest(); };
+  await knock(1); assert.equal(await p.pic(), start, 'einmal tippen ändert nichts'); await p.wait(400); await knock(2); assert.equal(await p.shown('home'), true, 'doppelt tippen vergrößert'); assert.equal(await p.off('in'), false);
+  await p.tap('home'); await p.wait(400); await knock(4); assert.equal(await p.off('in'), true, 'viermal schnell tippen sind zwei Stufen'); await p.tap('home'); assert.equal(await p.pic(), start); assert.deepEqual(p.errors, []); await p.close();
 });
 test('Regenkarte in der App-Version: Umkreis lädt nicht → Hinweis und „Nochmals laden“ hilft', opt, async () => {
   let broken = true; const p = await openMap({ page: 'app.html', points: () => broken ? 'fail' : 'ok' }); await p.tap('out'); await p.until('/lädt gerade nicht/.test(' + p.$('n') + '.textContent)', 'Hinweis'); assert.equal(await p.shown('again'), true);
