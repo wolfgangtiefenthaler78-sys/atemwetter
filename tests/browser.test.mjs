@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { chromePath, openChrome } from '../scripts/chrome.mjs';
 import { isoWeek } from '../src/tips.js';
+import { karte } from './fixtures/karte.mjs';
 
 const ready = existsSync('dist/sw.js') && chromePath() && typeof WebSocket === 'function';
 if(!ready && process.env.CI) throw new Error('Für den Probelauf fehlen dist/ (npm run build), Chrome oder Node 22.');
@@ -27,9 +28,9 @@ function database(u, method){
 }
 function geosphere(u){
   const station = u.pathname.includes('station'), now = station || u.pathname.includes('nowcast'), step = station ? HOUR / 6 : now ? HOUR / 4 : HOUR, n = station ? 1 : now ? 13 : 61;   // Messwerte alle 10 Minuten
-  const t0 = now ? Math.floor(Date.now() / step) * step : Date.parse(day(0) + 'T00:00:00Z') - HOUR, ts = Array.from({ length: n }, (_, i) => new Date(t0 + i * step).toISOString().slice(0, 16) + '+00:00');
+  const from = u.searchParams.get('start'), t0 = now ? Math.floor(Date.now() / step) * step : from ? Date.parse(from + 'Z') : Date.parse(day(0) + 'T00:00:00Z') - HOUR, ts = Array.from({ length: n }, (_, i) => new Date(t0 + i * step).toISOString().slice(0, 16) + '+00:00');
   const P = {}; for(const k of u.searchParams.get('parameters').split(',')) P[k] = { data: ts.map(() => VAL[k]) };
-  return { reference_time: ts[0], timestamps: ts, features: [{ properties: { parameters: P } }] };
+  return { reference_time: ts[0], timestamps: ts, features: (u.searchParams.getAll('lat_lon').length ? u.searchParams.getAll('lat_lon') : [0]).map(() => ({ properties: { parameters: P } })) };
 }
 
 /* ---------- Server und Browser ---------- */
@@ -49,8 +50,8 @@ before(async () => {
 after(async () => { if(chrome) await chrome.close(); if(server){ server.closeAllConnections(); server.close(); } });
 
 /** Neues Fenster. down: Datenbank und GeoSphere sind nicht erreichbar. noApp: Das Programm lässt sich nicht laden. hang: Für diesen Ort kommt nie eine Antwort. */
-async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false, forecast = () => 'ok' } = {}){
-  const errors = [], asked = [], p = await chrome.page((m, e, cmd) => {
+async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false, forecast = () => 'ok', points = () => 'ok' } = {}){
+  const errors = [], asked = [], maps = [], p = await chrome.page((m, e, cmd) => {
     if(m === 'Runtime.exceptionThrown') errors.push(e.exceptionDetails.exception?.description || e.exceptionDetails.text);
     if(m !== 'Fetch.requestPaused') return;
     const u = new URL(e.request.url), answer = (how, o) => cmd('Fetch.' + how, { requestId: e.requestId, ...o }).catch(() => {});   // Fenster inzwischen geschlossen
@@ -59,12 +60,14 @@ async function visit({ width = 390, height = 844, down = false, noApp = false, h
     if(hang && u.search.includes('place_id=eq.' + hang)) return;
     const f = u.pathname.includes('nwp-v2') ? forecast(asked.filter(x => x.startsWith('nwp-v2')).length) : 'ok'; if(f === 'hang') return; if(f === 'fail') return answer('failRequest', { errorReason: 'ConnectionReset' });
     if(outside && u.hostname.includes('geosphere')) return answer('fulfillRequest', { responseCode: 400, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from('{"detail":"Requested point 53.55,10.0 is outside of dataset bounds!"}').toString('base64') });   // so antwortet GeoSphere außerhalb des Wettergebiets
+    const many = u.searchParams.getAll('lat_lon').length; if(u.search.includes('bbox=')) maps.push(u.pathname.split('/').pop().split('-')[0]); else if(many > 1){ maps.push(many); if(points() === 'fail') return answer('failRequest', { errorReason: 'ConnectionReset' }); }      // Regenkarte
+    if(!down && u.search.includes('netcdf')) return answer('fulfillRequest', { responseCode: 200, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }], body: karte(u).toString('base64') });
     let body; try { body = down ? undefined : u.hostname.endsWith('supabase.co') ? database(u, e.request.method) : u.hostname.includes('geosphere') && u.search.includes('geojson') ? geosphere(u) : undefined; } catch(err){ errors.push(String(err)); }
     if(body === undefined) return answer('failRequest', { errorReason: 'InternetDisconnected' });
     return answer('fulfillRequest', { responseCode: 200, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: '*' }, { name: 'Content-Type', value: 'application/json' }], body: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)).toString('base64') });
   });
   await p.size(width, height); await p.cmd('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
-  return { ...p, errors, asked, text: id => p.eval('document.getElementById("' + id + '").textContent.trim()') };
+  return { ...p, errors, asked, maps, text: id => p.eval('document.getElementById("' + id + '").textContent.trim()') };
 }
 const HEAD = { heute: 'verdict', wetter: 'wx-text', allergie: 'al-verdict', atmen: 'ex-name', copd: 'copd-verdict', asthma: 'as-verdict' };
 async function views(p, name){
@@ -137,6 +140,39 @@ test('Vorhersage fällt aus: Messwerte bleiben, „Nochmals versuchen“ holt si
   await p.until('!document.getElementById("wx-retry").hidden', 'Knopf'); assert.equal(await p.text('wx-status'), 'Die Vorhersage kann gerade nicht geladen werden.'); assert.match(await p.text('wx-line-s'), /nicht erreichbar.*bei klarem Himmel/); assert.equal(await p.eval('document.getElementById("wx-12").hidden'), true);
   down = false; await p.eval('document.getElementById("wx-retry").click()'); await p.until('/Grad/.test(document.getElementById("wx-12-t").textContent)', 'Vorhersage'); assert.equal(await p.eval('document.getElementById("wx-retry").hidden'), true); assert.deepEqual(p.errors, []); await p.close();
 });
+/* ---------- Regenkarte ---------- */
+async function openMap(o = {}){
+  const p = await visit(o); await p.goto(base + (o.page || '') + '#wetter'); await p.until('!document.getElementById("wx-map").hidden', 'Regenkarte im Wetter'); await p.eval('document.getElementById("wx-map").scrollIntoView()');
+  await p.until('!document.getElementById("wx-map-box").hidden', 'Regenkarte'); await p.until('document.getElementById("wx-map-t").textContent', 'Bild');
+  const $ = id => 'document.getElementById("wx-map-' + id + '")', wait = ms => new Promise(r => setTimeout(r, ms)), rest = () => wait(330);          // Übergang: 0,2 Sekunden
+  return { ...p, $, wait, rest, async tap(id){ await p.eval($(id) + '.click()'); await rest(); }, pic: () => p.eval($('c') + '.toDataURL()'), shown: id => p.eval('!' + $(id) + '.hidden && ' + $(id) + '.offsetParent !== null'), off: id => p.eval($(id) + '.getAttribute("aria-disabled") === "true"'),
+    /** Farbe an einer Stelle der Karte, x und y von 0 bis 1 */ color: (x, y) => p.eval('(() => { const c = ' + $('c') + '; return [...c.getContext("2d").getImageData(c.width * ' + x + ', c.height * ' + y + ', 1, 1).data].slice(0, 3); })()') };
+}
+test('Regenkarte: Knöpfe vergrößern, verkleinern und stellen zurück; der Umkreis lädt erst bei Bedarf', opt, async () => {
+  const p = await openMap({ width: 320, height: 568 }), start = await p.pic(); assert.deepEqual(p.maps.sort(), ['ensemble', 'nowcast']); assert.equal(await p.shown('home'), false);
+  assert.equal(await p.eval('document.documentElement.scrollWidth <= innerWidth'), true); assert.equal(await p.eval('[...document.querySelectorAll("#wx-map button")].filter(b => b.offsetParent && (b.getBoundingClientRect().height < 43.5 || b.getBoundingClientRect().width < 43.5)).length'), 0, 'Knöpfe groß genug');
+  await p.tap('in'); const near = await p.pic(); assert.notEqual(near, start); assert.equal(await p.shown('home'), true, '„Mein Ort“ ist da'); await p.tap('in'); assert.equal(await p.off('in'), true, 'näher geht es nicht'); assert.notEqual(await p.pic(), near);
+  await p.tap('home'); assert.equal(await p.pic(), start, 'wieder wie am Anfang'); assert.equal(await p.shown('home'), false); assert.equal(p.maps.length, 2, 'Vergrößern lädt nichts');
+  await p.tap('out'); await p.until($none(p), 'Umkreis geladen'); assert.deepEqual(p.maps.slice(2).sort(), [95, 97, 97, 'nowcast']); const [r, g, b] = await p.color(0.12, 0.75); assert.ok(b > r + 40 && b > g, 'Regen im Umkreis ist blau: ' + [r, g, b]);
+  await p.tap('out'); assert.equal(await p.off('out'), true, 'weiter hinaus geht es nicht'); assert.equal(p.maps.length, 6, 'kein weiteres Laden');
+  await p.tap('p'); assert.equal(await p.eval(p.$('p') + '.textContent'), 'Anhalten'); await p.tap('in'); assert.equal(await p.eval(p.$('p') + '.textContent'), 'Anhalten', 'Vergrößern hält das Abspielen nicht an'); await p.tap('p'); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Regenkarte mit Fingern: einer scrollt die Seite, zwei vergrößern die Karte, danach verschiebt einer', opt, async () => {
+  const p = await openMap(); await p.cmd('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await p.wait(100);
+  const spot = async () => { const r = await p.eval('(() => { const r = ' + p.$('c') + '.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, scrollY, visualViewport.scale]; })()'); return { x: r[0], y: r[1], top: Math.round(r[2]), page: r[3] }; };
+  const touch = (type, pts) => p.cmd('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  const move = async (from, to) => { await touch('touchStart', from.slice(0, 1)); if(from.length > 1) await touch('touchStart', from); for(let i = 1; i <= 8; i++){ await touch('touchMove', from.map((a, j) => [a[0] + (to[j][0] - a[0]) * i / 8, a[1] + (to[j][1] - a[1]) * i / 8])); await p.wait(16); } await touch('touchEnd', []); await p.rest(); };
+  const start = await p.pic(); let a = await spot(); await move([[a.x, a.y + 60]], [[a.x, a.y - 60]]); let b = await spot(); assert.ok(b.top > a.top + 60, 'Seite scrollt: ' + a.top + ' → ' + b.top); assert.equal(await p.pic(), start, 'Karte bleibt');
+  a = b; await move([[a.x - 40, a.y], [a.x + 40, a.y]], [[a.x - 110, a.y], [a.x + 110, a.y]]); b = await spot(); const near = await p.pic(); assert.notEqual(near, start, 'zwei Finger vergrößern'); assert.equal(b.page, 1, 'die Seite selbst bleibt gleich groß'); assert.equal(b.top, a.top);
+  await move([[a.x, a.y]], [[a.x + 60, a.y + 60]]); b = await spot(); assert.notEqual(await p.pic(), near, 'ein Finger verschiebt'); assert.equal(b.top, a.top, 'die Seite bleibt stehen'); assert.equal(p.maps.length, 2, 'nichts nachgeladen');
+  await p.tap('home'); assert.equal(await p.pic(), start); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Regenkarte in der App-Version: Umkreis lädt nicht → Hinweis und „Nochmals laden“ hilft', opt, async () => {
+  let broken = true; const p = await openMap({ page: 'app.html', points: () => broken ? 'fail' : 'ok' }); await p.tap('out'); await p.until('/lädt gerade nicht/.test(' + p.$('n') + '.textContent)', 'Hinweis'); assert.equal(await p.shown('again'), true);
+  await p.wait(1300); broken = false; const before = p.maps.length; await p.tap('again'); await p.until($none(p), 'Umkreis geladen'); assert.equal(await p.shown('again'), false);
+  assert.deepEqual(p.maps.slice(before).sort(), [95, 97, 97], 'holt nur den fehlenden Teil'); assert.deepEqual(p.errors, []); await p.close();
+});
+const $none = p => p.$('n') + '.textContent === ""';
 test('Programm nicht ladbar: Hinweis statt leerer Seite', opt, async () => {
   const p = await visit({ noApp: true }); await p.goto(base); await p.until('document.getElementById("load-error").offsetParent !== null', 'Hinweis mit „Nochmals versuchen“');
   assert.equal(await p.eval('document.getElementById("app").offsetParent === null'), true, 'leeres Gerüst ist ausgeblendet'); await p.close();

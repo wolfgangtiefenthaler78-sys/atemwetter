@@ -173,15 +173,23 @@
       <p class="status" id="wx-map-s" aria-live="polite" hidden></p>
       <div><button class="btn ghost small" id="wx-map-go" type="button" hidden>Regenkarte laden</button></div>
       <div class="wx-map" id="wx-map-box" hidden>
-        <canvas id="wx-map-c" role="img" aria-label="Karte mit dem Regen rund um deinen Ort"></canvas>
+        <div class="wx-cv" id="wx-map-v">
+          <canvas id="wx-map-c" role="img" aria-label="Karte mit dem Regen rund um deinen Ort"></canvas>
+          <div class="wx-zoom"><button id="wx-map-in" type="button" aria-label="Karte vergrößern"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button id="wx-map-out" type="button" aria-label="Karte verkleinern, größerer Umkreis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div>
+          <button class="wx-home" id="wx-map-home" type="button" aria-label="Mein Ort: normaler Ausschnitt der Karte" hidden>Mein Ort</button>
+          <div class="wx-note"><span id="wx-map-n" role="status"></span><button id="wx-map-again" type="button" hidden>Nochmals laden</button></div>
+        </div>
         <div class="wx-map-h"><span><b class="num" id="wx-map-t"></b> <span class="muted" id="wx-map-d"></span></span><button class="btn small" id="wx-map-p" type="button">Abspielen</button></div>
         <input type="range" id="wx-map-r" min="0" max="11" step="1" value="0" aria-label="Uhrzeit der Regenkarte">
         <div class="wx-leg" role="img" aria-label="Farben für die Regenmenge von 0,1 bis über 15 Millimeter pro Stunde, von hell bis dunkel">
           <div><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r4"></i><i class="r5"></i></div>
           <div class="n"><span>0,1</span><span>0,5</span><span>2</span><span>5</span><span>15 mm pro Stunde</span></div>
         </div>
-        <div class="wx-leg2"><span><i class="r2"></i>Regen wahrscheinlich (über 50 %)</span><span><i class="r2 maybe"></i>Regen möglich (10 bis 50 %)</span></div>
+        <div class="wx-leg2"><span><i class="r2"></i>Regen wahrscheinlich (über 50&nbsp;%)</span><span><i class="r2 maybe"></i>Regen möglich (10 bis 50&nbsp;%)</span><span id="wx-map-none" hidden><i class="none"></i>Keine Daten</span></div>
+        <p class="muted wx-key by-touch">Karte größer oder kleiner: mit + und − oder mit zwei Fingern. Danach kannst du sie mit einem Finger verschieben.</p>
+        <p class="muted wx-key by-mouse">Karte größer oder kleiner: mit + und −. Zum Verschieben ziehst du sie mit der Maus. Nach einem Klick auf die Karte geht auch das Mausrad.</p>
         <p class="muted wx-key">Bis 3 Stunden rechnen wir mit Radar und Messwerten. Danach zeigt die Karte die Vorhersage. Schnee zählt wie Regen.</p>
+        <p class="muted wx-key">Karte: © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a>, Städte: GeoNames</p>
       </div>
     </section>
     </div>
@@ -383,7 +391,7 @@
 
   <footer class="foot">
     <span id="f-stand"></span>
-    <span>Daten: GeoSphere Austria, Data Hub (Lizenz CC BY 4.0), Prognosen der Luftgüte- und Wettermodelle für den gewählten Ort. Den Luftqualitätsindex berechnet Atemwetter selbst nach den überarbeiteten Bändern der Europäischen Umweltagentur. Pollen: enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service <time id="cams-year"></time> (europäische Ensemble-Prognose); weder die Europäische Kommission noch das ECMWF sind für ihre Verwendung verantwortlich. Wetter: Messstationen, Kurzfrist-Vorhersage und Vorhersage von GeoSphere Austria. Den UV-Index berechnet Atemwetter selbst. Karte: Natural Earth, Seen © OpenStreetMap-Mitwirkende. Modellwerte können von Messstationen abweichen; amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</span>
+    <span>Daten: GeoSphere Austria, Data Hub (Lizenz CC BY 4.0), Prognosen der Luftgüte- und Wettermodelle für den gewählten Ort. Den Luftqualitätsindex berechnet Atemwetter selbst nach den überarbeiteten Bändern der Europäischen Umweltagentur. Pollen: enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service <time id="cams-year"></time> (europäische Ensemble-Prognose); weder die Europäische Kommission noch das ECMWF sind für ihre Verwendung verantwortlich. Wetter: Messstationen, Kurzfrist-Vorhersage und Vorhersage von GeoSphere Austria. Den UV-Index berechnet Atemwetter selbst. Karte: Grenzen und Seen © OpenStreetMap-Mitwirkende (ODbL), Städte: GeoNames (CC BY 4.0). Modellwerte können von Messstationen abweichen; amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</span>
     <span>Atemwetter gibt allgemeine Hinweise. Es ersetzt keine ärztliche Beratung. Im Notfall: Rettung 144, Euro-Notruf 112.</span>
     <span>Atemwetter wird betrieben von MAYOKA andersch gsund OG, Dornbirn. Hinweise mit „Partner-Angebot“ sind Angebote von MAYOKA.</span>
     <nav class="foot-legal" aria-label="Rechtliches"><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/impressum.html" target="_blank" rel="noopener">Impressum</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/datenschutz.html" target="_blank" rel="noopener">Datenschutz</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/iphone.html" target="_blank" rel="noopener" id="foot-iphone">Fürs iPhone</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/android.html" target="_blank" rel="noopener" id="foot-android">Android-App</a></nav>

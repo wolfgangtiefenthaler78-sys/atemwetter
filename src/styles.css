@@ -327,8 +327,24 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn,.controls select,.dtip-hour sel
 .wx-x{display:flex;gap:2px;font-family:var(--font-data);font-size:.72rem;color:var(--muted);height:1.5em;margin-top:4px}
 .wx-x span{flex:1 1 0;width:0;white-space:nowrap;overflow:visible}
 .wx-map{display:flex;flex-direction:column;gap:10px}
-.wx-map canvas{display:block;width:100%;max-width:520px;aspect-ratio:1;border:1px solid var(--line);border-radius:var(--r)}
-.wx-map-h{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.wx-cv{position:relative;max-width:min(520px,max(300px,calc(100vh - 80px)));-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.wx-map canvas{display:block;width:100%;aspect-ratio:1;border:1px solid var(--line);border-radius:var(--r);cursor:grab;touch-action:pan-y;font-size:.78rem}   /* Schrift auf der Karte: src/radar.js */
+.wx-map canvas:active{cursor:grabbing}
+/* Knöpfe auf der Karte */
+.wx-zoom{position:absolute;top:9px;right:9px;display:flex;flex-direction:column;border:1px solid var(--muted);border-radius:12px;overflow:hidden}
+.wx-zoom button,.wx-home,.wx-note button{display:grid;place-items:center;min-width:44px;min-height:44px;border:0;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
+.wx-zoom button + button{border-top:1px solid var(--line)}
+.wx-zoom svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+.wx-zoom button[aria-disabled=true]{color:var(--muted);cursor:default}
+.wx-zoom button[aria-disabled=true] svg{opacity:.45}
+.wx-zoom button:focus-visible{outline-offset:-4px}
+.wx-home,.wx-note button{padding:0 14px;border:1px solid var(--muted);border-radius:12px;font-size:.88rem}
+.wx-home{position:absolute;right:9px;bottom:9px}
+.wx-note{position:absolute;top:9px;left:9px;max-width:calc(100% - 76px);display:grid;justify-items:start;gap:6px;pointer-events:none}
+.wx-note span{padding:5px 10px;border-radius:10px;background:var(--surface);color:var(--ink);font-size:.85rem;line-height:1.35}
+.wx-note span:empty{padding:0}
+.wx-note button{pointer-events:auto}
+.wx-map-h{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:3.4em}   /* Platz für zwei Zeilen: so springt beim Abspielen nichts */
 .wx-map-h,.wx-map input,.wx-leg,.wx-leg2{max-width:520px}
 .wx-map-h b{font-size:1.15rem}
 .wx-map input[type=range]{width:100%;margin:0;height:44px;accent-color:var(--accent);cursor:pointer;touch-action:pan-y}
@@ -341,7 +357,10 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn,.controls select,.dtip-hour sel
 .wx-leg2 span{display:inline-flex;align-items:center;gap:6px}
 .wx-leg2 i{width:22px;height:14px;border-radius:2px;flex:none}
 .wx-key{font-size:.85rem}
+.by-mouse{display:none}
+@media (hover:hover) and (pointer:fine){.by-mouse{display:block}.by-touch{display:none}}
 i.r1{background:var(--rain1)}i.r2{background:var(--rain2)}i.r3{background:var(--rain3)}i.r4{background:var(--rain4)}i.r5{background:var(--rain5)}
+i.none{background:var(--line)}
 /* möglich (10 bis 50 %): gestreift */
 i.maybe{-webkit-mask:repeating-linear-gradient(135deg,#000 0 3px,transparent 3px 6px);mask:repeating-linear-gradient(135deg,#000 0 3px,transparent 3px 6px)}
 /* 12 Stunden kompakt: alles in einer Reihe, ohne Wischen */
