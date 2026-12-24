@@ -2,19 +2,24 @@ name: Android-Test-APK bauen
 
 on:
   workflow_dispatch:
+  workflow_call:   # vom Prüflauf (pruefen.yml), wenn sich der Android-Teil geändert hat
   push:
     tags: ['android-*']
+
+permissions:
+  contents: read
 
 jobs:
   apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -25,7 +30,7 @@ jobs:
         run: |
           for i in 1 2 3 4 5; do ./gradlew --version --no-daemon && break; [ "$i" = 5 ] && exit 1; echo "Gradle-Download fehlgeschlagen, neuer Versuch in $((i*30)) s"; sleep $((i*30)); done
           ./gradlew assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Atemwetter-Test-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk

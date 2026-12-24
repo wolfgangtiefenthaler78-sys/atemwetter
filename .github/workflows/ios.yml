@@ -13,15 +13,19 @@ on:
   push:
     paths: ['ios/**', '.github/workflows/ios.yml', 'capacitor.config.json']
 
+permissions:
+  contents: read
+
 jobs:
   ios:
     runs-on: macos-15
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash   # mit pipefail: Fehler von xcodebuild werden trotz „| tail“ erkannt
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -38,7 +42,7 @@ jobs:
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 40
           test -d build/Build/Products/Debug-iphonesimulator/App.app
           cd build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/Atemwetter-Simulator.zip" App.app
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: Atemwetter-iPhone-Simulator
           path: Atemwetter-Simulator.zip

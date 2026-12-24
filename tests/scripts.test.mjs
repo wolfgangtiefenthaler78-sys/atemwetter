@@ -1,0 +1,53 @@
+// Täglicher Lauf: Pollen eintragen (scripts/fetch_pollen.py) und in die Datenbank schreiben (scripts/push_supabase.py).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const skip = spawnSync('python3', ['--version']).status !== 0 && 'python3 fehlt';
+const python = (code, input) => { const r = spawnSync('python3', ['-c', "import sys, json, datetime; sys.path.insert(0, 'scripts'); sys.dont_write_bytecode = True\n" + code], { input: JSON.stringify(input || null), encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
+
+test('Pollen: Höchstwert und Stunden je Wiener Tag, vierter Tag extra', { skip }, () => {
+  const out = python(`
+import fetch_pollen as f
+class V:                                   # kleiner Ersatz für den Copernicus-Datensatz
+    def __init__(s, v): s.values = s; s.v = v
+    def reshape(s, _): return s.v
+    def __iter__(s): return iter(s.v)
+class DS:
+    def sel(s, latitude, **k): return {v: V([float('nan') if latitude == 60 and i == 5 else 100.0 if v == 'bpg_conc' and i == 30 else 0.0 for i in range(96)]) for v in f.VARS.values()}
+    def __getitem__(s, k): return V([float(i) for i in range(96)])
+air = {'places': [{'id': i, 'lat': lat, 'lon': 9, 'days': [{'date': '2026-04-0%d' % d} for d in (1, 2, 3)]} for i, lat in (('a', 47), ('b', 60))]}
+f.add(air, DS(), datetime.datetime(2026, 4, 1, tzinfo=datetime.timezone.utc))
+print(json.dumps(air))`);
+  const [d1, d2, d3] = out.places[0].days;
+  assert.deepEqual(d1.pollen, { alder: 0, birch: 0, grass: 0, mugwort: 0, ragweed: 0 }); assert.deepEqual(d1.pollen_hourly, {});
+  assert.equal(d2.pollen.birch, 100); assert.equal(d2.pollen_hourly.birch[8], 100, 'Stunde 30 ab 0 Uhr UTC ist der 2. April, 8 Uhr Sommerzeit');
+  assert.ok(d3.pollen); assert.equal(out.pollen_ahead.date, '2026-04-04'); assert.ok(out.pollen_ahead.places.a.pollen);
+  const [g1, g2] = out.places[1].days; assert.equal(g1.pollen, undefined, 'Tag mit Lücke bleibt leer und stört den Rest nicht'); assert.ok(g2.pollen);
+});
+
+test('Schreiben: Lücken überschreiben keine vorhandenen Werte', { skip }, async () => {
+  const calls = [], srv = createServer((q, r) => { let b = ''; q.on('data', x => { b += x; }); q.on('end', () => { calls.push({ url: q.url, prefer: q.headers.prefer, body: JSON.parse(b) }); r.writeHead(201); r.end(); }); });
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+  const dir = mkdtempSync(join(tmpdir(), 'aw-')), file = join(dir, 'air.json');
+  const pol = { alder: 1, birch: 0, grass: 0, mugwort: 0, ragweed: 0 }, base = { aqi_max: 20, pm25: 1, pm10: 1, no2: 1, o3_max: 1, aqi_hourly: [20] };
+  writeFileSync(file, JSON.stringify({ updated: '2026-12-24T12:00+01:00', pollen_source: 'x', pollen_ahead: { date: '2026-12-27', places: {} }, places: [{ id: 'a', days: [
+    { date: '2026-12-24', ...base, inversion: null, pollen: pol }, { date: '2026-12-25', ...base, inversion: { level: 'keine' }, pollen: pol }, { date: '2026-12-26', ...base, inversion: { level: 'keine' }, pollen: null }] }] }));
+  const run = key => new Promise(ok => { const p = spawn('python3', ['scripts/push_supabase.py', file], { env: { ...process.env, SUPABASE_URL: 'http://127.0.0.1:' + srv.address().port, SUPABASE_SERVICE_ROLE_KEY: key, NO_PROXY: '*', PYTHONDONTWRITEBYTECODE: '1' } }); let err = ''; p.stderr.on('data', x => { err += x; }); p.on('close', code => ok({ code, err })); });
+  try {
+    assert.equal((await run('sb_publishable_x')).code, 1, 'öffentlicher Schlüssel wird abgelehnt');
+    assert.equal(calls.length, 0);
+    const r = await run('sb_secret_test'); assert.equal(r.code, 0, r.err);
+  } finally { srv.close(); rmSync(dir, { recursive: true }); }
+  const days = calls.filter(c => c.url.includes('/air_days?')); assert.equal(days.length, 3);
+  for(const c of days){ assert.match(c.prefer, /merge-duplicates/); const keys = c.body.map(x => Object.keys(x).sort().join()); assert.equal(new Set(keys).size, 1, 'gleiche Spalten je Aufruf'); }
+  const row = date => days.flatMap(c => c.body).find(x => x.date === date);
+  assert.ok(!('inversion' in row('2026-12-24')), 'fehlender Luftaustausch wird nicht mitgeschrieben');
+  assert.ok(row('2026-12-24').pollen && !('pollen' in row('2026-12-26')), 'fehlende Pollen werden nicht mitgeschrieben');
+  const notes = calls.find(c => c.url.includes('/app_secrets?')).body.map(x => x.name); assert.deepEqual(notes, ['pollen_updated', 'pollen_ahead']);
+  assert.ok(calls.some(c => c.url.includes('cleanup_air_days')));
+});

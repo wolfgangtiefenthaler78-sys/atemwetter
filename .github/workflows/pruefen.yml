@@ -1,0 +1,44 @@
+name: Prüfen
+
+# Läuft bei jedem Pull Request und auf Knopfdruck: Texte, Tests, Bau der Website und der App-Version, Probelauf im Browser.
+# Ändert sich der Android-Teil, entsteht zusätzlich eine Test-App. Veröffentlicht wird hier nichts.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruefen-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      android: ${{ steps.changed.outputs.android }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: npm test
+      - name: Android-Teil geändert?
+        id: changed
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || git diff --name-only HEAD^1 HEAD | grep -qE '^(android/|capacitor\.config\.json|package-lock\.json|scripts/build-android\.mjs|\.github/workflows/(android|pruefen)\.yml)'; then
+            echo "android=1" >> "$GITHUB_OUTPUT"
+          fi
+
+  android:
+    needs: web
+    if: needs.web.outputs.android == '1'
+    uses: ./.github/workflows/android.yml

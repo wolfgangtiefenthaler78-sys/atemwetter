@@ -1,0 +1,138 @@
+// Probelauf im Browser: öffnet die gebaute Website (dist/) und die App-Version (dist/app.html) in Chrome, mit nachgestellter Datenbank und GeoSphere.
+// Läuft vor jeder Veröffentlichung. So geht nie eine Version online, die nicht startet, Fehler wirft oder am Handy seitlich verrutscht.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { chromePath, openChrome } from '../scripts/chrome.mjs';
+import { isoWeek } from '../src/tips.js';
+
+const ready = existsSync('dist/sw.js') && chromePath() && typeof WebSocket === 'function';
+if(!ready && process.env.CI) throw new Error('Für den Probelauf fehlen dist/ (npm run build), Chrome oder Node 22.');
+const opt = { skip: ready ? false : 'braucht „npm run build“, Chrome und Node 22', timeout: 60000 };
+
+/* ---------- Nachgestellte Daten, immer für heute ---------- */
+const DAY = 864e5, HOUR = 36e5, day = n => new Date(Date.now() + n * DAY).toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
+const PLACES = JSON.parse(readFileSync('public/snapshot.json', 'utf8')).places, STATE = JSON.parse(readFileSync('public/snapshot.json', 'utf8')).state;
+const pollen = { alder: 0, birch: 12, grass: 80, mugwort: 0, ragweed: 0 }, h24 = f => Array.from({ length: 24 }, (_, h) => f(h));
+const DAYS = [0, 1, 2].map(n => ({ date: day(n), aqi_max: 47 + n, pm25: 16.4, pm10: 21.3, no2: 11.2, o3_max: 71.5, inversion: { level: 'stark', wind: 0.9, rh: 93, t2m: -1.4 }, aqi_hourly: h24(h => 30 + h % 18), pollen,
+  pollen_hourly: { grass: h24(h => h * 3), birch: h24(() => 10) }, updated_at: new Date().toISOString() }));
+const VAL = { rr: .1, pt: 1, t2m: 4, ff: 2, fx: 5, rh2m: 80, '2t': 4, '2r': 80, '10u': 1, '10v': 1, '10fg': 5, tp: .4, sf: 0, tcc: 70, ssrd: 90, tp_p10: 0, tp_p50: .3, tp_p90: 1.2, TL: 3.8, RF: 82, FF: 1.4, FFX: 3.1, RR: 0, RRM: 0, SO: 0, pm25surf: 9, pm10surf: 14, no2surf: 8, o3surf: 60 };
+function database(u, method){
+  if(method === 'OPTIONS') return '';
+  if(u.pathname.endsWith('/places')) return PLACES;
+  if(u.pathname.endsWith('/content')) return [{ tip: STATE.tip, partner: STATE.partner, app_link: '', store_url: '', push_public_key: '' }];
+  if(u.pathname.endsWith('/air_days')) return DAYS;
+  if(u.pathname.endsWith('/weekly_tips')) return [{ week: isoWeek(new Date(day(0) + 'T12:00:00')), title: 'Tipp zum Testen', text: 'Ein kurzer Text.' }];
+}
+function geosphere(u){
+  const station = u.pathname.includes('station'), now = station || u.pathname.includes('nowcast'), step = station ? HOUR / 6 : now ? HOUR / 4 : HOUR, n = station ? 1 : now ? 13 : 61;   // Messwerte alle 10 Minuten
+  const t0 = now ? Math.floor(Date.now() / step) * step : Date.parse(day(0) + 'T00:00:00Z') - HOUR, ts = Array.from({ length: n }, (_, i) => new Date(t0 + i * step).toISOString().slice(0, 16) + '+00:00');
+  const P = {}; for(const k of u.searchParams.get('parameters').split(',')) P[k] = { data: ts.map(() => VAL[k]) };
+  return { reference_time: ts[0], timestamps: ts, features: [{ properties: { parameters: P } }] };
+}
+
+/* ---------- Server und Browser ---------- */
+const TYPE = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', webmanifest: 'application/manifest+json', svg: 'image/svg+xml' };
+let chrome, server, base, online = true;
+before(async () => {
+  if(!ready) return;
+  server = createServer((q, r) => {
+    const f = 'dist' + decodeURI(new URL(q.url, 'http://x').pathname).replace(/^\/atemwetter/, '').replace(/\/$/, '/index.html');
+    if(!online) return q.socket.destroy();
+    if(!existsSync(f) || !statSync(f).isFile()){ r.writeHead(404); return r.end(); }
+    r.writeHead(200, { 'Content-Type': TYPE[f.split('.').pop()] || 'application/octet-stream', 'Cache-Control': 'no-cache' }); r.end(readFileSync(f));
+  });
+  await new Promise(ok => server.listen(0, '127.0.0.1', ok)); base = 'http://localhost:' + server.address().port + '/atemwetter/';
+  chrome = await openChrome();
+});
+after(async () => { if(chrome) await chrome.close(); if(server){ server.closeAllConnections(); server.close(); } });
+
+/** Neues Fenster. down: Datenbank und GeoSphere sind nicht erreichbar. noApp: Das Programm lässt sich nicht laden. hang: Für diesen Ort kommt nie eine Antwort. */
+async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null } = {}){
+  const errors = [], asked = [], p = await chrome.page((m, e, cmd) => {
+    if(m === 'Runtime.exceptionThrown') errors.push(e.exceptionDetails.exception?.description || e.exceptionDetails.text);
+    if(m !== 'Fetch.requestPaused') return;
+    const u = new URL(e.request.url), answer = (how, o) => cmd('Fetch.' + how, { requestId: e.requestId, ...o }).catch(() => {});   // Fenster inzwischen geschlossen
+    if(u.origin === new URL(base).origin) return noApp && u.pathname.endsWith('.js') ? answer('fulfillRequest', { responseCode: 404 }) : answer('continueRequest');
+    if(e.request.method === 'GET') asked.push(u.pathname.split('/').pop());
+    if(hang && u.search.includes('place_id=eq.' + hang)) return;
+    let body; try { body = down ? undefined : u.hostname.endsWith('supabase.co') ? database(u, e.request.method) : u.hostname.includes('geosphere') && u.search.includes('geojson') ? geosphere(u) : undefined; } catch(err){ errors.push(String(err)); }
+    if(body === undefined) return answer('failRequest', { errorReason: 'InternetDisconnected' });
+    return answer('fulfillRequest', { responseCode: 200, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: '*' }, { name: 'Content-Type', value: 'application/json' }], body: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)).toString('base64') });
+  });
+  await p.size(width, height); await p.cmd('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+  return { ...p, errors, asked, text: id => p.eval('document.getElementById("' + id + '").textContent.trim()') };
+}
+const HEAD = { heute: 'verdict', wetter: 'wx-text', allergie: 'al-verdict', atmen: 'ex-name', copd: 'copd-verdict', asthma: 'as-verdict' };
+async function views(p, name){
+  for(const [v, id] of Object.entries(HEAD)){
+    await p.eval('document.querySelector(\'nav.tabs button[data-view="' + v + '"]\').click()');
+    await p.until('document.getElementById("' + id + '").textContent.trim().length > 2 && !document.getElementById("v-' + v + '").hidden', name + ': Ansicht ' + v);
+    const wide = await p.eval('[document.documentElement, ...document.querySelectorAll("#app *")].filter(e => e.scrollWidth > e.clientWidth + 1 && (e === document.documentElement || /auto|scroll/.test(getComputedStyle(e).overflowX))).map(e => (e.id || e.className || e.tagName) + " " + (e.scrollWidth - e.clientWidth)).join(", ")');
+    assert.equal(wide, '', name + ', ' + v + ': zu breit, man müsste seitlich wischen');
+    const small = await p.eval('[...document.querySelectorAll("button,select,input:not([type=checkbox])")].filter(b => b.offsetParent && !b.matches(".linkish,.x") && b.getBoundingClientRect().height < 43.5).map(b => (b.id || b.textContent).trim().slice(0, 30)).join(", ")');
+    assert.equal(small, '', name + ', ' + v + ': Knöpfe unter 44 Punkten');
+  }
+  assert.deepEqual(p.errors, [], name + ': Programmfehler');
+}
+
+for(const [name, width, height] of [['Handy', 390, 844], ['kleines Handy', 320, 568], ['PC', 1280, 900]]) test('Website am ' + name + ': alle Ansichten', opt, async () => {
+  const p = await visit({ width, height }); await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute');
+  assert.equal(await p.text('tip-title'), 'Tipp zum Testen'); assert.match(await p.text('p-name'), /^Partner-Angebot · MAYOKA/); assert.match(await p.eval('document.title'), /^Atemwetter – /);
+  for(const t of ['places', 'content', 'air_days', 'weekly_tips']) assert.equal(p.asked.filter(x => x === t).length, 1, t + ' nur einmal abfragen (früher Abruf in vite.config.js und src/data.js müssen gleich fragen)');
+  await views(p, name); assert.match(await p.text('wx-src'), /^Gemessen um \d\d:\d\d Uhr, Station Dornbirn$/); await p.close();
+});
+test('Einstieg über einen Link wie „…/#allergie“: vollständige Seite samt Fußzeile', opt, async () => {
+  const p = await visit(); await p.goto(base + '#allergie'); await p.until('document.getElementById("al-table").rows.length > 1', 'Pollentabelle');
+  assert.match(await p.text('foot-actions'), /weiterempfehlen/); assert.equal(await p.eval('document.getElementById("app").classList.contains("start")'), false); assert.equal(await p.eval('getComputedStyle(document.querySelector("footer")).visibility'), 'visible');
+  assert.deepEqual(p.errors, []); await p.close();
+});
+test('Anderer Ort gewählt, während der erste noch lädt: vollständige Seite', opt, async () => {
+  const p = await visit({ hang: 'dornbirn' }); await p.goto(base); await p.until('document.getElementById("place-list") && document.getElementById("place-btn").getAttribute("aria-label").includes("Dornbirn")', 'Start ohne Werte', 9000);
+  await p.eval('document.getElementById("place-btn").click()'); await p.eval('document.querySelector(\'#place-list [data-id="bregenz"]\').click()');
+  await p.until('document.getElementById("aqi-val").textContent === "47" && document.getElementById("place-label").textContent === "Bregenz"', 'Werte für Bregenz');
+  assert.equal(await p.eval('["start", "busy", "no-day"].filter(c => document.getElementById("app").classList.contains(c)).join()'), ''); assert.equal(await p.eval('getComputedStyle(document.getElementById("tip-title").closest("#v-heute > *")).visibility'), 'visible');
+  assert.deepEqual(p.errors, []); await p.close();
+});
+test('Tagesverlauf: Beschriftung am Handy groß genug und ohne Überlappung', opt, async () => {
+  for(const width of [320, 390]){
+    const p = await visit({ width }); await p.goto(base); await p.until('document.querySelector("#spark text, .spark text, svg text")', 'Tagesverlauf');
+    const [count, low, clash] = await p.eval('(() => { const t = [...document.querySelectorAll("svg text")].filter(e => e.textContent.trim() && e.getBoundingClientRect().width).map(e => ({ s: e.textContent, r: e.getBoundingClientRect() })); return [t.length, Math.min(...t.map(x => x.r.height)), t.flatMap((a, i) => t.slice(i + 1).filter(b => a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 3 && b.r.top < a.r.bottom - 3).map(b => a.s + "/" + b.s))]; })()');
+    assert.ok(count >= 5, 'Beschriftung ist da'); assert.ok(low >= 11, width + ' px: Schrift nur ' + low + ' hoch'); assert.deepEqual(clash, [], width + ' px'); await p.close();
+  }
+});
+test('Verwaltung: eigener Programmteil, erst auf Wunsch geladen, zeigt die Anmeldung', opt, async () => {
+  const p = await visit(), parts = () => p.eval('performance.getEntriesByType("resource").filter(r => /admin/.test(r.name)).length');
+  await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute'); assert.equal(await parts(), 0, 'Besucher laden die Verwaltung nicht');
+  await p.eval('document.getElementById("open-admin").click()'); await p.until('document.getElementById("d-send-link") && document.getElementById("d-send-link").offsetParent !== null', 'Anmeldung');
+  assert.equal(await p.eval('document.getElementById("d-admin").offsetParent === null'), true, 'ohne Anmeldung nichts zu ändern'); assert.equal(await p.eval('document.documentElement.scrollWidth <= innerWidth'), true);
+  await p.eval('document.getElementById("close-dash").click()'); assert.equal(await p.eval('document.getElementById("app").offsetParent !== null || !document.getElementById("app").hidden'), true); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Datenbank und GeoSphere nicht erreichbar: ehrlicher Hinweis, Übungen gehen trotzdem', opt, async () => {
+  const p = await visit({ down: true }); await p.goto(base); await p.until('document.getElementById("verdict").textContent === "Keine Werte"', 'Hinweis „Keine Werte“', 15000);
+  assert.equal(await p.eval('document.querySelector("#v-heute .day-retry").offsetParent !== null'), true, '„Nochmals versuchen“ ist da'); assert.equal(await p.eval('document.getElementById("aqi-val").offsetParent === null'), true, 'kein alter Indexwert sichtbar');
+  await p.eval('document.querySelector(\'nav.tabs button[data-view="atmen"]\').click()'); assert.equal(await p.text('ex-name'), 'Ruhige Atmung'); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Programm nicht ladbar: Hinweis statt leerer Seite', opt, async () => {
+  const p = await visit({ noApp: true }); await p.goto(base); await p.until('document.getElementById("load-error").offsetParent !== null', 'Hinweis mit „Nochmals versuchen“');
+  assert.equal(await p.eval('document.getElementById("app").offsetParent === null'), true, 'leeres Gerüst ist ausgeblendet'); await p.close();
+});
+test('Zusatzseiten: am kleinen Handy vollständig, Jahr der Copernicus-Daten stimmt', opt, async () => {
+  const p = await visit({ width: 320, height: 568 });
+  for(const f of ['android', 'iphone', 'impressum', 'datenschutz']){
+    await p.goto(base + f + '.html'); await p.until('document.querySelector("h1")', f);
+    assert.ok(await p.eval('document.documentElement.scrollWidth - innerWidth') <= 0, f + ': zu breit'); assert.equal(await p.eval('[...document.images].filter(i => !i.complete || !i.naturalWidth).length'), 0, f + ': Bild fehlt');
+    assert.equal(await p.eval('[...document.querySelectorAll(".jahr")].every(e => e.textContent === String(new Date().getFullYear()))'), true, f + ': Jahr');
+  }
+  assert.deepEqual(p.errors, []); await p.close();
+});
+test('App-Version für Android und iPhone startet aus einer einzigen Datei', opt, async () => {
+  const p = await visit(); await p.goto(base + 'app.html'); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute'); await views(p, 'App-Version'); await p.close();
+});
+test('Zweiter Besuch ohne Internet: Seite und Werte kommen vom Gerät', opt, async () => {
+  const p = await visit(); await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute');
+  await p.eval('navigator.serviceWorker.ready.then(() => 1)'); await p.until('navigator.serviceWorker.controller', 'Service Worker übernimmt');
+  online = false; try { await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte ohne Internet'); assert.deepEqual(p.errors, []); } finally { online = true; }
+  await p.close();
+});
