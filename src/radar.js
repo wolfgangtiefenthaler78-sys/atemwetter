@@ -6,9 +6,10 @@
    Kein Kartendienst nötig: Grenzen und Seen liegen in src/map.js. */
 import { File } from 'jsfive';
 import { BORDERS, LAKES } from './map.js';
-import { getData, slot, DRY } from './weather.js';
+import { HUB, getData } from './geo.js';
+import { slot, DRY } from './weather.js';
 
-const GRID = 'https://dataset.api.hub.geosphere.at/v1/grid/forecast/', HOUR = 3600000;
+const GRID = HUB + 'grid/forecast/', HOUR = 3600000;
 const VIEW = 96, NN = VIEW + 2;                          // Kartenbreite in km; Raster 1 km mit etwas Rand
 const NOW = { la1: 45.5, la2: 49.47, lo1: 8.1, lo2: 17.74 }, FC = { la1: 43.01, la2: 51.49, lo1: 5.04, lo2: 22.56 };
 export const STEPS = [DRY, 0.5, 2, 5, 15];               // mm pro Stunde, Untergrenze je Farbstufe

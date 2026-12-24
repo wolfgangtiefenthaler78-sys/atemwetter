@@ -1,161 +1,188 @@
-/* Atemwetter – Datenzugriff (Supabase).
-   Lesen: Orte, Luft-/Pollentage, Inhalte (Tipp, Partner-Box). Ohne Verbindung: zuletzt gespeicherter Stand,
-   sonst der mitgelieferte Schnappschuss public/snapshot.json.
-   Schreiben (nur angemeldete Admins, abgesichert durch die Zugriffsregeln in der Datenbank):
-   Inhalte und Partner-Codes. */
-import { createClient } from '@supabase/supabase-js';
+/* Atemwetter – Daten für Besucherinnen und Besucher laden und auf dem Gerät merken.
+   - Orte, Inhalte (Tipp, Partner-Box), Luft- und Pollentage kommen über die Web-Schnittstelle der Datenbank (Supabase REST),
+     ohne Zusatzbibliothek. Geladen wird nur der gewählte Ort (rund 2 KB), andere Orte erst beim Auswählen.
+   - Alles bleibt auf dem Gerät gespeichert: Die App zeigt sofort die Werte von heute und frischt im Hintergrund auf.
+   - Fehlt etwas: Luftwerte direkt von GeoSphere Austria (src/live.js), Orte und Inhalte aus public/snapshot.json.
+   Regel: Es werden nie Werte eines anderen Tages als „heute“ ausgegeben. Fehlen sie, sagt die App das ehrlich.
+   Anmelden und Schreiben für die Verwaltung: src/admin.js (wird nur dort geladen). */
 import { SUPABASE_URL, SUPABASE_ANON_KEY, DEFAULT_PLACE } from './config.js';
-import { isoWeek } from './tips.js';
+import { isoWeek, viennaToday } from './tips.js';
+import { fetchDays } from './live.js';
+import { CACHE_KEY as KEY, Q } from './queries.js';
 
-const CACHE_KEY = 'aw-cache-v1';
-const enabled = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
-const sb = enabled ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: true, detectSessionInUrl: true, flowType: 'pkce' }
-}) : null;
+const KEEP = 8, MIN = 60000, HOUR = 60 * MIN;
+const TTL = { places: 24 * HOUR, state: 10 * MIN, days: 2 * HOUR, live: 3 * HOUR };
+const START_MS = 3000, REST_MS = 8000;                    // erster Start: höchstens so lange auf die Datenbank warten; Abbruch einer Abfrage
+export const enabled = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
+const age = at => { const a = Date.now() - at; return a < 0 ? Infinity : a; };          // liegt der Zeitpunkt in der Zukunft, wurde die Uhr verstellt: als alt werten
+export const weekNow = () => isoWeek(new Date(viennaToday() + 'T12:00:00'));
+/** Die Werte von heute (Datum in Österreich) oder null. */
+export function todayOf(p){ const t = viennaToday(); return (p && p.days || []).find(d => d.date === t && d.aqi_max != null) || null; }
 
-const cache = {
-  get(){ try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch(e){ return null; } },
-  set(v){ try { localStorage.setItem(CACHE_KEY, JSON.stringify(v)); } catch(e){} }
-};
-
-function viennaDate(offsetDays = 0){
-  const d = new Date(Date.now() + offsetDays * 86400000);
-  return d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
+/* ---------- Abruf ---------- */
+// Beim ersten Besuch der Website hat die Seite diese Abfragen schon gestartet, während das Programm noch lädt (vite.config.js)
+const EARLY = typeof window === 'object' && window.__AW_PRE || {};
+async function rest(path, body){
+  const c = new AbortController(); let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => { c.abort(); no(new Error('Zeitüberschreitung')); }, REST_MS); });
+  const job = (async () => {
+    const sent = EARLY[path]; delete EARLY[path];
+    const r = await (sent || fetch(SUPABASE_URL + '/rest/v1/' + path, body
+      ? { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: c.signal }
+      : { headers: { apikey: SUPABASE_ANON_KEY }, signal: c.signal }));
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const t = await r.text(); return t ? JSON.parse(t) : null;
+  })();
+  job.catch(() => {});                                    // nach einer Zeitüberschreitung zählt nur noch „late“
+  try { return await Promise.race([job, late]); } finally { clearTimeout(timer); }
 }
-
-function stateFromRow(row){
+const enc = encodeURIComponent;
+const ask = {
+  places: () => rest(Q.places), state: () => rest(Q.state), days: p => rest(Q.days(enc(p), viennaToday())), tip: p => rest(Q.tip(enc(p)))
+};
+export function stateFromRow(row){
+  row = row || {};
   return { tip: row.tip || {}, partner: row.partner || {}, appLink: row.app_link || '', storeUrl: row.store_url || '', pushKey: row.push_public_key || '' };
 }
+// Zuletzt gescheitert? Dann 20 Sekunden lang nicht wieder darauf warten, sondern gleich den Ersatzweg nehmen.
+const net = { ok: true, at: 0 }, up = () => { net.ok = true; }, down = () => { net.ok = false; net.at = Date.now(); };
+const skip = () => !net.ok && age(net.at) < 20000;
 
-function buildAir(places, days){
-  const byPlace = {};
+/* ---------- Speicher auf dem Gerät ---------- */
+// { places: {at, rows}, state: {at, v}, days: { Ort: {at, used, updated, days, tip, live} } }
+let C = null;
+function cache(){
+  if(C) return C;
+  try { C = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch(e){}
+  if(!C || typeof C !== 'object' || !C.days) C = { days: {} };
+  return C;
+}
+function save(){
+  const d = cache().days;
+  Object.keys(d).sort((a, b) => d[b].used - d[a].used).slice(KEEP).forEach(k => delete d[k]);   // nur die zuletzt genutzten Orte
+  try { localStorage.setItem(KEY, JSON.stringify(C)); } catch(e){}
+}
+/** Räumt Speicher früherer Programmversionen und alte Wochentipps weg. */
+function tidy(){
+  try {
+    const week = weekNow();
+    Object.keys(localStorage).filter(k => k === 'aw-cache-v1' || k === 'aw-wx1' || (k.startsWith('aw-live-') && k !== GPS) || (k.startsWith('aw-wtip2:') && !k.startsWith('aw-wtip2:' + week)))
+      .forEach(k => localStorage.removeItem(k));
+  } catch(e){}
+}
+
+/* ---------- Orte und Inhalte ---------- */
+const plain = r => ({ id: r.id, name: r.name, region: r.region || '', lat: r.lat, lon: r.lon, elev: r.elev });
+export const placesNow = () => ((cache().places || {}).rows || []).map(plain);
+export const stateNow = () => (cache().state || {}).v || null;
+/** Nach dem Speichern in der Verwaltung: sofort auch auf diesem Gerät. */
+export function rememberState(v){ cache().state = { at: Date.now(), v }; save(); }
+
+let base = null;
+/** Holt Orte und Inhalte, wenn sie fehlen oder alt sind. Liefert true, wenn sich etwas geändert hat. */
+export function loadBase(force){ return base || (base = getBase(force).finally(() => { base = null; })); }
+async function getBase(force){
+  const c = cache(), sig = () => JSON.stringify([c.places && c.places.rows, c.state && c.state.v]), before = sig();
+  const old = k => force || !c[k] || age(c[k].at) > TTL[k], jobs = [];
+  if(enabled && old('places')) jobs.push(ask.places().then(r => { if(r && r.length) c.places = { at: Date.now(), rows: r }; up(); }).catch(down));
+  if(enabled && old('state')) jobs.push(ask.state().then(r => { if(r && r[0]) c.state = { at: Date.now(), v: stateFromRow(r[0]) }; up(); }).catch(down));
+  if(!jobs.length) return false;
+  await Promise.all(jobs); save();
+  return sig() !== before;
+}
+let snap = null;
+const snapshot = () => snap || (snap = fetch(new URL('snapshot.json', document.baseURI)).then(r => r.ok ? r.json() : null).catch(() => null));
+
+/* ---------- Tageswerte eines Ortes ---------- */
+const busy = {};
+const fresh = e => !!todayOf(e) && age(e.at) < TTL.days;
+/** Holt Tage und Wochentipp eines Ortes aus der Datenbank. Gleichzeitige Aufrufe teilen sich einen Abruf. */
+function rows(p){
+  return busy[p] || (busy[p] = getRows(p).then(r => { up(); return r; }, e => { down(); throw e; }).finally(() => { delete busy[p]; }));
+}
+async function getRows(p){
+  const week = weekNow(), had = (cache().days[p] || {}).tip;
+  const [r, tip] = await Promise.all([ask.days(p), had && had.week === week ? had
+    : ask.tip(p).then(t => t && t[0] && t[0].week === week ? t[0] : null, () => null)]);
   let updated = null;
-  for(const d of days){
-    (byPlace[d.place_id] = byPlace[d.place_id] || []).push({
-      date: d.date, aqi_max: d.aqi_max, pm25: d.pm25, pm10: d.pm10, no2: d.no2, o3_max: d.o3_max,
-      inversion: d.inversion, aqi_hourly: d.aqi_hourly || [], pollen: d.pollen, pollen_hourly: d.pollen_hourly || {}
-    });
-    if(!updated || d.updated_at > updated) updated = d.updated_at;
+  const days = (r || []).map(d => { if(!updated || d.updated_at > updated) updated = d.updated_at;
+    const o = Object.assign({}, d, { aqi_hourly: d.aqi_hourly || [], pollen_hourly: d.pollen_hourly || {} }); delete o.updated_at; return o; });
+  return { at: Date.now(), used: Date.now(), updated, days, tip };
+}
+/** Pollen aus schon bekannten Tagen übernehmen (Luftwerte direkt von GeoSphere enthalten keine). */
+export function withPollen(days, from){
+  days.forEach(d => { const o = (from || []).find(x => x.date === d.date); if(o && o.pollen){ d.pollen = o.pollen; d.pollen_hourly = o.pollen_hourly || {}; } });
+  return days;
+}
+const put = (p, e) => { p.days = e.days; p.updated = e.updated; p.tip = e.tip; return p; };
+
+/**
+ * Sorgt dafür, dass ein Ort Werte für heute hat. Reihenfolge: gespeichert → Datenbank → direkt von GeoSphere.
+ * Liefert true, wenn sich die Werte geändert haben. Wirft einen Fehler, wenn es für heute gar nichts gibt.
+ */
+export async function loadPlace(p, force){
+  const c = cache(), sig = () => JSON.stringify([p.days, p.tip]), before = sig();
+  let e = c.days[p.id];
+  if(force || !fresh(e)){
+    if(enabled && (force || !skip())){ try { const n = await rows(p.id); if(todayOf(n) || !todayOf(e)) e = n; } catch(err){ console.warn('Datenbank nicht erreichbar', err); } }
+    if(!todayOf(e) || (e.live && age(e.at) > TTL.live)){
+      try { e = { at: Date.now(), updated: new Date().toISOString(), days: withPollen(await fetchDays(p.lat, p.lon), e && e.days), tip: e && e.tip, live: true }; }
+      catch(err){ console.warn('GeoSphere nicht erreichbar', err); }
+    }
+    if(!todayOf(e)) throw new Error('keine Werte für heute');
+    c.days[p.id] = e;
   }
-  return {
-    updated: updated || new Date().toISOString(),
-    source: 'GeoSphere Austria (CC BY 4.0), Copernicus CAMS',
-    default: DEFAULT_PLACE,
-    places: places.map(p => ({ id: p.id, name: p.name, region: p.region, lat: p.lat, lon: p.lon, elev: p.elev,
-                               days: (byPlace[p.id] || []).sort((a,b) => a.date < b.date ? -1 : 1).slice(0, 3) }))
-  };
+  e.used = Date.now(); save(); put(p, e);
+  return sig() !== before;
 }
 
-async function loadSnapshot(){
-  try { const r = await fetch(new URL('snapshot.json', document.baseURI)); if(r.ok) return r.json(); } catch(e){}
-  return null;
+/* ---------- Genauer Standort (bleibt auf dem Gerät) ---------- */
+const GPS = 'aw-live-gps';
+const readGps = () => { try { return JSON.parse(localStorage.getItem(GPS) || 'null'); } catch(e){ return null; } };
+/** Zuletzt gespeicherte Werte für den genauen Standort, wenn sie von heute sind. */
+export function savedGps(){ const g = readGps(); return g && typeof g.lat === 'number' && todayOf(g) ? g : null; }
+/** Werte für den genauen Standort: für denselben Punkt (auf rund 1 km) 3 Stunden auf dem Gerät gemerkt. */
+export async function loadGps(lat, lon){
+  // Datenschutz: nur auf 0,01° (rund 1 km) gerundet merken und weitergeben. Das Modell rechnet ohnehin mit 1 bis 9 km großen Feldern.
+  lat = Number(lat.toFixed(2)); lon = Number(lon.toFixed(2));
+  const ck = lat + ',' + lon, g = savedGps(), same = g && g.ck === ck;
+  if(same && age(new Date(g.updated)) < TTL.live) return g;
+  let days; try { days = await fetchDays(lat, lon); } catch(e){ if(same) return g; throw e; }
+  const n = { ck, lat, lon, days, updated: new Date().toISOString() };
+  if(!todayOf(n)) throw new Error('keine Werte für heute');
+  try { localStorage.setItem(GPS, JSON.stringify(n)); } catch(e){}
+  return n;
 }
 
-/** Lädt alles, was die Oberfläche zum Start braucht: { air, state, fromCache } */
-export async function loadAll(){
-  if(enabled){
-    try {
-      const since = viennaDate(-1);
-      const week = isoWeek(new Date(viennaDate(0) + 'T12:00:00'));
-      const [pl, dy, ct, wt] = await Promise.all([
-        sb.from('places').select('id,name,region,lat,lon,elev,sort').eq('active', true).order('sort'),
-        sb.from('air_days').select('*').gte('date', since).order('date'),
-        sb.from('content').select('*').eq('id', 'main').maybeSingle(),
-        sb.from('weekly_tips').select('place_id,title,text').eq('week', week)
-      ]);
-      if(pl.error) throw pl.error; if(dy.error) throw dy.error; if(ct.error) throw ct.error;
-      const today = viennaDate(0);
-      const days = dy.data.filter(d => d.date >= today || !dy.data.some(x => x.place_id === d.place_id && x.date >= today));
-      const state = stateFromRow(ct.data || {});
-      // Tipp der Woche, am Montag vom Server für jeden Ort erstellt (fehlt er, rechnet die App selbst)
-      if(!wt.error && wt.data && wt.data.length){
-        state.weekTips = { week, byPlace: Object.fromEntries(wt.data.map(r => [r.place_id, { title: r.title, text: r.text }])) };
-      }
-      if(!days.length){
-        // Noch keine Tageswerte in der Datenbank (z. B. vor dem ersten Lauf): letzter gespeicherter Stand oder Schnappschuss.
-        const c = cache.get(), snap = c ? null : await loadSnapshot();
-        const air = (c && c.air) || (snap && snap.air);
-        if(air) return { air, state, fromCache: true };
-      }
-      const result = { air: buildAir(pl.data, days), state, fromCache: false };
-      cache.set({ air: result.air, state: result.state, at: Date.now() });
-      return result;
-    } catch(e){ console.warn('Datenbank nicht erreichbar, nutze gespeicherten Stand', e); }
+/* ---------- Start ---------- */
+/**
+ * Alles, was die Oberfläche zum Start braucht: { places, state, placeId }.
+ * Was auf dem Gerät liegt, gilt sofort. Beim ersten Start wartet die App kurz auf die Datenbank und beginnt dann notfalls ohne Tageswerte;
+ * die Oberfläche lädt sie nach (loadPlace) und bleibt so immer bedienbar.
+ * @param want  gewünschter Ort (sonst der Standardort)
+ */
+export async function start(want){
+  tidy();
+  const c = cache(), p0 = want || DEFAULT_PLACE;
+  if(!c.places || !c.state || !todayOf(c.days[p0])){
+    const day = enabled && !todayOf(c.days[p0]) ? rows(p0).then(n => { if(todayOf(n)) c.days[p0] = n; }, () => {}) : null;
+    await Promise.race([Promise.all([loadBase(), day]), new Promise(r => setTimeout(r, START_MS))]);
+    if(!c.places || !c.state){                            // Datenbank nicht erreichbar und noch nichts gespeichert
+      const s = await snapshot() || {}, list = s.places || (s.air && s.air.places);      // „air“: Aufbau in älteren Apps
+      if(!c.places && list) c.places = { at: 0, rows: list.map(plain) };
+      if(!c.state && s.state) c.state = { at: 0, v: s.state };
+    }
+    save();
   }
-  const c = cache.get();
-  if(c) return { air: c.air, state: c.state, fromCache: true };
-  const snap = await loadSnapshot();
-  if(snap) return { air: snap.air, state: snap.state, fromCache: true };
-  throw new Error('Keine Daten verfügbar');
+  const places = placesNow(); if(!places.length) throw new Error('Keine Orte verfügbar');
+  places.forEach(p => { if(todayOf(c.days[p.id])) put(p, c.days[p.id]); });
+  const p = places.find(x => x.id === p0) || places.find(x => x.id === DEFAULT_PLACE) || places[0];
+  return { places, state: stateNow() || stateFromRow(), placeId: p.id };
 }
 
-/** Schnittstelle für das Dashboard. */
-export const api = {
+/** Morgen-Mitteilung im Browser an- bzw. abmelden (nur Empfangsadresse, Ort, Uhrzeit; abgesichert über Datenbankfunktionen). */
+export const push = {
   enabled,
-  onAuth(cb){
-    if(!enabled) return;
-    const check = async session => {
-      const email = session && session.user ? session.user.email : null;
-      if(!email){ cb(false, null); return; }
-      const { data, error } = await sb.rpc('is_admin');
-      cb(!error && data === true, email);
-    };
-    sb.auth.getSession().then(({ data }) => check(data.session));
-    sb.auth.onAuthStateChange((_ev, session) => { setTimeout(() => check(session), 0); });
-  },
-  async sendLoginLink(email){
-    const redirect = location.origin + location.pathname + '#verwalten';
-    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect, shouldCreateUser: false } });
-    if(error) throw error;
-  },
-  async signOut(){ if(enabled) await sb.auth.signOut(); },
-  async saveContent(state){
-    const row = { id: 'main', tip: state.tip, partner: state.partner, app_link: state.appLink || '', store_url: state.storeUrl || '', updated_at: new Date().toISOString() };
-    const { error } = await sb.from('content').upsert(row);
-    if(error) throw error;
-  },
-  async listCodes(){
-    const { data, error } = await sb.from('partner_codes').select('*').order('created_at');
-    if(error) throw error; return data;
-  },
-  async addCode(name, code){
-    const { error } = await sb.from('partner_codes').insert({ name, code });
-    if(error) throw error;
-  },
-  async changeCount(id, delta){
-    const { error } = await sb.rpc('change_code_count', { code_id: id, delta });
-    if(error) throw error;
-  },
-  async deleteCode(id){
-    const { error } = await sb.from('partner_codes').delete().eq('id', id);
-    if(error) throw error;
-  },
-  /** Morgen-Mitteilung im Browser an- bzw. abmelden (nur Empfangsadresse, Ort, Uhrzeit; abgesichert über Datenbankfunktionen). */
-  async savePush(endpoint, p256dh, auth, placeId, hour){
-    const { error } = await sb.rpc('save_push_subscription', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_place: placeId, p_hour: hour });
-    if(error) throw error;
-  },
-  async deletePush(endpoint){
-    const { error } = await sb.rpc('delete_push_subscription', { p_endpoint: endpoint });
-    if(error) throw error;
-  },
-  /** Live-Änderungen der Inhalte (Tipp, Partner-Box) abonnieren. */
-  watchContent(cb){
-    if(!enabled) return;
-    // Stromsparen: Die Live-Verbindung bleibt nur offen, solange die App sichtbar ist.
-    // Im Hintergrund wird sie getrennt; beim Zurückkehren einmal nachladen und wieder verbinden.
-    let ch = null, hiddenAt = 0;
-    const on = () => { if(ch) return;
-      ch = sb.channel('content').on('postgres_changes', { event: '*', schema: 'public', table: 'content' },
-        payload => { if(payload.new && payload.new.id === 'main') cb(stateFromRow(payload.new)); }).subscribe(); };
-    const off = () => { if(!ch) return; sb.removeChannel(ch); ch = null; };
-    document.addEventListener('visibilitychange', async () => {
-      if(document.visibilityState === 'hidden'){ hiddenAt = Date.now(); off(); return; }
-      on();
-      if(hiddenAt && Date.now() - hiddenAt > 60 * 1000){
-        try { const r = await sb.from('content').select('*').eq('id', 'main').maybeSingle(); if(r.data) cb(stateFromRow(r.data)); } catch(e){}
-      }
-    });
-    if(document.visibilityState !== 'hidden') on();
-  }
+  save: (endpoint, p256dh, auth, placeId, hour) => rest('rpc/save_push_subscription', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_place: placeId, p_hour: hour }),
+  remove: endpoint => rest('rpc/delete_push_subscription', { p_endpoint: endpoint })
 };

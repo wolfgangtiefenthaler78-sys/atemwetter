@@ -53,3 +53,4 @@ Verstöße brechen den Bau ab. Hinweise zu langen Sätzen und Wörtern zeigt `no
 Vorlagen in `src/tips.js` (Tagestipp, Tipp der Woche), `src/app.js` (Tageshinweise COPD, Asthma, Allergie)
 und `src/notify.js` (Mitteilungen) folgen denselben Regeln. Eingesetzte Werte (Ort, Pollenart, Zahl) dürfen einen Satz
 nicht über 16 Wörter verlängern. Ein Tagestipp hat höchstens 4 Sätze.
+`tests/tips.test.mjs` setzt die Tipps mit vielen Beispielwerten zusammen und prüft die fertigen Sätze (`npm test`).

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Impressum – Atemwetter</title>
 <meta name="description" content="Impressum und Offenlegung der App Atemwetter.">
-<link rel="icon" href="./icon.png">
+<link rel="icon" href="./favicon.png" type="image/png" sizes="48x48">
 <link rel="stylesheet" href="./legal.css">
 </head>
 <body>
@@ -48,13 +48,13 @@
     <h2>Datenquellen und Lizenzen</h2>
     <ul>
       <li><b>Luftgüte und Wetter:</b> GeoSphere Austria, Data Hub (<a href="https://data.hub.geosphere.at">data.hub.geosphere.at</a>), Lizenz <a href="https://creativecommons.org/licenses/by/4.0/deed.de">CC BY 4.0</a>. Die Werte werden von Atemwetter aufbereitet (Tagesmittel, Höchstwerte, eigener Luftqualitätsindex nach den Bändern der Europäischen Umweltagentur).</li>
-      <li><b>Pollen:</b> Enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service 2026 (Contains modified Copernicus Atmosphere Monitoring Service information 2026). Weder die Europäische Kommission noch das ECMWF sind für die Verwendung dieser Informationen oder Daten verantwortlich.</li>
+      <li><b>Pollen:</b> Enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service <span class="jahr">2026</span> (Contains modified Copernicus Atmosphere Monitoring Service information <span class="jahr">2026</span>). Weder die Europäische Kommission noch das ECMWF sind für die Verwendung dieser Informationen oder Daten verantwortlich.</li>
       <li><b>Regenradar und UV-Index:</b> Das Regenradar zeigt die Kurzfrist-Vorhersage (aus Radar und Messstationen) und danach die Vorhersage aus mehreren Rechenläufen von GeoSphere Austria (CC BY 4.0, von Atemwetter als Karte aufbereitet; die Wahrscheinlichkeit leiten wir aus den Rechenläufen ab). Den UV-Index berechnet Atemwetter aus Sonnenstand, Seehöhe, üblicher Ozonmenge und der vorhergesagten Sonnenstrahlung; er ist kein amtlicher Messwert.</li>
       <li><b>Karte:</b> Landesgrenzen von Natural Earth (gemeinfrei). Seen: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a>, Open Database License (ODbL).</li>
       <li><b>Richtwerte:</b> WHO Global Air Quality Guidelines 2021.</li>
       <li><b>Schriften:</b> Atkinson Hyperlegible, Familjen Grotesk und IBM Plex Mono unter der SIL Open Font License.</li>
     </ul>
-    <p>Alle Werte sind Modellprognosen und können von Messwerten abweichen. Amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</p>
+    <p>Luft-, Pollen- und Vorhersagewerte sind Modellprognosen und können von Messwerten abweichen. Amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</p>
   </section>
 
   <section>
@@ -69,5 +69,6 @@
 
   <nav class="legal"><a href="./">Atemwetter</a><a href="./datenschutz.html">Datenschutz</a><a href="./android.html">Android-App</a><a href="./iphone.html">iPhone</a></nav>
 </main>
+<script>/* Jahr der Copernicus-Daten (Pflichtangabe) */document.querySelectorAll(".jahr").forEach(function(e){e.textContent=new Date().getFullYear()})</script>
 </body>
 </html>

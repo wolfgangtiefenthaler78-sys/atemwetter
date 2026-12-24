@@ -1,26 +1,29 @@
-/* Atemwetter – Einstieg: Daten laden, Oberfläche starten, Live-Änderungen der Inhalte übernehmen. */
-// Schriften liegen in der App selbst (kein Abruf bei Google, keine Weitergabe der IP-Adresse)
-import '@fontsource/atkinson-hyperlegible/latin-400.css';
-import '@fontsource/atkinson-hyperlegible/latin-700.css';
-import '@fontsource/familjen-grotesk/latin-500.css';
-import '@fontsource/familjen-grotesk/latin-600.css';
-import '@fontsource/familjen-grotesk/latin-700.css';
-import '@fontsource/ibm-plex-mono/latin-400.css';
-import '@fontsource/ibm-plex-mono/latin-500.css';
+/* Atemwetter – Einstieg: Schriften, Gestaltung, Daten laden, Oberfläche starten. */
+import './fonts.css';
 import './styles.css';
-import { loadAll, api } from './data.js';
+import { start } from './data.js';
 import { startApp } from './app.js';
 import { initNative } from './native.js';
-import { showPosition } from './live.js';
 
-window.__AWLive = showPosition;   // „Meinen Standort verwenden“ auch auf der Website mit Live-Daten für den genauen Punkt
+const native = initNative();
+/* Merker für die Android- und iPhone-App: Diese Programmversion ist einwandfrei. Fehlt er beim nächsten Öffnen, kehrt die App zur
+   mitgelieferten Version zurück. Wird sie schon während des Ladens geschlossen, ist die Version trotzdem in Ordnung – nur ein Programmfehler zählt. */
+let broken = false;
+const bootOk = () => { try { if(window.__AW_RUNNING && !broken) localStorage.setItem('aw-boot-ok', window.__AW_RUNNING); } catch(e){} };
+window.addEventListener('pagehide', bootOk);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') bootOk(); });
+const sorry = () => document.documentElement.classList.add('failed');      // zeigt nur noch den Hinweis mit „Nochmals versuchen“ (index.html)
 
-initNative();
-
-(async () => {
-  let data;
-  try { data = await loadAll(); }
-  catch (e) { document.getElementById('load-error').hidden = false; return; }
-  const app = startApp(data, api);
-  api.watchContent(state => app.setState(state));
-})();
+async function run(){
+  let want = null; try { want = localStorage.getItem('aw-place'); } catch(e){}
+  let D; try { D = await start(want); } catch(e){ console.error('Atemwetter: keine Daten verfügbar', e); return sorry(); }
+  try { startApp(D, native); } catch(e){ broken = true; sorry(); throw e; }
+}
+run().then(() => {
+  bootOk();
+  if(native) return native.watch();
+  // Website: Programm auf dem Gerät speichern, damit sie sofort und auch ohne Internet öffnet (src/sw.js)
+  if(!import.meta.env.PROD || !('serviceWorker' in navigator) || !window.isSecureContext) return;
+  const reg = () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(e => console.warn('Speichern für unterwegs nicht möglich', e));
+  if(document.readyState === 'complete') reg(); else window.addEventListener('load', reg);
+});

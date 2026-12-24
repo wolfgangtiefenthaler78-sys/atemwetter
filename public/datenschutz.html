@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Datenschutz – Atemwetter</title>
 <meta name="description" content="Datenschutzerklärung der App Atemwetter (Web und Android).">
-<link rel="icon" href="./icon.png">
+<link rel="icon" href="./favicon.png" type="image/png" sizes="48x48">
 <link rel="stylesheet" href="./legal.css">
 </head>
 <body>
 <main>
   <a class="back" href="./">← Zu Atemwetter</a>
   <div><div class="eyebrow">Atemwetter · Web-App und Android-App</div><h1>Datenschutzerklärung</h1></div>
-  <p class="muted"><small>Stand: 22. Dezember 2026</small></p>
+  <p class="muted"><small>Stand: 24. Dezember 2026</small></p>
 
   <section class="card note">
     <h2 style="margin:0">Kurz gesagt</h2>
@@ -20,7 +20,7 @@
       <li>Atemwetter funktioniert ohne Anmeldung und ohne Konto.</li>
       <li>Keine Cookies, keine Analyse- oder Werbedienste, kein Tracking, keine Weitergabe zu Werbezwecken.</li>
       <li>Der Standort wird nur verwendet, wenn du das ausdrücklich einschaltest. Er bleibt auf deinem Gerät; für die Luftwerte wird nur ein auf rund 1 km gerundeter Punkt an den staatlichen Wetterdienst GeoSphere Austria geschickt.</li>
-      <li>Deine Einstellungen (Ort, Allergie-Auswahl, was dich betrifft) speichert nur dein Gerät. Wir sehen sie nicht.</li>
+      <li>Deine Allergie-Auswahl und was dich betrifft (Allergie, Asthma, COPD) speichert nur dein Gerät. Wir sehen das nicht. Beim Laden der Werte wird nur der gewählte Ort mitgeschickt.</li>
       <li>Die Morgen-Mitteilung ist freiwillig. Im Browser speichern wir dafür nur eine technische Empfangsadresse, den Ort und die Uhrzeit, keine Gesundheitsangaben.</li>
     </ul>
   </section>
@@ -40,7 +40,8 @@
 
   <section>
     <h2>3. Luftdaten, Orte und Inhalte (Datenbank)</h2>
-    <p>Beim Öffnen lädt Atemwetter die Ortsliste, die täglichen Luft- und Pollenwerte sowie Texte (Tipp der Woche, Partner-Angebot) aus einer Datenbank. Diese betreibt für uns Supabase, Inc. (USA) auf Servern in Frankfurt am Main (EU). Dabei fallen technisch notwendige Verbindungsdaten (IP-Adresse, Zeitpunkt) an. Persönliche Angaben von dir werden dabei nicht übertragen oder gespeichert.</p>
+    <p>Beim Öffnen lädt Atemwetter die Ortsliste, die täglichen Luft- und Pollenwerte des gewählten Ortes sowie Texte (Tipp der Woche, Partner-Angebot) aus einer Datenbank. Diese betreibt für uns Supabase, Inc. (USA) auf Servern in Frankfurt am Main (EU). Übertragen werden dabei der gewählte Ort (z. B. „Dornbirn“) und technisch notwendige Verbindungsdaten (IP-Adresse, Zeitpunkt, Browser-Kennung). Weitere Angaben von dir werden nicht übertragen. Wir werten nicht aus, wer welchen Ort abruft.</p>
+    <p>Hast du die Standort-Funktion eingeschaltet (Punkt 4), fragt die App für Pollen und Wochentipp den nächstgelegenen Ort unserer Liste ab. Der Standort selbst wird nicht an die Datenbank geschickt.</p>
     <p><b>Rechtsgrundlage:</b> Art. 6 Abs. 1 lit. f DSGVO (Bereitstellung der App). Supabase verarbeitet die Daten als unser Auftragsverarbeiter (Art. 28 DSGVO); für einen möglichen Zugriff aus den USA bestehen EU-Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO).</p>
   </section>
 
@@ -57,23 +58,25 @@
     <ul>
       <li>Der Standort wird auf deinem Gerät ermittelt. Auf Android-Geräten stellt diesen Dienst das Betriebssystem bereit (je nach Einstellung mit Google-Standortdiensten); darauf haben wir keinen Einfluss.</li>
       <li>Um die Luft- und Wetterwerte zu laden, schickt die App einen <b>auf 0,01 Grad (rund 1 km) gerundeten</b> Punkt an die GeoSphere Austria (Bundesanstalt für Geologie, Geophysik, Klimatologie und Meteorologie, Hohe Warte 38, 1190 Wien). Dabei wird technisch auch deine IP-Adresse übertragen. GeoSphere Austria ist für die Verarbeitung auf ihren Servern selbst verantwortlich.</li>
-      <li>Wir (MAYOKA) erhalten deinen Standort nicht und speichern ihn nicht. Der zuletzt ermittelte Standort und die Werte dafür werden nur auf deinem Gerät zwischengespeichert.</li>
+      <li>Wir (MAYOKA) erhalten deinen Standort nicht und speichern ihn nicht. Aus unserer Datenbank lädt die App nur die Pollenwerte und den Wochentipp des nächstgelegenen Ortes unserer Liste (Punkt 3). Der zuletzt ermittelte Standort und die Werte dafür werden nur auf deinem Gerät zwischengespeichert.</li>
     </ul>
     <p><b>Rechtsgrundlage:</b> deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO; Zugriff auf das Gerät nach § 165 Abs. 3 TKG 2021). <b>Widerruf</b> jederzeit: Häkchen entfernen bzw. die Standort-Berechtigung in den Einstellungen des Browsers oder von Android entziehen. Die Rechtmäßigkeit der bis dahin erfolgten Verarbeitung bleibt unberührt.</p>
   </section>
 
   <section>
     <h2>5. Speicherung auf deinem Gerät</h2>
-    <p>Atemwetter setzt keine Cookies. Damit die App sich deine Einstellungen merkt, legt sie im Speicher deines Browsers bzw. der App (localStorage) ab:</p>
+    <p>Atemwetter setzt keine Cookies. Damit die App sich deine Einstellungen merkt und schnell öffnet, legt sie im Speicher deines Browsers bzw. der App (localStorage, Cache-Speicher) ab:</p>
     <ul>
       <li>den gewählten Ort und ob die Standort-Automatik eingeschaltet ist,</li>
       <li>an welchem Tag du einen Partner-Hinweis ausgeblendet hast,</li>
       <li>deine Auswahl im Allergie-Check (z. B. Birke, Gräser) und beim Tagestipp, was dich betrifft (Allergie, Asthma, COPD),</li>
       <li>ob die Morgen-Mitteilung eingeschaltet ist und zu welcher Uhrzeit,</li>
-      <li>zwischengespeicherte Luftwerte und Wetterwerte der zuletzt gewählten Orte sowie den zuletzt ermittelten Standort (nur bei eingeschalteter Standortfunktion),</li>
-      <li>in der Android-App: die zuletzt heruntergeladene Programmversion von Atemwetter.</li>
+      <li>zwischengespeicherte Luft-, Pollen- und Wetterwerte der zuletzt gewählten Orte, die Ortsliste und die Texte der App sowie den zuletzt ermittelten Standort (nur bei eingeschalteter Standortfunktion),</li>
+      <li>im Browser: das Programm von Atemwetter selbst (Seite, Gestaltung, Schriften), damit es schneller und auch ohne Internet öffnet,</li>
+      <li>in der Android- und iPhone-App: die zuletzt heruntergeladene Programmversion von Atemwetter.</li>
     </ul>
-    <p>Diese Angaben verlassen dein Gerät nicht; wir haben keinen Zugriff darauf. Die Allergie-Auswahl kann Rückschlüsse auf deine Gesundheit zulassen. Gerade deshalb wird sie ausschließlich lokal gespeichert und nie übertragen. Die Speicherung ist für die von dir gewünschten Funktionen unbedingt erforderlich (§ 165 Abs. 3 TKG 2021). <b>Löschen:</b> Website-Daten im Browser löschen bzw. bei Android unter Einstellungen › Apps › Atemwetter › Speicher › „Speicher leeren“ oder die App deinstallieren.</p>
+    <p>Übertragen wird davon nur, was in den Punkten 3, 3a, 4 und 5a beschrieben ist, zum Beispiel der gewählte Ort, um seine Werte zu laden. Auf alles andere haben wir keinen Zugriff. Die Allergie-Auswahl und was dich betrifft, können Rückschlüsse auf deine Gesundheit zulassen. Gerade deshalb werden sie ausschließlich lokal gespeichert und nie übertragen. Die aktuelle Android-App nimmt diese Angaben auch nicht in die Google-Sicherung deines Handys auf.</p>
+    <p>Die Speicherung ist für die von dir gewünschten Funktionen unbedingt erforderlich (§ 165 Abs. 3 TKG 2021). <b>Löschen:</b> Website-Daten im Browser löschen bzw. bei Android unter Einstellungen › Apps › Atemwetter › Speicher › „Speicher leeren“ oder die App deinstallieren.</p>
   </section>
 
   <section id="mitteilung">
@@ -81,7 +84,7 @@
     <p>Mit „Jeden Morgen als Mitteilung“ bekommst du deinen Tagestipp zur gewählten Uhrzeit. Den Text setzt immer dein Gerät aus den Tageswerten und deinen lokal gespeicherten Einstellungen zusammen. Angaben wie Allergien, Asthma oder COPD werden dafür <b>nie übertragen</b>.</p>
     <ul>
       <li><b>Android- und iPhone-App:</b> Die Mitteilungen werden auf dem Gerät selbst geplant. Es werden keine Daten an uns übertragen.</li>
-      <li><b>Browser (PC, Android-Browser, iPhone am Home-Bildschirm):</b> Dein Browser erzeugt eine zufällige technische Empfangsadresse samt Schlüssel bei seinem Mitteilungsdienst (z. B. Google, Mozilla, Apple oder Microsoft, je nach Browser). Diese Adresse, der gewählte Ort und die Uhrzeit werden in unserer Datenbank (Supabase, Frankfurt, siehe Punkt 3) gespeichert. Jeden Morgen schickt ein automatischer Ablauf (GitHub Actions, siehe Punkt 2) die Tageswerte des Ortes über diesen Mitteilungsdienst an deinen Browser. Inhalt und Zustellung sind verschlüsselt.</li>
+      <li><b>Browser (PC, Android-Browser, iPhone am Home-Bildschirm):</b> Dein Browser erzeugt eine zufällige technische Empfangsadresse samt Schlüssel bei seinem Mitteilungsdienst (z. B. Google, Mozilla, Apple oder Microsoft, je nach Browser). Diese Adresse, der gewählte Ort und die Uhrzeit werden in unserer Datenbank (Supabase, Frankfurt, siehe Punkt 3) gespeichert. Jeden Morgen schickt ein automatischer Ablauf bei unserem Datenbank-Anbieter (Supabase, siehe Punkt 3) die Tageswerte des Ortes über diesen Mitteilungsdienst an deinen Browser. Inhalt und Zustellung sind verschlüsselt.</li>
     </ul>
     <p><b>Rechtsgrundlage:</b> deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO; § 165 Abs. 3 TKG 2021). <b>Widerruf und Löschung:</b> Häkchen entfernen oder „Nicht mehr anzeigen“ wählen; die Anmeldung wird dann sofort aus der Datenbank gelöscht. Wenn du die Mitteilungen in den Einstellungen des Browsers blockierst, löschen wir die Anmeldung beim nächsten Versuch automatisch.</p>
   </section>

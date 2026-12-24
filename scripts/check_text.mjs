@@ -1,6 +1,7 @@
 // Atemwetter – Textprüfung „Einfache Sprache“ (Regeln: docs/einfache-sprache.md).
 // Prüft alle Texte, die Nutzerinnen und Nutzer sehen: index.html, public/*.html (außer Rechtstexten)
 // und die Textbausteine in src/*.js – auch die Vorlagen für automatische Texte (Tagestipp, Tipp der Woche, Mitteilungen).
+// Fertig zusammengesetzte Tipps prüft zusätzlich tests/tips.test.mjs.
 // Aufruf: node scripts/check_text.mjs          → Fehler brechen ab (läuft in npm run check und npm run build)
 //         node scripts/check_text.mjs --all    → zusätzlich Hinweise und Rechtstexte anzeigen
 import { readFileSync, readdirSync } from 'node:fs';
@@ -53,8 +54,6 @@ const EXPLAIN = /\(|:|–|, also |, das heißt|, d\. h\.|heißt:|bedeutet/;
 function decode(s){ return s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#\d+;/g, ' ').replace(/&[a-z]+;/g, ' '); }
 function htmlTexts(file){
   let s = readFileSync(file, 'utf8').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
-  // Inhalt von Quellenzeilen (doi-Links, Autorennamen) und Verwaltung (nur Betreuerinnen und Betreuer) auslassen
-  s = s.replace(/<dialog[\s\S]*?<\/dialog>/gi, '').replace(/<section[^>]*id="dash"[\s\S]*$/i, '');
   return decode(s.replace(/<(p|li|h1|h2|h3|small|label|button|div|section|td|th|legend|span)\b[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ')).split('\n');
 }
 function jsTexts(file){
@@ -77,7 +76,8 @@ for(const f of readdirSync('public').filter(f => f.endsWith('.html'))){
   if(legal && !ALL) continue;
   files.push(['public/' + f, htmlTexts('public/' + f), legal]);
 }
-for(const f of ['app.js', 'tips.js', 'pollen.js', 'notify.js', 'native.js', 'sw.js', 'weather.js', 'weather-ui.js', 'radar.js']) files.push(['src/' + f, jsTexts('src/' + f)]);
+// Alle Programmdateien, auch neue. Ohne Verwaltung (nur für Betreuerinnen und Betreuer) und reine Datenlisten.
+for(const f of readdirSync('src').filter(f => f.endsWith('.js') && !['admin.js', 'config.js', 'map.js', 'stations.js'].includes(f))) files.push(['src/' + f, jsTexts('src/' + f)]);
 
 let errors = 0, warns = 0;
 const seen = new Set();
