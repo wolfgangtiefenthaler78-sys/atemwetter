@@ -7,7 +7,7 @@ Erkläre Änderungen in Alltagssprache, ohne Fachjargon, und sag am Ende, was er
 Kostenlose Atem- und Luftqualitäts-App für Österreich, Deutschland, die Schweiz und Liechtenstein (Schwerpunkt Rheintal) unter neutralem Namen, MAYOKA als Partner.
 Ziel: Reichweite für MAYOKA über Ärzte, Selbsthilfegruppen, Kneippvereine und Unternehmen.
 Ansichten: Heute (Luftqualitätsindex, Schadstoffe vs. WHO 2021, Luftaustausch, Pollen, Tagesverlauf, Tipp der Woche,
-Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 Stunden kompakt, Regenradar 12 Stunden, UV-Index, Tage), Allergie (Pollen-Check, Auswahl und Blühkalender mit rund 30 Pollen- und Sporenarten), Atmen (vier geführte Übungen mit Evidenz-Etikett), COPD, Asthma. Dashboard „Verwaltung“ für Admins.
+Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 Stunden kompakt, Regenradar 12 Stunden zum Vergrößern und Verschieben, UV-Index, Tage), Allergie (Pollen-Check, Auswahl und Blühkalender mit rund 30 Pollen- und Sporenarten), Atmen (vier geführte Übungen mit Evidenz-Etikett), COPD, Asthma. Dashboard „Verwaltung“ für Admins.
 
 ## Aufbau
 | Teil | Ort |
@@ -23,7 +23,8 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 | Wetter: Abruf, Zwischenspeicher, UV-Index, Auswertung (ohne Bildschirmzugriff) | `src/weather.js` |
 | Messstationen (Nummer, Name, Lage) | `src/stations.js` |
 | Ansicht „Wetter“ und Wetterzeile auf „Heute“ | `src/weather-ui.js` |
-| Regenradar-Karte (wird erst geladen, wenn sie ins Bild kommt; liest NetCDF mit `jsfive`) | `src/radar.js`, Umrisse `src/map.js` (erzeugt von `scripts/make_map.mjs`, kein Kartendienst) |
+| Regenradar-Karte (eigener Programmteil, wird erst geladen, wenn sie ins Bild kommt) | `src/radar.js` (Abruf, NetCDF mit `jsfive`, Zeichnen), `src/radar-ui.js` (Bedienung, Hinweise), `src/map-zoom.js` (Ausschnitt: Knöpfe, Finger, Maus, Tasten) |
+| Umrisse und Städte der Karte (kein Kartendienst) | `src/map.js`, erzeugt von `scripts/make_map.mjs` aus OpenStreetMap (Grenzen, Seen; ODbL) und GeoNames (Städte, CC BY 4.0). Beide Quellen stehen unter der Karte und im Impressum |
 | Android-Zusatz (Standort, Teilen, Selbst-Update) | `src/native.js` |
 | Pollen- und Sporenkatalog (Blühzeiten, Hauptblüte, Allergiepotenzial) | `src/pollen.js` |
 | Tagestipp und automatischer Tipp der Woche (gemeinsame Logik für App, Mitteilungen und Edge Function `weekly-tip`) | `src/tips.js` (Kopie mit `src/pollen.js` in `supabase/functions/weekly-tip/`, nachgezogen von `scripts/sync_shared.mjs` bei `npm run build`; `npm run check` stoppt bei veralteter Kopie → Funktion neu bereitstellen) |
@@ -33,7 +34,7 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 | Öffentliche Verbindungsdaten | `src/config.js` (nur URL + anon-Schlüssel) |
 | Datenbank-Schema und Zugriffsregeln | `supabase/migrations/*.sql`, Startdaten `supabase/seed.sql` |
 | Tägliche Daten (GeoSphere, Copernicus) | `scripts/fetch_air.py`, `scripts/fetch_pollen.py`, `scripts/push_supabase.py`, feste Paketversionen in `scripts/requirements.txt`; `daily-data.yml` mit Ersatz-Zeiten (überspringt, wenn heute schon geschrieben) und `keepalive` (GitHub schaltet Zeitpläne sonst nach 60 Tagen ohne Änderung ab) |
-| Tests | `tests/*.test.mjs` (`npm test`): Rechnung, Abruf bei langsamem oder gestörtem GeoSphere, Morgenlauf `daily-air`, Daten und Ersatzwege, Wetter, Tipps, fertiger Bau, Probelauf im Browser (alle Ansichten bei 320, 390 und 1280 px, ohne Datenbank, ohne Internet). Chrome steuert `scripts/chrome.mjs` ohne Zusatzpaket |
+| Tests | `tests/*.test.mjs` (`npm test`): Rechnung, Abruf bei langsamem oder gestörtem GeoSphere, Regenkarte (mit zwei kleinen echten Dateien in `tests/fixtures/`), Morgenlauf `daily-air`, Daten und Ersatzwege, Wetter, Tipps, fertiger Bau, Probelauf im Browser (alle Ansichten bei 320, 390 und 1280 px, ohne Datenbank, ohne Internet). Chrome steuert `scripts/chrome.mjs` ohne Zusatzpaket |
 | Vorschaubild beim Teilen des Links | `public/teilen.png`, erzeugt aus `scripts/teilen.html` mit `node scripts/make_share_image.mjs` |
 | Automatik | `.github/workflows/` (`pruefen.yml` = Prüflauf bei jedem Pull Request, tägliche Daten, Web veröffentlichen (nur wenn alle Tests bestehen), Android-Test-APK, `ios.yml` = iPhone-Prüfbau und TestFlight, `android-release.yml` = unterschriebene App als GitHub-Release) |
 | Download-Seite Android | `public/android.html` (fester Link `releases/latest/download/atemwetter.apk`) |
@@ -123,7 +124,10 @@ Bildschirm-Sperre (`wakeLock`) nur während der Übung.
 - Wetter (direkt vom Gerät, ohne Datenbank): `nowcast-v1-15min-1km` (Regen, Temperatur, Wind alle 15 min für ca. 3 h; nur Österreich und Umgebung, in der Schweiz und
   Süddeutschland teilweise), `nwp-v2-1h-1km` (stündlich, ca. 2,5 Tage),
   `ensemble-v2-1h-1km` (Regen p10/p50/p90 = Wahrscheinlichkeit; nur diese drei Stufen, daher Klassen <10, 10+, 50+, 90+ statt genauer Prozent) und `tawes-v1-10min` (Messwerte der nächsten Station,
-  höchstens 12 km und 150 Höhenmeter entfernt; gehen vor Vorhersage). Zusammen rund 8 KB je Ort. Karte: Radar 65–120 KB, Vorhersage 110–300 KB (höchstens alle 2 h).
+  höchstens 12 km und 150 Höhenmeter entfernt; gehen vor Vorhersage). Zusammen rund 8 KB je Ort. Karte (96 km rund um den Ort): Radar 65–125 KB, Vorhersage 110–370 KB (höchstens alle 2 h).
+  Vergrößern (bis 24 km) braucht keine neuen Daten. Erst wer verkleinert oder über den Rand schiebt, lädt den Umkreis von 300 km nach: Radar 250–650 KB in voller Schärfe,
+  Vorhersage als 17 × 17 Punkte alle 19 km (150 KB; volles Raster wären bis 2,5 MB, das Bild ist zu rund 90 % gleich). Rund um den Ort bleiben die genauen Werte. Ein Finger scrollt die Seite;
+  erst nach dem Vergrößern oder Verkleinern verschiebt er die Karte. „Mein Ort“ stellt zurück.
   Regen: bis 3 h Radar, danach Ensemble. Farbe = Menge (`--rain1..5`, 0,1/0,5/2/5/15 mm pro Stunde), voll = über 50 %, gestreift = 10–50 %.
   Wunsch von Wolfgang: Stundenblock klein und übersichtlich, 12 Stunden, echte Zahlen statt Sätze über 3 Stunden.
   Der Satz darüber (`outlook()`) sagt, wie das Wetter wird (sonnig, bewölkt, Regen von … bis …), nie nur „kein Regen“.

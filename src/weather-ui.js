@@ -1,6 +1,6 @@
 /* Atemwetter – Ansicht „Wetter“ und die Wetterzeile auf „Heute“.
    Stromsparen: kein Zeitgeber. Geladen wird beim Öffnen, Ortswechsel und Zurückkehren, und nur, was veraltet ist (siehe weather.js).
-   Die Regenkarte lädt erst, wenn man zu ihr kommt; Abspielen läuft einmal durch und nur auf Knopfdruck. */
+   Die Regenkarte (src/radar-ui.js) ist ein eigener Programmteil und lädt erst, wenn man zu ihr kommt. */
 import { load, onPart, cached, build, sky, outlook, uvBand, local, station, DRY } from './weather.js';
 
 const $ = id => document.getElementById(id);
@@ -17,9 +17,9 @@ const ICON = {
 const icon = (k, size) => '<svg class="wx-ic" viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICON[k] || CLOUD) + '</svg>';
 const rainClass = mm => mm < 0.5 ? 1 : mm < 2 ? 2 : mm < 5 ? 3 : mm < 15 ? 4 : 5;
 
-/** @param ctx { place(): gewählter Ort, places(): alle Orte, go(Ansicht): Ansicht öffnen } */
-export function initWeather({ place, places, go }){
-  let w = null, busy = false, failed = false, open = false, seen = false, radar = null, radarFor = '', frame = 0, playing = null, R = null;
+/** @param ctx { place(): gewählter Ort, go(Ansicht): Ansicht öffnen } */
+export function initWeather({ place, go }){
+  let w = null, busy = false, failed = false, open = false, seen = false, map = null;
   const keyOf = p => p.lat.toFixed(2) + ',' + p.lon.toFixed(2);
 
   async function update(retry){
@@ -72,7 +72,7 @@ export function initWeather({ place, places, go }){
         '<span class="bar"><i class="r' + rainClass(h.rain) + (h.prob === 10 ? ' maybe' : '') + '" style="height:' + (wet ? Math.max(22, Math.sqrt(h.rain / top) * 100) : 0) + '%"></i></span><small' + (wet && h.prob !== 10 ? ' class="on"' : '') + '>' + (wet ? h.rain < 9.95 ? n1(h.rain) : n0(h.rain) : '0') + '</small><small' + (h.prob >= 50 ? ' class="on"' : '') + '>' + pct(h) + '</small></span></li>'; }).join('');
     $('wx-12-l').classList.toggle('dry', !h12.some(h => h.rain >= DRY));
     $('wx-map').hidden = !now;
-    if(radarFor && radarFor !== keyOf(p)) resetMap();
+    if(map) map.leave();
     // Tage
     $('wx-days').hidden = !w.days.length;
     $('wx-dlist').innerHTML = w.days.map((d, i) => {
@@ -96,52 +96,25 @@ export function initWeather({ place, places, go }){
   }
 
   /* ---- Regenkarte ---- */
-  function resetMap(){ stop(); radar = null; radarFor = ''; $('wx-map-box').hidden = true; }
   async function loadMap(){
-    const p = place(), k = keyOf(p); if($('wx-map').hidden || (playing && radarFor === k)) return;   // laufendes Abspielen nicht unterbrechen
-    const st = $('wx-map-s'); if(!radar){ st.hidden = false; st.className = 'status'; st.textContent = 'Die Regenkarte wird geladen …'; }
-    $('wx-map-go').hidden = true;
-    try {
-      R = R || await import('./radar.js');
-      const d = await R.loadRadar(p, w.outNow); if(keyOf(place()) !== k || (playing && radarFor === k)) return;
-      const t = radar && radarFor === k && frame ? radar.frames[frame].t : 0; stop(); radar = d; radarFor = k; frame = Math.max(0, d.frames.findIndex(x => x.t === t));
-      $('wx-map-r').max = d.frames.length - 1; $('wx-map-box').hidden = false; const wet = d.frames.some(x => x.wet); st.className = 'status'; st.textContent = [w.outNow ? 'Hier gibt es kein Radar, nur die Vorhersage.' : '', wet ? '' : 'Rund um deinen Ort ist bis ' + hm(d.frames[d.frames.length - 1].t) + ' Uhr kein Regen in Sicht.'].filter(Boolean).join(' '); st.hidden = !st.textContent;
-      drawMap();
-    } catch(e){
-      console.warn('Regenkarte nicht erreichbar', e);
-      if(keyOf(place()) !== k) return;
-      // Fehlt der Programmteil selbst (nach einer neuen Version auf der Website), hilft nur Neuladen
-      st.hidden = false; st.className = 'status err'; st.textContent = 'Die Regenkarte kann gerade nicht geladen werden.'; $('wx-map-go').hidden = false; $('wx-map-go').textContent = R ? 'Nochmals versuchen' : 'Seite neu laden';
+    if($('wx-map').hidden) return;
+    const st = $('wx-map-s'), go = $('wx-map-go');
+    if(!map){
+      st.hidden = false; st.className = 'status'; st.textContent = 'Die Regenkarte wird geladen …'; go.hidden = true;
+      try { const m = await import('./radar-ui.js'); map = map || m.initRadar({ place, key: keyOf, isOpen: () => open }); }
+      catch(e){                                          // nach einer neuen Version auf der Website fehlt der alte Programmteil: Da hilft nur Neuladen
+        console.warn('Regenkarte nicht erreichbar', e); st.className = 'status err'; st.textContent = 'Die Regenkarte kann gerade nicht geladen werden.'; go.hidden = false; go.textContent = 'Seite neu laden'; return;
+      }
     }
+    map.load(w.outNow);
   }
-  function drawMap(){
-    if(!radar || !open) return;
-    const f = radar.frames[frame], t = f.t, m = Math.round((t - Date.now()) / 60000);
-    $('wx-map-r').value = frame; const lab = (f.live ? hm(t) : local(t - 3600000).hour + ' bis ' + local(t).hour) + ' Uhr'; $('wx-map-t').textContent = lab; $('wx-map-d').textContent = f.live ? (m <= 7 ? 'jetzt' : 'aus dem Radar berechnet') : 'Vorhersage';
-    $('wx-map-r').setAttribute('aria-valuetext', lab);
-    R.drawRadar($('wx-map-c'), radar, frame, place(), places());
-  }
-  function stop(){ clearTimeout(playing); playing = null; $('wx-map-p').textContent = 'Abspielen'; }
-  function play(){
-    if(playing) return stop();
-    if(!radar) return;
-    if(frame >= radar.frames.length - 1) frame = 0;
-    $('wx-map-p').textContent = 'Anhalten'; drawMap();
-    const step = () => { if(!radar || frame >= radar.frames.length - 1) return stop(); frame++; drawMap(); playing = setTimeout(step, 450); };
-    playing = setTimeout(step, 450);
-  }
-  $('wx-map-p').addEventListener('click', play);
   $('wx-map-go').addEventListener('click', () => { if($('wx-map-go').textContent === 'Seite neu laden') return location.reload(); seen = true; loadMap(); });
-  $('wx-map-r').addEventListener('input', () => { stop(); frame = Number($('wx-map-r').value); drawMap(); });
   $('wx-retry').addEventListener('click', () => update(true));
   $('wx-line').addEventListener('click', () => go('wetter'));
   // Karte erst laden, wenn sie ins Bild kommt. Im Datensparmodus des Handys nur auf Knopfdruck.
   const save = navigator.connection && navigator.connection.saveData;
   if(save || !('IntersectionObserver' in window)) $('wx-map-go').hidden = false;
   else new IntersectionObserver(e => { const was = seen; seen = e[e.length - 1].isIntersecting; if(seen && !was && open) loadMap(); }, { rootMargin: '120px' }).observe($('wx-map'));
-  let rw = 0; window.addEventListener('resize', () => { if(open && radar && $('wx-map-c').clientWidth !== rw){ rw = $('wx-map-c').clientWidth; drawMap(); } });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', drawMap);
-  document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') stop(); });     // Auffrischen beim Zurückkehren: src/app.js
 
-  return { update: () => update(), setOpen(v){ if(v === open) return; open = v; if(v) update(); else stop(); } };
+  return { update: () => update(), setOpen(v){ if(v === open) return; open = v; if(v) update(); else if(map) map.stop(); } };   // Auffrischen beim Zurückkehren: src/app.js
 }

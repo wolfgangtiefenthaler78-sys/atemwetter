@@ -2,15 +2,18 @@
    - bis 3 Stunden: „nowcast-v1-15min-1km“, aus Radar und Messstationen weitergerechnet, alle 15 Minuten
    - danach: „ensemble-v2-1h-1km“, viele Rechenläufe, stündlich; daraus kommt die Wahrscheinlichkeit
    Farbe = Regenmenge. Voll = wahrscheinlich (über 50 %), gestreift = möglich (10 bis 50 %).
-   Wird erst geladen, wenn man die Karte sieht (Radar 65 bis 120 KB, Vorhersage 110 bis 300 KB je nach Wetter), die Vorhersage höchstens alle 2 Stunden.
-   Kein Kartendienst nötig: Grenzen und Seen liegen in src/map.js. */
+   Geladen werden zuerst 96 km rund um den Ort (Radar 65 bis 120 KB, Vorhersage 110 bis 370 KB je nach Wetter), die Vorhersage höchstens alle 2 Stunden.
+   Erst wer verkleinert oder über den Rand hinaus schiebt, lädt den Umkreis von 300 km nach: das Radar in voller Schärfe (250 bis 650 KB),
+   die Vorhersage nur alle 19 km (150 KB statt bis zu 2,5 MB; am 24.12.2026 verglichen: zu rund 90 % gleiche Einstufung, das Bild ist nur ruhiger).
+   Kein Kartendienst nötig: Grenzen, Seen und Städte liegen in src/map.js. */
 import { File } from 'jsfive';
-import { BORDERS, LAKES } from './map.js';
+import { BORDERS, LAKES, TOWNS } from './map.js';
 import { HUB, getData } from './geo.js';
 import { slot, DRY } from './weather.js';
 
-const GRID = HUB + 'grid/forecast/', HOUR = 3600000;
-const VIEW = 96, NN = VIEW + 2;                          // Kartenbreite in km; Raster 1 km mit etwas Rand
+const HOUR = 3600000, ENS = 'ensemble-v2-1h-1km?parameters=tp_p50,tp_p90';
+export const VIEW = 96, WIDE = 300;                      // Kartenbreite in km: normal und größter Ausschnitt
+const NN = VIEW + 2, NF = WIDE + 2, SIDE = 17, GAP = WIDE / (SIDE - 1);          // Raster 1 km mit etwas Rand; im Umkreis 17 × 17 Punkte der Vorhersage
 const NOW = { la1: 45.5, la2: 49.47, lo1: 8.1, lo2: 17.74 }, FC = { la1: 43.01, la2: 51.49, lo1: 5.04, lo2: 22.56 };
 export const STEPS = [DRY, 0.5, 2, 5, 15];               // mm pro Stunde, Untergrenze je Farbstufe
 
@@ -27,8 +30,6 @@ export function unproject(x, y){
   let f = Math.PI / 2 - 2 * Math.atan(t); for(let i = 0; i < 4; i++) f = Math.PI / 2 - 2 * Math.atan(t * C(f));
   return [f * 180 / Math.PI, Math.atan2(dx, dy) / N * 180 / Math.PI + 40 / 3];
 }
-const unpack = l => { const o = []; let x = 0, y = 0; for(let i = 0; i < l.length; i += 2){ x += l[i]; y += l[i + 1]; o.push(project(y / 1000, x / 1000)); } return o; };
-let shapes = null;
 
 /* ---------- Laden ---------- */
 const mem = {}, run = {};                                // je Datensatz nur der letzte Stand, im Arbeitsspeicher
@@ -38,109 +39,175 @@ function once(kind, key, job){                           // gleichzeitige Aufruf
   const p = job().then(d => { mem[kind] = { key, d }; return d; }).finally(() => { if(run[kind] && run[kind].p === p) delete run[kind]; });
   run[kind] = { key, p }; return p;
 }
-async function grid(set, params, la, lo, a, extra){
-  const c = (v, x, y) => Math.min(y, Math.max(x, v)).toFixed(2), dLa = 0.46, dLo = 0.46 / Math.cos(rad(la));
-  const box = [c(la - dLa, a.la1, a.la2), c(lo - dLo, a.lo1, a.lo2), c(la + dLa, a.la1, a.la2), c(lo + dLo, a.lo1, a.lo2)];
-  const h = new File(await getData(GRID + set + '?parameters=' + params + '&bbox=' + box.join(',') + (extra || '') + '&output_format=netcdf', 'arrayBuffer'), set);
+/** Breiten- und Längengrade, die ein Quadrat von „size“ km um die Mitte ganz einschließen, begrenzt auf das Gebiet des Dienstes. */
+export function bbox([cx, cy], size, a){
+  const h = size / 2 + 2, q = [[-h, -h], [-h, 0], [-h, h], [0, h], [h, h], [h, 0], [h, -h], [0, -h]].map(([x, y]) => unproject(cx + x, cy + y)), la = q.map(p => p[0]), lo = q.map(p => p[1]);
+  const b = [Math.max(a.la1, Math.min(...la)), Math.max(a.lo1, Math.min(...lo)), Math.min(a.la2, Math.max(...la)), Math.min(a.lo2, Math.max(...lo))];
+  if(b[0] >= b[2] || b[1] >= b[3]) throw new Error('außerhalb des Gebiets');
+  return b.map(x => x.toFixed(2)).join(',');
+}
+async function grid(query, box, extra = ''){
+  const h = new File(await getData(HUB + 'grid/forecast/' + query + '&bbox=' + box + extra + '&output_format=netcdf', 'arrayBuffer'), 'karte');
   const tv = h.get('time'), unit = /(minutes|hours|seconds) since (\d{4}-\d\d-\d\d)[ T](\d\d:\d\d)/.exec(tv.attrs.units);
   if(!unit) throw new Error('Zeitangabe unbekannt');
   const t0 = Date.parse(unit[2] + 'T' + unit[3] + ':00Z'), ms = { minutes: 60000, hours: HOUR, seconds: 1000 }[unit[1]];
   return { h, t: Array.from(tv.value, v => t0 + Number(v) * ms) };
 }
+/** Für jeden Punkt unseres Rasters (Zeile 0 ist Norden) die passende Stelle in den geladenen Daten, −1 = keine. */
+function index(n, [cx, cy], f){ const o = new Int32Array(n * n); for(let r = 0; r < n; r++) for(let c = 0; c < n; c++) o[r * n + c] = f(cx - n / 2 + 0.5 + c, cy + n / 2 - 0.5 - r); return o; }
+async function nowcast(at, size){
+  const { h, t } = await grid('nowcast-v1-15min-1km?parameters=rr', bbox(at, size, NOW)), v = h.get('rr'), [, ny, nx] = v.shape, x = h.get('x').value, y = h.get('y').value, dy = (y[ny - 1] - y[0]) / (ny - 1);
+  return { t, k: 0.04, v: Int16Array.from(v.value), size: nx * ny, i: index(size + 2, at, (X, Y) => { const c = Math.round(X - x[0] / 1000), r = Math.round((Y * 1000 - y[0]) / dy); return c < 0 || r < 0 || c >= nx || r >= ny ? -1 : r * nx + c; }) };   // 0,01 mm je 15 Minuten → mm pro Stunde
+}
+const hours = from => { const iso = h => new Date(from + h * HOUR).toISOString().slice(0, 13) + ':00'; return '&start=' + iso(1) + '&end=' + iso(14); };
+async function ensemble(at, hour0){
+  const { h, t } = await grid(ENS, bbox(at, VIEW, FC), hours(hour0)), v = h.get('tp_p50'), [, ny, nx] = v.shape;
+  const La = h.get('lat').value, Lo = h.get('lon').value, dA = (La[ny - 1] - La[0]) / (ny - 1), dO = (Lo[nx - 1] - Lo[0]) / (nx - 1);
+  const scale = Number([].concat(v.attrs.scale_factor || 0.001)[0]) || 0.001;
+  return { t, k: scale, v: v.value, v90: h.get('tp_p90').value, size: nx * ny, i: index(NN, at, (X, Y) => { const [a, o] = unproject(X, Y), r = Math.round((a - La[0]) / dA), c = Math.round((o - Lo[0]) / dO); return c < 0 || r < 0 || c >= nx || r >= ny ? -1 : r * nx + c; }) };
+}
+/** Vorhersage für den Umkreis: 17 × 17 Punkte, auf drei Abfragen verteilt. Punkte außerhalb des Gebiets bleiben leer. */
+async function points([cx, cy], hour0){
+  const q = [];
+  for(let r = 0; r < SIDE; r++) for(let c = 0; c < SIDE; c++){ const [a, o] = unproject(cx + c * GAP - WIDE / 2, cy + WIDE / 2 - r * GAP); if(a > FC.la1 && a < FC.la2 && o > FC.lo1 && o < FC.lo2) q.push([r * SIDE + c, a.toFixed(2) + ',' + o.toFixed(2)]); }
+  const per = Math.ceil(q.length / 3), packs = [0, 1, 2].map(i => q.slice(i * per, (i + 1) * per)).filter(p => p.length);
+  const got = await Promise.all(packs.map(p => getData(HUB + 'timeseries/forecast/' + ENS + p.map(x => '&lat_lon=' + x[1]).join('') + hours(hour0) + '&output_format=geojson', 'json', 30000, 9000)));
+  const t = got[0].timestamps.map(x => Date.parse(x)), field = k => t.map((_, e) => { const f = new Float32Array(SIDE * SIDE).fill(-1); packs.forEach((p, i) => p.forEach(([j], n) => { const x = got[i].features[n].properties.parameters[k].data[e]; if(x != null) f[j] = x; })); return f; });
+  return { t, p50: field('tp_p50'), p90: field('tp_p90') };
+}
+const two = async jobs => (await Promise.allSettled(jobs)).map(x => x.status === 'fulfilled' ? x.value : null);
+const spot = p => { const la = Number(p.lat.toFixed(2)), lo = Number(p.lon.toFixed(2)); return { key: la + ',' + lo, at: project(la, lo), hour0: Math.floor(Date.now() / HOUR) * HOUR }; };
+
 /** Liefert alle Zeitschritte der Karte: erst Viertelstunden aus dem Radar, dann Stunden aus der Vorhersage. */
 export async function loadRadar(p, noNow){
-  const la = Number(p.lat.toFixed(2)), lo = Number(p.lon.toFixed(2)), at = la + ',' + lo, hour0 = Math.floor(Date.now() / HOUR) * HOUR;
-  const [cx, cy] = project(la, lo), cell = (r, c) => [cx - NN / 2 + 0.5 + c, cy + NN / 2 - 0.5 - r];           // Zeile 0 ist Norden
-  const jobs = [
-    noNow ? Promise.resolve(null) : once('now', at + ',' + slot(), async () => {
-      const { h, t } = await grid('nowcast-v1-15min-1km', 'rr', la, lo, NOW), v = h.get('rr'), [, ny, nx] = v.shape, x = h.get('x').value, y = h.get('y').value, dy = (y[ny - 1] - y[0]) / (ny - 1);
-      return { t, k: 0.04, v: v.value, size: nx * ny, i: index((X, Y) => { const c = Math.round(X - x[0] / 1000), r = Math.round((Y * 1000 - y[0]) / dy); return c < 0 || r < 0 || c >= nx || r >= ny ? -1 : r * nx + c; }, cell) };   // 0,01 mm je 15 Minuten → mm pro Stunde
-    }),
-    once('ens', at + ',' + Math.floor(Date.now() / (2 * HOUR)), async () => {
-      const iso = t => new Date(t).toISOString().slice(0, 13) + ':00';
-      const { h, t } = await grid('ensemble-v2-1h-1km', 'tp_p50,tp_p90', la, lo, FC, '&start=' + iso(hour0 + HOUR) + '&end=' + iso(hour0 + 14 * HOUR)), v = h.get('tp_p50'), [, ny, nx] = v.shape;
-      const La = h.get('lat').value, Lo = h.get('lon').value, dA = (La[ny - 1] - La[0]) / (ny - 1), dO = (Lo[nx - 1] - Lo[0]) / (nx - 1);
-      const scale = Number([].concat(v.attrs.scale_factor || 0.001)[0]) || 0.001;
-      return { t, k: scale, v: v.value, v90: h.get('tp_p90').value, size: nx * ny, i: index((X, Y) => { const [a, o] = unproject(X, Y), r = Math.round((a - La[0]) / dA), c = Math.round((o - Lo[0]) / dO); return c < 0 || r < 0 || c >= nx || r >= ny ? -1 : r * nx + c; }, cell) };
-    })];
-  const [now, ens] = (await Promise.allSettled(jobs)).map(x => x.status === 'fulfilled' ? x.value : null);
+  const { key, at, hour0 } = spot(p);
+  const [now, ens] = await two([noNow ? null : once('now', key + ',' + slot(), () => nowcast(at, VIEW)), once('ens', key + ',' + Math.floor(Date.now() / (2 * HOUR)), () => ensemble(at, hour0))]);
   if(!now && !ens) throw new Error('keine Daten');
-  return compose(now, ens, [cx, cy]);
+  return compose(now, ens, at);
 }
-function index(f, cell){ const o = new Int32Array(NN * NN); for(let r = 0; r < NN; r++) for(let c = 0; c < NN; c++){ const [x, y] = cell(r, c); o[r * NN + c] = f(x, y); } return o; }
+/** Wie viele Kilometer reicht der Ausschnitt über die 96 km rund um den Ort (und 1 km Rand) hinaus? 0 oder weniger: gar nicht. */
+export const beyond = (d, v) => Math.max(Math.abs(v.x - d.center[0]), Math.abs(v.y - d.center[1])) + v.w / 2 - NN / 2;
+/** Lädt den Umkreis von 300 km dazu. Was zuerst da ist, zeigt die Karte sofort (part). Fehlt am Ende etwas, holt der nächste Versuch nur diesen Teil. */
+export async function loadWide(p, noNow, d, part){
+  const { key, at, hour0 } = spot(p), take = k => x => { d.wide = { now: null, ens: null, ...d.wide, [k]: x, i: -1, o: null }; d.pic = null; part(); };
+  const jobs = noNow ? [] : [once('nowW', key + ',' + slot(), () => nowcast(at, WIDE)).then(take('now'))];
+  jobs.push(once('ensW', key + ',' + Math.floor(Date.now() / (2 * HOUR)), () => points(at, hour0)).then(take('ens')));
+  const bad = (await Promise.allSettled(jobs)).find(x => x.status === 'rejected'); if(bad) throw bad.reason;
+  d.full = true;
+}
 
-/** kind je Punkt: 0 trocken, 1 möglich, 2 wahrscheinlich, 255 keine Daten. mm = Regen pro Stunde. */
+/* ---------- Bilder berechnen ---------- */
+/** Ein Punkt. raw = Radar in mm pro Stunde, p50 und p90 = Vorhersage; unter 0 heißt: keine Angabe.
+    kind: 0 trocken, 1 möglich, 2 wahrscheinlich, 255 keine Daten. mm = Regen pro Stunde. */
+function rate(o, j, raw, p50, p90, soon){
+  if(raw >= DRY){ o.mm[j] = raw; o.kind[j] = 2; }
+  else if(raw >= 0 && (soon || p90 < DRY)) o.kind[j] = 0;                                                       // die nächste Stunde zeigt nur das Radar
+  else if(p90 < 0) o.kind[j] = 255;
+  else if(raw < 0 && p50 >= DRY){ o.mm[j] = p50; o.kind[j] = 2; }
+  else if(p90 >= DRY){ o.mm[j] = p90; o.kind[j] = 1; }
+}
+const blank = n => ({ n, mm: new Float32Array(n * n), kind: new Uint8Array(n * n) });
+const rawAt = (now, s, j) => { const a = now && s >= 0 ? now.i[j] : -1, v = a < 0 ? -999 : now.v[s * now.size + a]; return v < -900 ? -1 : Math.max(0, v * now.k); };
+const hourOf = t => Math.ceil(t / HOUR) * HOUR;
+
 function compose(now, ens, center){
   const frames = [], start = Date.now() - 5 * 60000;
-  const add = (t, live, step, e) => {
-    const mm = new Float32Array(NN * NN), kind = new Uint8Array(NN * NN); let wet = false, any = false;
-    for(let j = 0; j < mm.length; j++){
-      const a = live ? now.i[j] : -1, raw = a < 0 ? -999 : now.v[step * now.size + a];
-      const b = e < 0 ? -1 : ens.i[j], p50 = b < 0 ? -1 : ens.v[e * ens.size + b] * ens.k, p90 = b < 0 ? -1 : ens.v90[e * ens.size + b] * ens.k;
-      if(raw > -900 && raw * now.k >= DRY){ mm[j] = raw * now.k; kind[j] = 2; }
-      else if(raw > -900 && (t < Date.now() + HOUR || p90 < DRY)) kind[j] = 0;                                 // die nächste Stunde zeigt nur das Radar
-      else if(p90 < 0 && raw <= -900){ kind[j] = 255; continue; }
-      else if(raw <= -900 && p50 >= DRY){ mm[j] = p50; kind[j] = 2; }
-      else if(p90 >= DRY){ mm[j] = p90; kind[j] = 1; }
-      any = true; if(kind[j]) wet = true;
-    }
-    if(any) frames.push({ t, live, mm, kind, wet });
+  const add = (t, live, s, e) => {
+    const o = blank(NN), soon = t < Date.now() + HOUR;
+    for(let j = 0; j < o.mm.length; j++){ const b = e < 0 ? -1 : ens.i[j], q = b < 0 ? 0 : e * ens.size + b; rate(o, j, rawAt(now, s, j), b < 0 ? -1 : ens.v[q] * ens.k, b < 0 ? -1 : ens.v90[q] * ens.k, soon); }
+    if(o.kind.some(k => k !== 255)) frames.push({ t, live, s, e, o, wet: o.kind.some(k => k === 1 || k === 2) });
   };
-  const eOf = t => ens ? ens.t.indexOf(Math.ceil(t / HOUR) * HOUR) : -1;
+  const eOf = t => ens ? ens.t.indexOf(hourOf(t)) : -1;
   if(now) now.t.forEach((t, s) => { if(t > start) add(t, true, s, eOf(t)); });
   const last = frames.length ? frames[frames.length - 1].t : Date.now();
-  if(ens) ens.t.forEach((t, e) => { if(t > last && t <= Math.ceil(Date.now() / HOUR) * HOUR + 11 * HOUR) add(t, false, 0, e); });
+  if(ens) ens.t.forEach((t, e) => { if(t > last && t <= hourOf(Date.now()) + 11 * HOUR) add(t, false, -1, e); });
   if(!frames.length) throw new Error('keine Zeitschritte');
-  return { frames, center };
+  return { frames, center, now, ens, wide: null, full: false, pic: null };
+}
+/** Bild des Umkreises, erst wenn man es sieht. Rund um den Ort gelten die genauen Werte, zum Rand hin gehen sie weich in die gröberen über. */
+export function wideFrame(d, i){
+  const W = d.wide; if(W.i === i) return W.o;
+  const f = d.frames[i], o = blank(NF), off = (NF - NN) / 2, soon = f.t < Date.now() + HOUR, s = f.live && W.now ? W.now.t.indexOf(f.t) : -1, e = W.ens ? W.ens.t.indexOf(hourOf(f.t)) : -1;
+  const at = (F, r, c) => { // vier Nachbarpunkte mischen; fehlt einer, fehlt der Wert
+    const y = Math.min(SIDE - 1.001, Math.max(0, (r - 0.5) / GAP)), x = Math.min(SIDE - 1.001, Math.max(0, (c - 0.5) / GAP)), r0 = y | 0, c0 = x | 0, u = y - r0, v = x - c0, q = r0 * SIDE + c0, a = F[q], b = F[q + 1], g = F[q + SIDE], h = F[q + SIDE + 1];
+    return a < 0 || b < 0 || g < 0 || h < 0 ? -1 : (a * (1 - v) + b * v) * (1 - u) + (g * (1 - v) + h * v) * u; };
+  for(let r = 0, j = 0; r < NF; r++) for(let c = 0; c < NF; c++, j++){
+    const y = r - off, x = c - off, inner = Math.min(y, x, NN - 1 - y, NN - 1 - x), k = inner < 0 ? -1 : y * NN + x;
+    let p50 = e < 0 ? -1 : at(W.ens.p50[e], r, c), p90 = e < 0 ? -1 : at(W.ens.p90[e], r, c);
+    const b = k < 0 || f.e < 0 ? -1 : d.ens.i[k];
+    if(b >= 0){ const q = f.e * d.ens.size + b, g = p90 < 0 ? 1 : Math.min(1, inner / 10); p50 = d.ens.v[q] * d.ens.k * g + Math.max(0, p50) * (1 - g); p90 = d.ens.v90[q] * d.ens.k * g + Math.max(0, p90) * (1 - g); }
+    let raw = rawAt(W.now, s, j); if(raw < 0 && k >= 0) raw = rawAt(d.now, f.s, k);
+    rate(o, j, raw, p50, p90, soon);
+  }
+  W.i = i; W.o = o; return o;
 }
 
 /* ---------- Zeichnen ---------- */
-const css = (el, k) => getComputedStyle(el).getPropertyValue(k).trim();
 const rgb = c => { const m = /^#(..)(..)(..)$/.exec(c); return m ? m.slice(1).map(x => parseInt(x, 16)) : [47, 93, 138]; };
-const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h || w; return c; };
+const sheet = n => { const c = document.createElement('canvas'); c.width = c.height = n; return c; };
+let shapes = null, spare = null;
+/** Umrisse mit ihrem Rahmen (damit nur gezeichnet wird, was zu sehen ist) und Städte, einmal umgerechnet. */
+function outline(){
+  const line = l => { const p = []; let x = 0, y = 0, a = 1e9, b = 1e9, c = -1e9, e = -1e9; for(let i = 0; i < l.length; i += 2){ x += l[i]; y += l[i + 1]; const q = project(y / 1000, x / 1000); p.push(q); a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); e = Math.max(e, q[1]); } return { p, box: [a, b, c, e] }; };
+  return { b: BORDERS.map(line), l: LAKES.map(line), t: TOWNS.split(';').map(s => { const [name, la, lo] = s.split(','); return { name, q: project(la / 1000, lo / 1000) }; }) };
+}
+/** Je Art ein kleines Bild, 1 Punkt = 1 km. Bleibt gemerkt, bis ein anderer Zeitschritt dran ist: So geht Verschieben und Vergrößern flüssig. */
+function pictures(d, i, wide, col){
+  const cls = [1, 2, 3, 4, 5].map(n => col('--rain' + n)), key = [i, wide, cls, col('--line')].join(); if(d.pic && d.pic.key === key) return d.pic;
+  const o = wide ? wideFrame(d, i) : d.frames[i].o, c5 = cls.map(rgb), none = rgb(col('--line'));
+  const make = (want, paint, a) => {
+    const im = new ImageData(o.n, o.n); let used = false;
+    for(let j = 0; j < o.kind.length; j++) if(o.kind[j] === want){ const q = paint(o.mm[j]); im.data[j * 4] = q[0]; im.data[j * 4 + 1] = q[1]; im.data[j * 4 + 2] = q[2]; im.data[j * 4 + 3] = a; used = true; }
+    if(!used) return null; const s = sheet(o.n); s.getContext('2d').putImageData(im, 0, 0); return s;
+  };
+  const shade = mm => { let s = 0; while(s < 4 && mm >= STEPS[s + 1]) s++; return c5[s]; };
+  return d.pic = { key, n: o.n, kind: o.kind, none: make(255, () => none, 255), maybe: make(1, shade, 225), sure: make(2, shade, 225) };
+}
+/** Kommt diese Art (kind) im Ausschnitt vor? */
+function shows({ n, kind }, [cx, cy], v, want){
+  const c0 = Math.max(0, Math.floor(v.x - v.w / 2 - cx + n / 2)), c1 = Math.min(n, Math.ceil(v.x + v.w / 2 - cx + n / 2)), r0 = Math.max(0, Math.floor(cy + n / 2 - v.y - v.w / 2)), r1 = Math.min(n, Math.ceil(cy + n / 2 - v.y + v.w / 2));
+  for(let r = r0; r < r1; r++) for(let c = c0; c < c1; c++) if(kind[r * n + c] === want) return true;
+  return false;
+}
 
-/** Zeichnet einen Zeitschritt. Nur auf Anforderung, keine laufende Animation. */
-export function drawRadar(cv, d, i, place, places){
-  const W = cv.clientWidth || 320, dpr = Math.min(2, window.devicePixelRatio || 1), k = W / VIEW, px = Math.round(W * dpr), f = d.frames[i];
+/** Zeichnet einen Zeitschritt im Ausschnitt v = { x, y, w } (Mitte und Breite in km). Nur auf Anforderung, keine laufende Animation.
+    keep: Flächen unter den Knöpfen, dort steht kein Ortsname. Liefert true, wenn ein Teil ohne Daten zu sehen ist. */
+export function drawRadar(cv, d, i, v, place, keep = []){
+  const W = cv.clientWidth || 320, dpr = Math.min(2, window.devicePixelRatio || 1), k = W / v.w, px = Math.round(W * dpr), style = getComputedStyle(cv), col = n => style.getPropertyValue(n).trim();
   if(cv.width !== px) cv.width = cv.height = px;
-  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const col = n => css(cv, n), X = x => (x - d.center[0]) * k + W / 2, Y = y => W / 2 - (y - d.center[1]) * k;
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = true;
+  const X = x => (x - v.x) * k + W / 2, Y = y => W / 2 - (y - v.y) * k, [cx, cy] = d.center;
+  const seen = b => X(b[2]) > 0 && X(b[0]) < W && Y(b[1]) > 0 && Y(b[3]) < W;
   g.fillStyle = col('--bg'); g.fillRect(0, 0, W, W);
-  shapes = shapes || { b: BORDERS.map(unpack), l: LAKES.map(unpack) };
-  const path = (pts, close) => { g.beginPath(); pts.forEach((p, j) => j ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); if(close) g.closePath(); };
-  g.fillStyle = col('--lake'); shapes.l.forEach(p => { path(p, true); g.fill(); });
-  // Drei Bilder (1 Punkt = 1 km), weich vergrößert: wahrscheinlich, möglich, keine Daten
-  const cls = [1, 2, 3, 4, 5].map(n => rgb(col('--rain' + n))), none = rgb(col('--line'));
-  const layer = (want, paint) => {
-    const im = new ImageData(NN, NN); let used = false;
-    for(let j = 0; j < f.kind.length; j++) if(f.kind[j] === want){ const q = paint(j); im.data.set([q[0], q[1], q[2], want === 255 ? 255 : 225], j * 4); used = true; }
-    if(!used) return null;
-    const s = sheet(NN); s.getContext('2d').putImageData(im, 0, 0);
-    const o = sheet(px), x = o.getContext('2d'); x.imageSmoothingEnabled = true; const e = px / VIEW; x.drawImage(s, -e, -e, NN * e, NN * e); return o;
-  };
-  const shade = j => { let s = 0; while(s < 4 && f.mm[j] >= STEPS[s + 1]) s++; return cls[s]; };
-  const put = o => { if(o) g.drawImage(o, 0, 0, W, W); };
-  put(layer(255, () => none));
-  const maybe = layer(1, shade);
-  if(maybe){                                            // schräge Streifen ausschneiden
-    const x = maybe.getContext('2d'), st = 7 * dpr; x.globalCompositeOperation = 'destination-out'; x.lineWidth = st * 0.5; x.beginPath();
-    for(let a = -px; a < px; a += st){ x.moveTo(a, px); x.lineTo(a + px, 0); } x.stroke(); put(maybe);
+  shapes = shapes || outline();
+  // Ufer abgerundet: Die Vorlage hat nur alle 2 km einen Punkt
+  g.fillStyle = col('--lake'); shapes.l.forEach(({ p, box }) => { if(!seen(box)) return; g.beginPath(); p.forEach((a, j) => { const b = p[(j + 1) % p.length], x = X((a[0] + b[0]) / 2), y = Y((a[1] + b[1]) / 2); j ? g.quadraticCurveTo(X(a[0]), Y(a[1]), x, y) : g.moveTo(x, y); }); g.quadraticCurveTo(X(p[0][0]), Y(p[0][1]), X((p[0][0] + p[1][0]) / 2), Y((p[0][1] + p[1][1]) / 2)); g.fill(); });
+  // Drei Bilder, weich vergrößert: keine Daten, möglich, wahrscheinlich
+  const out = beyond(d, v) > 0, pic = pictures(d, i, !!(out && d.wide), col), side = pic.n * k, left = X(cx - pic.n / 2), top = Y(cy + pic.n / 2), on = kind => shows(pic, d.center, v, kind), none = !!pic.none && on(255);
+  if(none) g.drawImage(pic.none, left, top, side, side);
+  if(out && !d.wide){ g.beginPath(); g.rect(0, 0, W, W); g.rect(X(cx - NN / 2), Y(cy + NN / 2), NN * k, NN * k); g.fillStyle = col('--line'); g.fill('evenodd'); }   // Umkreis noch nicht geladen
+  if(pic.maybe && on(1)){                                        // schräge Streifen ausschneiden; sie wandern mit der Karte mit
+    if(!spare || spare.width !== px) spare = sheet(px);
+    const x = spare.getContext('2d'), st = 7 * dpr, o = ((X(cx) + Y(cy)) * dpr % st + st) % st; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, px, px); x.drawImage(pic.maybe, left * dpr, top * dpr, side * dpr, side * dpr);
+    x.globalCompositeOperation = 'destination-out'; x.lineWidth = st * 0.5; x.beginPath(); for(let a = o - px - st; a < px; a += st){ x.moveTo(a, px); x.lineTo(a + px, 0); } x.stroke(); g.drawImage(spare, 0, 0, W, W);
   }
-  put(layer(2, shade));
-  g.strokeStyle = col('--muted'); g.lineWidth = 1.2; g.lineJoin = 'round'; shapes.b.forEach(p => { path(p); g.stroke(); });
-  // Orte: der gewählte zuerst, weitere nur mit genug Abstand
-  g.font = '700 12px "Atkinson Hyperlegible",sans-serif'; g.textBaseline = 'middle';
-  const used = [], ink = col('--ink'), halo = col('--surface');
-  const mark = (p, main) => {
-    const q = main ? d.center : project(p.lat, p.lon), x = X(q[0]), y = Y(q[1]), tw = g.measureText(p.name).width;
-    if(x < 6 || y < 12 || x > W - 6 || y > W - 12) return;
-    const left = x + tw + 12 > W, b = [left ? x - tw - 10 : x - 6, y - 12, left ? x + 6 : x + tw + 10, y + 12];
-    if(b[0] < 0 || (!main && used.some(u => b[0] < u[2] + 6 && b[2] > u[0] - 6 && b[1] < u[3] + 10 && b[3] > u[1] - 10))) return;
-    used.push(b); g.beginPath(); g.arc(x, y, main ? 5 : 2.5, 0, 7); g.fillStyle = ink; g.fill();
+  if(pic.sure && on(2)) g.drawImage(pic.sure, left, top, side, side);
+  g.strokeStyle = col('--muted'); g.lineWidth = 1.2; g.lineJoin = 'round'; shapes.b.forEach(({ p, box }) => { if(!seen(box)) return; g.beginPath(); p.forEach((q, j) => j ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1]))); g.stroke(); });
+  // Orte: der gewählte zuerst, dann die wichtigsten Städte, soweit Platz ist. Beim Vergrößern kommen kleinere dazu.
+  const fz = parseFloat(style.fontSize) || 12; g.font = '700 ' + fz + 'px "Atkinson Hyperlegible",sans-serif'; g.textBaseline = 'middle';                 // wächst mit der Schriftgröße am Handy
+  const used = keep.map(b => ({ b, gap: 0 })), ink = col('--ink'), halo = col('--surface'), many = keep.length + Math.round(W / fz / 2.1);
+  const mark = (name, q, main) => {
+    const x = X(q[0]), y = Y(q[1]); if(x < 6 || y < fz || x > W - 6 || y > W - fz) return;
+    const tw = g.measureText(name).width, flip = x + tw + 12 > W, b = [flip ? x - tw - 10 : x - 6, y - fz, flip ? x + 6 : x + tw + 10, y + fz];
+    if(!main && (b[0] < 0 || used.some(u => b[0] < u.b[2] + 6 && b[2] > u.b[0] - 6 && b[1] < u.b[3] + u.gap && b[3] > u.b[1] - u.gap))) return;
+    used.push({ b, gap: 10 }); g.beginPath(); g.arc(x, y, main ? 5 : 2.5, 0, 7); g.fillStyle = ink; g.fill();
     if(main){ g.lineWidth = 2; g.strokeStyle = halo; g.stroke(); }
-    g.lineWidth = 3; g.strokeStyle = halo; g.textAlign = left ? 'right' : 'left'; const tx = left ? x - 8 : x + 8;
-    g.strokeText(p.name, tx, y); g.fillText(p.name, tx, y);
+    g.lineWidth = 3; g.strokeStyle = halo; g.textAlign = flip ? 'right' : 'left'; const tx = flip ? x - 8 : x + 8;
+    g.strokeText(name, tx, y); g.fillText(name, tx, y);
   };
-  mark(place, true); places.forEach(p => { if(p.id !== place.id && p.id !== 'gps' && used.length < 9) mark(p, false); });
-  const s = 20 * k; g.fillStyle = ink; g.fillRect(10, W - 12, s, 2); g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = halo; g.strokeText('20 km', 10, W - 22); g.fillText('20 km', 10, W - 22);
+  // Maßstab unten links: Dort steht auch kein Ortsname
+  const km = [100, 50, 20, 10, 5].find(n => n <= v.w * 0.3) || 5; used.push({ b: [0, W - 20 - fz, 14 + km * k, W], gap: 0 });
+  mark(place.name, d.center, true); for(const t of shapes.t){ if(used.length > many) break; if(place.id === 'gps' || Math.hypot(t.q[0] - cx, t.q[1] - cy) > 2.5) mark(t.name, t.q, false); }
+  g.fillStyle = ink; g.fillRect(10, W - 12, km * k, 2); g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = halo; g.strokeText(km + ' km', 10, W - 15 - fz / 2); g.fillText(km + ' km', 10, W - 15 - fz / 2);
+  return none || (out && !d.wide);
 }

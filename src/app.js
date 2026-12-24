@@ -422,7 +422,7 @@ const VIEWS = {
   allergie: () => renderAllergy(), copd: () => renderCopd(), asthma: () => renderAsthma(),
   atmen: () => { renderEx(); if(!running) renderHint('atmen', 'Lust auf eine längere Atempause?'); } };
 const TITLES = { heute:'Luft, Pollen und Wetter heute', wetter:'Wetter und Regenradar', allergie:'Pollen-Check bei Allergie', atmen:'Geführte Atemübungen', copd:'Tageshinweise bei COPD', asthma:'Tageshinweise bei Asthma' };
-const WX = initWeather({ place: curPlace, places: () => PLACES, go: v => go(v) });
+const WX = initWeather({ place: curPlace, go: v => go(v) });
 let view = '';
 const stale = new Set(Object.keys(VIEWS));
 const paint = () => { if(stale.delete(view)) VIEWS[view](); };
