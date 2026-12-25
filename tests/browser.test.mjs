@@ -185,6 +185,20 @@ test('Regenkarte in der App-Version: Umkreis lädt nicht → Hinweis und „Noch
   assert.deepEqual(p.maps.slice(before).sort(), [95, 97, 97], 'holt nur den fehlenden Teil'); assert.deepEqual(p.errors, []); await p.close();
 });
 const $none = p => p.$('n') + '.textContent === ""';
+test('Der eigene Ort fällt auf: oben, in der Liste und auf der Regenkarte dasselbe Schild', opt, async () => {
+  const p = await openMap({ width: 320, height: 568 }), rgb = t => t.match(/[\d.]+/g).slice(0, 3).map(Number), same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 14);
+  const look = sel => p.eval('(() => { const s = getComputedStyle(document.querySelector(' + JSON.stringify(sel) + ')); return [s.backgroundColor, s.color].join(" / "); })()'), ink = rgb(await p.eval('getComputedStyle(document.body).color')), top = await look('#place-btn');
+  assert.deepEqual(rgb(top), ink, 'oben: dunkles Schild mit heller Schrift');
+  const h = await p.eval('parseFloat(getComputedStyle(' + p.$('c') + ').fontSize) * 1.15 * 1.8 / ' + p.$('c') + '.clientWidth');                                  // Höhe des Schilds, als Teil der Kartenbreite
+  const spots = async () => Promise.all([[0, 0], [0, -0.2], [-0.4, 0], [0, -0.4]].map(async ([x, y]) => same(await p.color(0.5 + x * h, 0.5 + y * h), ink)));
+  assert.deepEqual(await spots(), [true, false, true, true], 'Karte: Punkt am Ort, rundherum das Fenster zum Regen, dann das Schild'); await p.tap('in'); assert.deepEqual(await spots(), [true, false, true, true], 'auch vergrößert');
+  await p.eval('document.getElementById("place-btn").click()'); await p.eval('document.querySelector(\'#place-list [data-id="kleinwalsertal"]\').click()'); await p.until('document.getElementById("place-label").textContent === "Riezlern (Kleinwalsertal)"', 'anderer Ort');
+  assert.equal(await p.eval('(() => { const l = document.getElementById("place-label"); return l.scrollWidth <= l.clientWidth && document.documentElement.scrollWidth <= innerWidth; })()'), true, 'langer Name ganz zu lesen');
+  await p.eval('document.getElementById("place-btn").click()'); await p.eval('document.querySelector(\'#place-list [data-id="zuerich"]\').click()'); await p.until('document.getElementById("place-label").textContent === "Zürich"', 'Ort weit unten in der Liste');
+  await p.eval('document.getElementById("place-btn").click()'); const on = '#place-list [aria-pressed="true"]'; assert.equal(await look(on), top, 'Liste: gleiches Schild'); assert.equal(await p.eval('document.querySelectorAll(\'' + on + '\').length'), 1);
+  assert.equal(await p.eval('(() => { const l = document.getElementById("place-list").getBoundingClientRect(), r = document.querySelector(\'' + on + '\').getBoundingClientRect(); return r.height >= 43.5 && r.top >= l.top && r.bottom <= l.bottom; })()'), true, 'gewählter Ort ist beim Öffnen gleich zu sehen');
+  assert.deepEqual(p.errors, []); await p.close();
+});
 test('Programm nicht ladbar: Hinweis statt leerer Seite', opt, async () => {
   const p = await visit({ noApp: true }); await p.goto(base); await p.until('document.getElementById("load-error").offsetParent !== null', 'Hinweis mit „Nochmals versuchen“');
   assert.equal(await p.eval('document.getElementById("app").offsetParent === null'), true, 'leeres Gerüst ist ausgeblendet'); await p.close();

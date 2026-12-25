@@ -193,21 +193,35 @@ export function drawRadar(cv, d, i, v, place, keep = []){
   }
   if(pic.sure && on(2)) g.drawImage(pic.sure, left, top, side, side);
   g.strokeStyle = col('--muted'); g.lineWidth = 1.2; g.lineJoin = 'round'; shapes.b.forEach(({ p, box }) => { if(!seen(box)) return; g.beginPath(); p.forEach((q, j) => j ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1]))); g.stroke(); });
-  // Orte: der gewählte zuerst, dann die wichtigsten Städte, soweit Platz ist. Beim Vergrößern kommen kleinere dazu.
-  const fz = parseFloat(style.fontSize) || 12; g.font = '700 ' + fz + 'px "Atkinson Hyperlegible",sans-serif'; g.textBaseline = 'middle';                 // wächst mit der Schriftgröße am Handy
+  // Orte: der eigene zuerst, dann die wichtigsten Städte, soweit Platz ist. Beim Vergrößern kommen kleinere dazu.
+  const fz = parseFloat(style.fontSize) || 12; g.textBaseline = 'middle';                 // wächst mit der Schriftgröße am Handy
   const used = keep.map(b => ({ b, gap: 0 })), ink = col('--ink'), halo = col('--surface'), many = keep.length + Math.round(W / fz / 2.1);
-  const mark = (name, q, main) => {
+  const font = px => { g.font = '700 ' + px + 'px "Atkinson Hyperlegible",sans-serif'; };
+  /** Der eigene Ort: Schild in umgekehrten Farben. Das runde Fenster darin liegt genau am Ort und zeigt, ob es dort regnet.
+      Passt der Name weder rechts noch links davon hin, steht er darunter. */
+  const own = () => {
+    const x = X(cx), y = Y(cy); if(x < 0 || y < 0 || x > W || y > W) return;
+    const name = place.name.replace(/ \(.*/, ''), size = () => g.measureText(name).width + f * 2.5; let f = fz * 1.15; font(f); f *= Math.min(1, (W - 6) / size()); font(f);
+    const w = size(), h = f * 1.8, r = h / 2, eye = h * 0.28, right = x - r + w < W - 3, left = !right && x + r - w > 3, side = right || left;
+    const a = right ? x - r : left ? x + r - w : Math.max(3, Math.min(W - 3 - w, x - w / 2)), t = side ? y - r : y + h * 0.35, full = new Path2D(), hole = new Path2D();
+    full.arc(a + r, t + r, r, Math.PI / 2, Math.PI * 1.5); full.arc(a + w - r, t + r, r, -Math.PI / 2, Math.PI / 2); full.closePath(); if(!side){ full.moveTo(x + r, y); full.arc(x, y, r, 0, 7); }
+    hole.rect(0, 0, W, W); hole.moveTo(x + eye, y); hole.arc(x, y, eye, 0, 7);
+    g.save(); g.clip(hole, 'evenodd'); g.lineWidth = 5; g.strokeStyle = halo; g.stroke(full); g.fillStyle = ink; g.fill(full); g.restore();
+    g.beginPath(); g.arc(x, y, eye, 0, 7); g.lineWidth = 2; g.strokeStyle = halo; g.stroke(); g.beginPath(); g.arc(x, y, eye * 0.36, 0, 7); g.stroke(); g.fillStyle = ink; g.fill();
+    g.fillStyle = halo; g.textAlign = side ? 'left' : 'center'; g.fillText(name, right ? x + h * 0.44 : left ? a + h * 0.46 : a + w / 2, t + r + f * 0.04);
+    used.push({ b: [Math.min(a, x - r) - 3, y - r - 3, Math.max(a + w, x + r) + 3, t + h + 3], gap: 2 }); font(fz);
+  };
+  const mark = (name, q) => {
     const x = X(q[0]), y = Y(q[1]); if(x < 6 || y < fz || x > W - 6 || y > W - fz) return;
     const tw = g.measureText(name).width, flip = x + tw + 12 > W, b = [flip ? x - tw - 10 : x - 6, y - fz, flip ? x + 6 : x + tw + 10, y + fz];
-    if(!main && (b[0] < 0 || used.some(u => b[0] < u.b[2] + 6 && b[2] > u.b[0] - 6 && b[1] < u.b[3] + u.gap && b[3] > u.b[1] - u.gap))) return;
-    used.push({ b, gap: 10 }); g.beginPath(); g.arc(x, y, main ? 5 : 2.5, 0, 7); g.fillStyle = ink; g.fill();
-    if(main){ g.lineWidth = 2; g.strokeStyle = halo; g.stroke(); }
+    if(b[0] < 0 || used.some(u => b[0] < u.b[2] + 6 && b[2] > u.b[0] - 6 && b[1] < u.b[3] + u.gap && b[3] > u.b[1] - u.gap)) return;
+    used.push({ b, gap: 10 }); g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fillStyle = ink; g.fill();
     g.lineWidth = 3; g.strokeStyle = halo; g.textAlign = flip ? 'right' : 'left'; const tx = flip ? x - 8 : x + 8;
     g.strokeText(name, tx, y); g.fillText(name, tx, y);
   };
   // Maßstab unten links: Dort steht auch kein Ortsname
   const km = [100, 50, 20, 10, 5].find(n => n <= v.w * 0.3) || 5; used.push({ b: [0, W - 20 - fz, 14 + km * k, W], gap: 0 });
-  mark(place.name, d.center, true); for(const t of shapes.t){ if(used.length > many) break; if(place.id === 'gps' || Math.hypot(t.q[0] - cx, t.q[1] - cy) > 2.5) mark(t.name, t.q, false); }
-  g.fillStyle = ink; g.fillRect(10, W - 12, km * k, 2); g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = halo; g.strokeText(km + ' km', 10, W - 15 - fz / 2); g.fillText(km + ' km', 10, W - 15 - fz / 2);
+  font(fz); g.fillStyle = ink; g.fillRect(10, W - 12, km * k, 2); g.textAlign = 'left'; g.lineWidth = 3; g.strokeStyle = halo; g.strokeText(km + ' km', 10, W - 15 - fz / 2); g.fillText(km + ' km', 10, W - 15 - fz / 2);
+  own(); for(const t of shapes.t){ if(used.length > many) break; if(place.id === 'gps' || Math.hypot(t.q[0] - cx, t.q[1] - cy) > 2.5) mark(t.name, t.q); }
   return none || (out && !d.wide);
 }

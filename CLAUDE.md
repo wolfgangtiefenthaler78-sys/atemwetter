@@ -99,6 +99,10 @@ das Logo erscheint nur, wenn der Partnername „MAYOKA“ enthält.
 **Farbe sparsam** (Wunsch von Wolfgang, „zu bunt“): Partner-Elemente sichtbar nur in Orange (kein Orange-Blau-Streifen, neutraler Hintergrund).
 Ampelfarben nur, wo sie etwas aussagen: auf der Skala nur die heutige Stufe kräftig, die anderen blass; farbige Randstreifen nur bei Warnung (rot).
 
+**Der eigene Ort fällt auf** (Wunsch von Wolfgang): Standort oder gewählter Ort steht oben, in der Ortsliste und auf der Regenkarte als dasselbe Schild in umgekehrten Farben
+(`--ink` als Fläche, `--surface` als Schrift); sonst sieht nichts so aus. Auf der Karte liegt das runde Fenster im Schild genau am Ort und zeigt, ob es dort regnet.
+Geprüft und verworfen: Rot (wirkt auf einer Wetterkarte wie eine Warnung), Blau (geht im Regen unter), Nadel mit Fahne (verdeckt Nachbarorte wie Bregenz).
+
 **Alles sichtbar und bedienbar** (Wunsch von Wolfgang): keine abgeschnittenen Reiter oder Knöpfe, kein seitliches Wischen; Reiter am Handy in zwei Dreierreihen;
 Knöpfe mindestens 44 px hoch. Nach Änderungen auch mit großer Handy-Schrift (130 %) und 320 px Breite prüfen.
 

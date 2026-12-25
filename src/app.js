@@ -600,17 +600,20 @@ async function setPlace(id, auto){
 }
 // Suche ohne Rücksicht auf Punkte, Bindestriche und Umlaute: „st gallen“, „goetzis“ und „gotzis“ finden den Ort
 const plain = s => s.toLowerCase().replace(/ß/g,'ss').normalize('NFD').replace(/[^a-z0-9]/g,''), spell = s => plain(s.toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue'));
+const PIN = $('place-btn').querySelector('.pin').outerHTML;   // dieselbe Nadel wie oben
 function renderPlaces(){
   const q = plain($('place-search').value), groups = {};
   PLACES.filter(p => !q || [p.name, p.region || ''].some(s => plain(s).includes(q) || spell(s).includes(q))).forEach(p => { const r = p.region || 'Orte'; (groups[r] = groups[r] || []).push(p); });
-  $('place-list').innerHTML = Object.keys(groups).map(g => '<div class="place-group"><div class="eyebrow">'+esc(g)+'</div><div class="chips">'+groups[g].map(p => '<button class="chip" type="button" data-id="'+esc(p.id)+'" aria-pressed="'+(p.id===placeId)+'">'+esc(p.name)+'</button>').join('')+'</div></div>').join('') || '<p class="muted">Kein Ort gefunden. Versuche einen größeren Ort in der Nähe.</p>';
+  $('place-list').innerHTML = Object.keys(groups).map(g => '<div class="place-group"><div class="eyebrow">'+esc(g)+'</div><div class="chips">'+groups[g].map(p => '<button class="chip" type="button" data-id="'+esc(p.id)+'" aria-pressed="'+(p.id===placeId)+'">'+(p.id===placeId ? PIN : '')+esc(p.name)+'</button>').join('')+'</div></div>').join('') || '<p class="muted">Kein Ort gefunden. Versuche einen größeren Ort in der Nähe.</p>';
 }
 $('place-list').addEventListener('click', async e => { const b = e.target.closest('.chip'); if(!b) return;
   if($('auto-loc').checked){ $('auto-loc').checked = false; LS.set('aw-auto', null); $('auto-status').className = 'status'; $('auto-status').textContent = 'Automatik ausgeschaltet, weil du einen Ort gewählt hast.'; }
   if(b.dataset.id === placeId || await setPlace(b.dataset.id)) closePicker(); });
 $('place-search').addEventListener('input', renderPlaces);
+/** Die Liste ist lang: gleich beim Öffnen dorthin rollen, wo der gewählte Ort steht */
+function showChosen(){ const l = $('place-list'), on = l.querySelector('[aria-pressed="true"]'); if(on) l.scrollTop = on.offsetTop - l.offsetTop - (l.clientHeight - on.offsetHeight) / 2; }
 // Am Handy nicht gleich die Tastatur öffnen: Sie würde die Standort-Suche und die Liste verdecken
-function openPicker(){ $('picker').hidden = false; $('place-btn').setAttribute('aria-expanded','true'); $('place-search').value = ''; $('place-status').textContent = ''; renderPlaces(); (matchMedia('(pointer: fine)').matches ? $('place-search') : $('picker')).focus({ preventScroll: true }); }
+function openPicker(){ $('picker').hidden = false; $('place-btn').setAttribute('aria-expanded','true'); $('place-search').value = ''; $('place-status').textContent = ''; renderPlaces(); showChosen(); (matchMedia('(pointer: fine)').matches ? $('place-search') : $('picker')).focus({ preventScroll: true }); }
 function closePicker(){ if($('picker').hidden) return; const inside = $('picker').contains(document.activeElement); $('picker').hidden = true; $('place-btn').setAttribute('aria-expanded','false'); if(inside) $('place-btn').focus({ preventScroll: true }); }
 $('place-btn').addEventListener('click', () => $('picker').hidden ? openPicker() : closePicker());
 $('picker-close').addEventListener('click', closePicker);
