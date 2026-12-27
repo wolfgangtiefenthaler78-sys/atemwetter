@@ -146,6 +146,11 @@ export function initWeather({ place, go, onAir }){
     const a = wKey === keyOf(place()) ? w.air : null;
     return a && (a.live || w.outNow || !busy) ? a : busy ? undefined : null;
   }
+  /** Stunden ab jetzt. undefined: Vorhersage oder Regen der nächsten Stunden kommen noch. Der Ersatz (DWD, ohne Kurzfrist) gilt erst, wenn sie ausfallen; sonst würde eine Empfehlung vor den Augen wechseln. */
+  function hours(){
+    const h = wKey === keyOf(place()) ? w.hours : [];
+    return busy && (!h.length || h[0].far || (!w.rain && !w.outNow)) ? undefined : h;
+  }
 
-  return { air, update: () => update(), setOpen(v){ if(v === open) return; open = v; if(v) update(); else if(map) map.stop(); } };   // Auffrischen beim Zurückkehren: src/app.js
+  return { air, hours, update: () => update(), setOpen(v){ if(v === open) return; open = v; if(v) update(); else if(map) map.stop(); } };   // Auffrischen beim Zurückkehren: src/app.js
 }

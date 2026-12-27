@@ -52,7 +52,7 @@ a{color:var(--accent);overflow-wrap:anywhere}
 button,input,textarea,select{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .wrap{max-width:720px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px;display:flex;flex-direction:column;gap:28px}
-/* Kopf: Name und Ort in einer Zeile, darunter alle sechs Ansichten in einer Zeile */
+/* Kopf: Name und Ort in einer Zeile, darunter alle sieben Ansichten in einer Zeile */
 header.top{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap;line-height:1.1}
 .brand b{font-family:var(--font-display);font-weight:700;font-size:1.45rem;letter-spacing:-.01em}
@@ -106,11 +106,29 @@ p{margin:0}
 .note{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;gap:8px}
 /* Farbstreifen nur noch als Warnung (rot), sonst ruhig */
 .note.inv-stark{border-left:5px solid var(--q6)}
-.note.wait{min-height:10.5rem}
-.days{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.day{border:1px solid var(--line);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
-.day .d{font-weight:700}
-.day .q{display:flex;align-items:center;gap:6px;font-size:.92rem}
+.note.wait{min-height:12rem}
+/* Zeile zum Aufklappen: Sichtbar steht das Wichtigste, Einzelheiten erst nach dem Antippen */
+.fold{border-top:1px solid var(--line)} #inv-more{margin:4px 0 -12px}
+.fold summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:8px 0;cursor:pointer;color:var(--accent);font-weight:700}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.fold[open] summary svg{transform:rotate(180deg)}
+main > .fold,.howto .fold{border-bottom:1px solid var(--line)} main > .fold[open],.block > .fold[open],.howto .fold[open]{padding-bottom:14px}
+.block > .rows + .fold,.rows > .fold{border-top:0} .rows > .fold{border-bottom:1px solid var(--line)} .rows > .fold > .row:last-child{border-bottom:0} .fold > .rows{margin-bottom:10px}
+.fold > p{margin:0 0 8px} main > .fold > p,.howto .fold > p{font-size:.95rem} .fold p.src{font-size:.85rem;color:var(--muted)} .small{font-size:.85rem}
+/* Zeile, die zu einer Übung oder in eine andere Ansicht führt */
+.go-list{display:flex;flex-direction:column;border-top:1px solid var(--line)} .go-list:empty{display:none} .rows + .go-list{border-top:0;margin-top:-12px}
+.go-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.go-row b{display:block;color:var(--accent)} .go-row small{display:block;font-size:.88rem;color:var(--muted)} .go-row:hover b{text-decoration:underline;text-underline-offset:3px}
+.go-row svg{flex:none;width:20px;height:20px;fill:none;stroke:var(--accent);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.how{margin:0;display:flex;flex-direction:column;border-top:1px solid var(--line)} .how > div{padding:10px 0;border-bottom:1px solid var(--line)} .how dt{font-weight:700} .how dd{margin:0;color:var(--muted);font-size:.95rem}
+#inv-body{display:flex;flex-direction:column;gap:14px} #inv-body h3{font-size:1rem;margin:0 0 2px} #inv-body p{margin:0} #inv-num{margin:14px 0 12px}
+/* Böen je Stunde: ein Balken je Stunde, die beste Zeit zum Lüften in kräftiger Farbe */
+.gusts{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:3px;margin-top:8px}
+.gusts span{display:flex;flex-direction:column;align-items:center;font:.78rem/1.3 'IBM Plex Mono',monospace;color:var(--muted)}
+.gusts em{width:100%;height:calc(80px * var(--top) + 1.3em);display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-style:normal;border-bottom:1px solid var(--line)}
+.gusts i{flex:none;width:100%;height:calc(80px * var(--v));border-radius:4px 4px 0 0;background:var(--accent);opacity:.3} .gusts .on i{opacity:1}
+.gusts small{min-height:1.3em;font-size:inherit;margin-top:3px} .gusts .on{color:var(--ink)}
 .spark svg{width:100%;height:auto;display:block}
 .tip{display:flex;flex-direction:column;gap:6px}
 .tip h2{font-size:1.35rem}
@@ -131,8 +149,18 @@ footer.foot{font-size:.82rem;color:var(--muted);display:flex;flex-direction:colu
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--surface);padding:8px 14px;border-radius:999px;cursor:pointer;font-weight:700}
 .chip[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
-.breath{display:flex;flex-direction:column;align-items:center;gap:18px;padding-block:8px}
-.orb-box{width:min(78vw,300px);aspect-ratio:1;max-width:100%;position:relative;display:grid;place-items:center}
+.h-small{font-size:1.5rem}
+/* Wofür üben? Vier gleich breite Felder in einer Zeile; passt das bei großer Schrift nicht, zwei Reihen zu zwei */
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(clamp(23%,(17em - 100%)*999,40%),1fr));gap:3px;padding:3px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.seg button{min-height:44px;padding:6px 4px;border:0;border-radius:11px;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer} .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.ex-grid{display:flex;flex-direction:column;gap:16px} .ex-c{gap:10px} .ex-c h3{font-size:1.05rem;margin:0} .ex-grid p{margin:0} #ex-warn{font-weight:700} .ex-c .fold{margin-top:6px} .fold[open] + .go-list,.howto .fold + .go-list{border-top:0;margin-top:-10px}
+.breath{display:flex;flex-direction:column;align-items:center;gap:12px;padding-block:4px}
+.breath #remain:empty{display:none}
+/* Einschlaf-Atmung: schwarzer Bildschirm ohne Zahlen, nur ein schwacher Kreis */
+.night,.night body{overflow:hidden}
+.night #breath{position:fixed;inset:0;z-index:40;background:#000;color:#8a7f73;justify-content:center;gap:40px;padding:24px;outline:0}
+.night #breath :is(label,select,#count,#remain){display:none} .night .orb-ring{border-color:#2a2521} .night .orb{background:#3a2c20} .night .orb-text b{font-weight:500} .night #start{background:none;border:1px solid #4a423a;color:#a89c8f}
+.orb-box{width:min(62vw,250px);aspect-ratio:1;max-width:100%;position:relative;display:grid;place-items:center}
 .orb-ring{position:absolute;inset:0;border-radius:50%;border:2px dashed var(--line)}
 .orb{width:100%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--surface),var(--accent-soft) 45%,var(--accent) 100%);transform:scale(.55);transition-property:transform;transition-timing-function:ease-in-out}
 .orb-text{position:absolute;text-align:center;display:flex;flex-direction:column;gap:2px}
@@ -142,8 +170,6 @@ footer.foot{font-size:.82rem;color:var(--muted);display:flex;flex-direction:colu
 .controls select{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:9px 14px}
 .howto{display:flex;flex-direction:column;gap:6px}
 .howto ol{margin:0;padding-left:1.2em}
-.evidence{border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:6px;font-size:.92rem}
-.badge{display:inline-block;align-self:flex-start;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--ink)}
 
 /* Dashboard */
 .dash{position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:20;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -181,8 +207,12 @@ table.codes td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-alig
 .place-group .chips{gap:6px}
 .place-list .chip[aria-pressed="true"]{display:inline-flex;align-items:center;gap:6px;border-color:var(--ink);background:var(--ink);color:var(--surface)}
 .al-table tbody th{font-size:inherit;font-weight:400;letter-spacing:0;text-transform:none;color:inherit;padding:8px 4px}
-.al-table .cal-jump{border:0;background:none;padding:2px 0;margin:-8px 0;min-height:44px;color:inherit;cursor:pointer;text-align:left;display:inline-flex;align-items:center;gap:6px;font:inherit}
-.al-table .cal-jump:hover b{text-decoration:underline;text-underline-offset:3px}
+.fold small{display:block;font-size:.85rem;font-weight:400;color:var(--muted)}
+#v-allergie .fold{border-bottom:1px solid var(--line)} #v-allergie .fold+.fold{border-top:0} #v-allergie .fold[open]{padding-bottom:14px}
+#v-allergie h3{font-size:1.02rem;margin:0} #v-allergie :is(.al-group,.fold)>p{margin:0;font-size:.88rem} #al-more .al-group{margin-top:12px}
+.cal-list{list-style:none;margin:0 0 8px;padding:0}
+.cal-jump{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:4px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.cal-jump:hover b{text-decoration:underline;text-underline-offset:3px}
 .season .s-row.flash{box-shadow:0 0 0 3px var(--accent);transition:box-shadow .4s}
 .al-table .lv{display:inline-flex;align-items:center;gap:6px}
 /* Am Handy: Art in einer eigenen Zeile, darunter die Tage nebeneinander. So ist alles ohne seitliches Wischen zu sehen. */
@@ -207,7 +237,6 @@ table.codes td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-alig
 .al-groups{display:flex;flex-direction:column;gap:12px}
 .al-group{display:flex;flex-direction:column;gap:6px}
 .tag{display:inline-block;font-size:.7rem;font-weight:700;letter-spacing:.02em;line-height:1.3;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--muted);vertical-align:2px;white-space:nowrap}
-.tag-v{border-color:var(--accent);color:var(--accent)}
 .sd-pot{margin:0;font-size:.9rem}
 .season .s-row{border-radius:10px}
 .season .s-row.active{background:var(--accent-soft)}
@@ -218,10 +247,10 @@ table.codes td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-alig
 .season .s-head b{min-width:5.5em}
 .season .s-per{font-family:var(--font-data);font-size:.85rem;color:var(--muted)}
 .season .s-right{margin-left:auto;display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
-.season .s-st{font-size:.82rem;font-weight:700;color:var(--muted)}
-.season .s-st.on,.season .s-st.peak{color:var(--ink)}
-.season .s-st.on::before,.season .s-st.peak::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:1px}
-.season .s-st.peak::before{background:var(--q6)}
+.s-st{font-size:.82rem;font-weight:700;color:var(--muted)}
+.s-st.on,.s-st.peak{color:var(--ink)}
+.s-st.on::before,.s-st.peak::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:1px}
+.s-st.peak::before{background:var(--q6)}
 .season .s-chev{width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg) translateY(-2px);flex:none}
 .season .s-btn[aria-expanded="true"] .s-chev{transform:rotate(-135deg) translateY(-2px)}
 .season .s-bar{display:grid}
@@ -252,17 +281,23 @@ table.codes td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-alig
 .season .cell.now{box-shadow:0 0 0 2px var(--ink)}
 .season .s-axis{padding:0 10px;margin-top:0;text-align:center;font-family:var(--font-data);font-size:.72rem;color:var(--muted)}
 .season .s-axis .now{color:var(--ink);font-weight:700}
-/* Handy und Tablet: Symbol mit Wort darunter, alle sechs in einer Zeile. Passt das bei sehr großer Schrift nicht, werden es zwei Reihen zu drei.
+/* Handy und Tablet: Symbol mit Wort darunter, alle sieben in einer Zeile. Passt das bei großer Schrift nicht, werden es zwei Reihen mit vier und drei.
    Nichts wird abgeschnitten, niemand muss seitlich wischen. */
 @media (max-width:959px){
   .wrap{padding-top:10px;gap:20px}
   .brand{width:100%;justify-content:space-between}
   nav.tabs{width:100%;flex-wrap:wrap;border-radius:18px;padding:3px;gap:2px}
-  nav.tabs > div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;flex:1 1 0;min-width:max-content}
+  nav.tabs > div{flex:4 1 0;min-width:max-content;gap:2px} nav.tabs > div + div{flex-grow:3} nav.tabs button{flex:1 1 auto}
   nav.tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:5px 1px 4px;border-radius:15px;font-size:.8rem;line-height:1.2}
   nav.tabs svg{display:block}
 }
-@media (max-width:359px){.brand b{font-size:1.25rem}.brand{column-gap:8px}.place-btn{font-size:1rem;gap:6px;padding-right:12px}nav.tabs button{font-size:.73rem;letter-spacing:-.01em}}
+@media (max-width:359px){.brand b{font-size:1.25rem}.brand{column-gap:8px}.place-btn{font-size:1rem;gap:6px;padding-right:12px}nav.tabs button{font-size:.72rem;letter-spacing:-.02em}nav.tabs,nav.tabs > div{gap:0}}
+/* Eisbad: Einstellen mit großen Knöpfen, während des Bads eine Uhr, die man auch vom Wasser aus lesen kann */
+.ice-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:26px} .ice-step{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(max-content,4.6rem) 44px;align-items:center;gap:6px;padding:10px 0;border-bottom:1px solid var(--line);font-weight:700} .ice-step small{display:block;font-weight:400;font-size:min(.85rem,15px);color:var(--muted)}
+.ice-step b{text-align:center;font-size:1.5rem;font-weight:500} .ice-step button{height:44px;border-radius:50%;border:1px solid var(--accent);background:none;color:var(--accent);font-size:1.5rem;line-height:1;cursor:pointer} .ice-step button:disabled{opacity:.35}
+#ice-go{min-height:56px;font-size:1.1rem} .ice-over,.ice-own{font-weight:700} .ice-over{color:var(--err)} .ice-own{margin:0;border-left:5px solid var(--q6);padding-left:12px}
+.ice-run{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:14px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line)} .ice-run .num{font-size:min(6.4rem,23vw);line-height:1.1;letter-spacing:-.06em} .ice-run p{margin:0;font-size:1.1rem} .ice-run .eyebrow{font-size:1rem;color:var(--ink)} .ice-run.end{background:var(--ink);color:var(--surface)} .ice-run.end .eyebrow{color:inherit}
+.ice-folds .fold:last-child{border-bottom:1px solid var(--line)} .ice-folds .fold[open]{padding-bottom:14px} .ice-folds .src{margin:4px 0 0} #ice-water-b > p{margin:8px 0 0;font-size:.95rem}
 /* Bedienung mit dem Finger: mindestens 44 px hoch */
 nav.tabs button,.btn,.btn.small,.chip,.place-btn,.controls select,.dtip-hour select,label.f input:not([type=checkbox]){min-height:44px}
 .hint{display:flex;gap:6px 10px;align-items:baseline;flex-wrap:wrap;font-size:.92rem;padding:10px 12px 10px 16px;border-radius:10px;background:var(--surface);color:var(--ink);position:relative;padding-right:48px;width:100%;border:1px solid var(--line);border-left:0;overflow:hidden}
@@ -281,12 +316,11 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn,.controls select,.dtip-hour sel
 .foot-app b{flex-basis:100%;color:var(--ink)}
 .cols{display:flex;flex-direction:column;gap:32px;min-width:0}
 .col{display:flex;flex-direction:column;gap:32px;min-width:0}
-.cols-atmen{gap:24px}
-.cols-atmen .col{gap:20px}
 @media (min-width:960px){
   .wrap{max-width:1120px;padding-block:28px 56px}
   .cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:40px;align-items:start}
-  .cols-atmen{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}
+  .ex-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr;gap:16px 48px} .ex-a,.ex-c{grid-column:1} .ex-b{grid-column:2;grid-row:1/3;align-self:start} .orb-box{width:300px}
+  #v-atmen .seg{max-width:520px} .ice-grid{grid-template-columns:1fr 1fr;gap:48px;align-items:start}
   #v-copd,#v-asthma,#v-allergie{max-width:780px;width:100%;margin-inline:auto}
   #v-heute .hero,#v-atmen > section:first-child{max-width:780px}
   .picker{max-width:780px}
@@ -294,11 +328,12 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn,.controls select,.dtip-hour sel
   header.top{padding-bottom:12px;border-bottom:1px solid var(--line)}
   .verdict h1{font-size:4.6rem}
 }
+@media (min-width:960px) and (max-width:1099px){nav.tabs button{padding-inline:10px}}
 @media (min-width:600px) and (max-width:959px){
   .wrap{max-width:760px}
 }
 @media (prefers-reduced-motion: reduce){.orb{transition:none!important}}
-@media (max-width:480px){.row{grid-template-columns:minmax(0,1fr) auto}.row .meter{grid-column:1/-1;order:3}.days{grid-template-columns:1fr}}
+@media (max-width:480px){.row{grid-template-columns:minmax(0,1fr) auto}.row .meter{grid-column:1/-1;order:3}}
 
 /* Tagestipp */
 .dtip{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;gap:8px}

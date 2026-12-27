@@ -14,9 +14,10 @@ copyFileSync('dist-single/index.html', 'dist/app.html');
 writeFileSync('dist/version.json', JSON.stringify({ version, name: appVersion(), shell: meta.shell || meta.minShell, minShell: meta.minShell, storeUrl: meta.storeUrl, iosStoreUrl: meta.iosStoreUrl || '', apkUrl: meta.apkUrl || '', built: new Date().toISOString() }, null, 2));
 console.log('app.html + version.json', version, appVersion());
 
-// Nur, was die Startseite selbst nennt (Programm, Gestaltung), und die Schriften. Regenradar und Verwaltung erst, wenn jemand sie öffnet.
+// Was die Startseite selbst nennt (Programm, Gestaltung), die Schriften, dazu Atemübungen und Eisbad: Die braucht man auch dort, wo es kein Netz gibt.
+// Regenradar und Verwaltung erst, wenn jemand sie öffnet.
 const page = readFileSync('dist/index.html', 'utf8');
-const files = readdirSync('dist/assets').filter(f => page.includes('assets/' + f) || f.endsWith('.woff2')).map(f => 'assets/' + f);
+const files = readdirSync('dist/assets').filter(f => page.includes('assets/' + f) || f.endsWith('.woff2') || /^(breath|ice)-ui-.*\.js$/.test(f)).map(f => 'assets/' + f);
 const FILES = ['./', ...files, 'manifest.webmanifest', 'favicon.png', 'icon-192.png'];
 await build({ entryPoints: ['src/sw.js'], bundle: true, format: 'iife', minify: true, target: 'es2019', outfile: 'dist/sw.js', logLevel: 'warning',
   define: { __VERSION__: JSON.stringify(sum(page)), __FILES__: JSON.stringify(FILES) } });

@@ -46,11 +46,12 @@
         <button type="button" data-view="heute" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.2 12 4.5l8 6.7"/><path d="M6.2 9.6V19.5h11.6V9.6"/><path d="M10 19.5v-5h4v5"/></svg>Heute</button>
         <button type="button" data-view="wetter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 8.2A3.4 3.4 0 0 1 14 5.6M10.8 1.6v1.6M4.6 4.2l1.1 1.1M17 4.2l-1.1 1.1M2.8 10h1.6"/><path d="M8 19.5h9a3.6 3.6 0 0 0 .4-7.2A5.4 5.4 0 0 0 7.4 13 3.3 3.3 0 0 0 8 19.5Z"/></svg>Wetter</button>
         <button type="button" data-view="allergie"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12.0" cy="3.5" r="2.5"/><circle cx="16.2" cy="6.5" r="2.5"/><circle cx="14.6" cy="11.5" r="2.5"/><circle cx="9.4" cy="11.5" r="2.5"/><circle cx="7.8" cy="6.5" r="2.5"/><path d="M12 14.4V22M12 20.4c.3-2.3 2-3.5 4.6-3.5"/></svg>Allergie</button>
+        <button type="button" data-view="atmen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5h10.7a2.6 2.6 0 1 0-2.5-3.3M3 12.5h15.2a2.6 2.6 0 1 1-2.5 3.3M3 16.5h7.7a2.3 2.3 0 1 1-2.2 3"/></svg>Atmen</button>
       </div>
       <div>
-        <button type="button" data-view="atmen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5h10.7a2.6 2.6 0 1 0-2.5-3.3M3 12.5h15.2a2.6 2.6 0 1 1-2.5 3.3M3 16.5h7.7a2.3 2.3 0 1 1-2.2 3"/></svg>Atmen</button>
         <button type="button" data-view="copd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v7.5l-2.5 2M12 10.5l2.5 2M9.5 7C6.8 7.6 3.7 12.3 3.7 17c0 2.3 1 3.2 2.6 3.2 1.9 0 3.2-1 3.2-3.2ZM14.5 7c2.7.6 5.8 5.3 5.8 10 0 2.3-1 3.2-2.6 3.2-1.9 0-3.2-1-3.2-3.2Z"/></svg>COPD</button>
         <button type="button" data-view="asthma"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.7 8 7.9 3.9a1 1 0 0 1 .8-1.2l4.9-1a1 1 0 0 1 1.2.8l.8 4.1"/><path d="M7 8.3 17.3 6.3l2 10.4a2.2 2.2 0 0 1-1.8 2.6L8.3 21a.8.8 0 0 1-1-.6l-.6-3a.8.8 0 0 1 .7-1l1.2-.3Z"/><path d="M4.2 17.3 3 17.5M4.7 19.9l-1.2.3"/></svg>Asthma</button>
+        <button type="button" data-view="eis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v13M6.4 5.8l11.2 6.4M17.6 5.8 6.4 12.2M9.9 3.6 12 5.7l2.1-2.1"/><path d="M3 18.2c1.5 0 1.5 1.3 3 1.3s1.5-1.3 3-1.3 1.5 1.3 3 1.3 1.5-1.3 3-1.3 1.5 1.3 3 1.3 1.5-1.3 3-1.3"/></svg>Eisbad</button>
       </div>
     </nav>
     <button class="btn ghost small" id="open-dash" type="button" hidden>Verwalten</button>
@@ -111,14 +112,18 @@
     <div class="col">
     <section class="block" aria-labelledby="h-stoffe" data-day>
       <h2 id="h-stoffe">Was heute in der Luft ist</h2>
+      <p id="air-sum"></p>
       <div class="rows" id="pollutants"></div>
-      <p class="muted" style="font-size:.85rem"><span id="air-stand"></span> Der Balken zeigt, wie nah der Wert am Richtwert der Weltgesundheitsorganisation (WHO) liegt. Rot heißt: Der Richtwert ist überschritten.</p>
+      <details class="fold" id="air-more"><summary><span id="air-more-t"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="rows" id="pollutants-ok"></div>
+        <p class="muted small"><span id="air-stand"></span> Der Balken zeigt, wie nah der Wert am Richtwert der Weltgesundheitsorganisation (WHO) liegt. Rot heißt: Der Richtwert ist überschritten.</p>
+      </details>
     </section>
 
     <section class="block" aria-labelledby="h-verlauf" data-day>
       <h2 id="h-verlauf">Luftqualität im Tagesverlauf</h2>
       <div class="spark" id="spark"></div>
-      <div class="days" id="days"></div>
+      <div class="rows" id="days"></div>
     </section>
     </div>
     <div class="col">
@@ -126,7 +131,10 @@
       <div class="eyebrow" id="inv-when">Wind und Luft</div>
       <h2 id="h-inv">Luftaustausch</h2>
       <p id="inv-text"></p>
-      <p class="muted num" id="inv-num" style="font-size:.85rem"></p>
+      <details class="fold" id="inv-more"><summary><span id="inv-best">Genaue Werte</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div id="inv-body"></div>
+        <p class="muted num" id="inv-num" style="font-size:.85rem"></p>
+      </details>
     </section>
     <div class="hint" id="hint-heute" hidden></div>
 
@@ -201,9 +209,11 @@
           <div class="n"><span>0,1</span><span>0,5</span><span>2</span><span>5</span><span>15 mm pro Stunde</span></div>
         </div>
         <div class="wx-leg2"><span><i class="r2"></i>Regen wahrscheinlich (über 50&nbsp;%)</span><span><i class="r2 maybe"></i>Regen möglich (10 bis 50&nbsp;%)</span><span id="wx-map-none" hidden><i class="none"></i>Keine Daten</span></div>
+        <details class="fold" id="wx-map-help"><summary><span>So liest du die Karte</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
         <p class="muted wx-key by-touch">Karte größer oder kleiner: mit + und − oder mit zwei Fingern. Danach kannst du sie mit einem Finger verschieben.</p>
         <p class="muted wx-key by-mouse">Karte größer oder kleiner: mit + und −. Zum Verschieben ziehst du sie mit der Maus. Nach einem Klick auf die Karte geht auch das Mausrad.</p>
         <p class="muted wx-key">Bis 3 Stunden rechnen wir mit Radar und Messwerten. Danach zeigt die Karte die Vorhersage. Schnee zählt wie Regen.</p>
+        </details>
         <p class="muted wx-key">Karte: © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a>, Städte: GeoNames</p>
       </div>
     </section>
@@ -213,9 +223,10 @@
       <h2 id="h-wx-uv">UV-Index heute</h2>
       <div class="wx-uv"><b class="num" id="wx-uv-n"></b><span class="aqi-pill"><span class="dot" id="wx-uv-dot"></span><span id="wx-uv-b"></span></span><span class="tag" id="wx-uv-tag"></span></div>
       <p id="wx-uv-t"></p>
+      <details class="fold" id="wx-uv-more"><summary><span>Verlauf und Erklärung<small id="wx-uv-m"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
       <div><div class="wx-bars uv" id="wx-uv-bars" role="img"></div><div class="wx-x" id="wx-uv-x" aria-hidden="true"></div></div>
-      <p id="wx-uv-m"></p>
       <p class="muted" style="font-size:.85rem">Der UV-Index zeigt, wie stark die Sonne die Haut belastet. Ab der Linie (Wert 3) brauchst du Schutz. Wir berechnen ihn aus Sonnenstand, Seehöhe und Wolken. Schnee, Wasser und Berge können ihn erhöhen. Quelle für den Schutz: <a target="_blank" rel="noopener" href="https://www.who.int/news-room/questions-and-answers/item/radiation-the-ultraviolet-(uv)-index">Weltgesundheitsorganisation (WHO)</a></p>
+      </details>
     </section>
 
     <p class="muted" style="font-size:.85rem">Bei Unwetter gelten die Warnungen der Wetterdienste. Für Österreich: <a target="_blank" rel="noopener" href="https://geosphere.at">geosphere.at</a></p>
@@ -224,29 +235,31 @@
     </div>
   </main>
 
-  <main id="v-atmen" class="block" hidden style="gap:24px">
+  <main id="v-atmen" class="block" hidden style="gap:20px">
     <section class="block">
-      <div class="eyebrow">Geführte Atemübungen</div>
-      <h1 style="font-size:2rem">Einen Moment durchatmen</h1>
+      <h1 class="h-small">Atemübungen</h1>
+      <div class="seg" id="ex-goals" role="group" aria-label="Wofür möchtest du üben?"></div>
       <div class="chips" id="ex-chips" role="group" aria-label="Übung wählen"></div>
+      <button class="btn ghost small" id="ex-fail" type="button" hidden>Übungen nicht geladen. Nochmals versuchen</button>
     </section>
-    <div class="cols cols-atmen">
-    <section class="breath" aria-label="Übung">
+    <div class="ex-grid">
+    <section class="howto ex-a"><h2 id="ex-name"></h2><p id="ex-desc"></p></section>
+    <section class="breath ex-b" id="breath" aria-label="Übung">
       <div class="orb-box"><div class="orb-ring"></div><div class="orb" id="orb"></div><div class="orb-text"><b id="phase" aria-live="polite">Bereit</b><span id="count" aria-hidden="true"></span></div></div>
       <div class="controls">
         <label for="dur" class="muted" style="font-size:.9rem">Dauer</label>
-        <select id="dur"><option value="60">1 Minute</option><option value="180" selected>3 Minuten</option><option value="300">5 Minuten</option></select>
+        <select id="dur"><option value="60">1 Minute</option><option value="180" selected>3 Minuten</option><option value="300">5 Minuten</option><option value="600">10 Minuten</option></select>
         <button class="btn" id="start" type="button">Starten</button>
       </div>
       <p class="muted num" id="remain" aria-hidden="true"></p>
-      <div class="hint" id="hint-atmen" hidden></div>
     </section>
-    <div class="col">
-    <section class="howto"><h2 id="ex-name"></h2><p id="ex-desc"></p><ol id="ex-steps"></ol></section>
-    <section class="evidence"><span class="badge" id="ex-level"></span><p id="ex-ev"></p><p id="ex-src" style="font-size:.85rem"></p></section>
+    <section class="howto ex-c"><h3>So geht es</h3><ol id="ex-steps"></ol><p id="ex-warn"></p>
+      <details class="fold" id="ex-more"><summary><span>Was die Forschung sagt<small id="ex-level"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p id="ex-ev"></p><p id="ex-src" class="src"></p></details>
+      <div class="go-list" id="ex-view"></div>
+    </section>
     </div>
-    </div>
-    <p class="muted" style="font-size:.88rem">Bei Schwindel, Kribbeln oder mehr Atemnot: Übung beenden und normal weiteratmen. Atemübungen ersetzen keine ärztliche Behandlung. Deine Medikamente und dein Notfallplan gelten weiter.</p>
+    <p class="muted" style="font-size:.88rem"><b>Bei Schwindel, Kribbeln oder mehr Atemnot: Übung beenden und normal weiteratmen.</b> Atemübungen ersetzen keine ärztliche Behandlung. Deine Medikamente und dein Notfallplan gelten weiter.</p>
+    <div class="hint" id="hint-atmen" hidden></div>
   </main>
 
   <main id="v-copd" class="block" hidden style="gap:30px">
@@ -265,8 +278,16 @@
     <section class="block" aria-labelledby="h-copd-pos">
       <h2 id="h-copd-pos">Wenn die Luft knapp wird</h2>
       <p class="muted">Diese Haltungen machen das Atmen leichter. Am besten zusammen mit der Lippenbremse.</p>
-      <div class="days" id="copd-pos"></div>
-      <div><button class="btn" id="copd-to-lippen" type="button">Lippenbremse mit Anleitung üben</button></div>
+      <dl class="how" id="copd-pos"></dl>
+    </section>
+
+    <section class="block" aria-labelledby="h-copd-ex">
+      <h2 id="h-copd-ex">Übungen für dich</h2>
+      <div class="go-list" id="copd-ex">
+        <button class="go-row" type="button" data-ex="lippen"><span><b>Lippenbremse</b><small>Wenn die Luft knapp wird</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button class="go-row" type="button" data-ex="gehen"><span><b>Atmen beim Gehen</b><small>Auf Wegen und Stiegen</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button class="go-row" type="button" data-ex="schleim"><span><b>Schleim lösen</b><small>Wenn Schleim festsitzt</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
     </section>
 
     <section class="note inv-stark" aria-labelledby="h-copd-warn">
@@ -278,13 +299,11 @@
       <ul class="al-tips"><li>starker Atemnot, auch in Ruhe,</li><li>wenn Sprechen kaum möglich ist,</li><li>bläulichen Lippen,</li><li>Benommenheit oder Verwirrtheit,</li><li>Schmerzen in der Brust.</li></ul>
     </section>
 
-    <section class="evidence" aria-labelledby="h-copd-ev">
-      <span class="badge">Was die Forschung sagt</span>
-      <h2 id="h-copd-ev" style="font-size:1.05rem">Luftqualität und COPD</h2>
+    <details class="fold" id="copd-ev"><summary><span>Was die Forschung sagt<small>Luftqualität und COPD, Haltungen bei Atemnot</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
       <p><b>Luft und COPD:</b> Forschende haben 59 Studien zusammengefasst (Fachwort: Metaanalyse). Ergebnis: An Tagen mit mehr Schadstoffen in der Luft verschlechtert sich COPD etwas häufiger. Pro 10 µg/m³ mehr steigt das Risiko nur um wenige Prozent. Über viele belastete Tage summiert sich das aber. Es sind Beobachtungs-Studien: Sie zeigen einen Zusammenhang, aber keinen sicheren Beweis.</p>
       <p><b>Haltungen bei Atemnot:</b> Eine kleine Mess-Studie hat 16 Menschen mit schwerer COPD untersucht. In ihrer Lieblingshaltung brauchten sie weniger Kraft zum Atmen. Sie hatten auch weniger Atemnot. Meist war das aufrechtes oder nach vorn gebeugtes Sitzen. Die Studie erklärt, warum die Haltungen helfen können. Ob sie im Alltag wirken, zeigt sie nicht.</p>
-      <p style="font-size:.85rem">Quellen: Li et al. 2016, International Journal of COPD, <a target="_blank" rel="noopener" href="https://doi.org/10.2147/COPD.S122282">doi.org/10.2147/COPD.S122282</a>; Elbehairy et al. 2026, European Respiratory Journal, <a target="_blank" rel="noopener" href="https://doi.org/10.1183/13993003.01348-2025">doi.org/10.1183/13993003.01348-2025</a></p>
-    </section>
+      <p class="src">Quellen: Li et al. 2016, International Journal of COPD, <a target="_blank" rel="noopener" href="https://doi.org/10.2147/COPD.S122282">doi.org/10.2147/COPD.S122282</a>; Elbehairy et al. 2026, European Respiratory Journal, <a target="_blank" rel="noopener" href="https://doi.org/10.1183/13993003.01348-2025">doi.org/10.1183/13993003.01348-2025</a></p>
+    </details>
     <p class="muted" style="font-size:.88rem">Diese Seite gibt allgemeine Hinweise. Dein Aktionsplan und die Absprachen mit deiner Lungenärztin oder deinem Lungenarzt gehen immer vor.</p>
     <div class="hint" id="hint-copd" hidden></div>
   </main>
@@ -300,7 +319,7 @@
     <section class="block" aria-labelledby="h-as-why" data-day>
       <h2 id="h-as-why">Was heute zählt</h2>
       <div class="rows" id="as-factors"></div>
-      <p class="muted" style="font-size:.85rem">Bei den Pollen zählen die Arten aus deinem Allergie-Check. Ohne Auswahl zählen alle Arten mit Tages-Vorhersage.</p>
+      <div class="go-list" id="as-pollen"></div>
     </section>
 
     <section class="block" aria-labelledby="h-as-day">
@@ -308,13 +327,23 @@
       <ul class="al-tips">
         <li>Dein Notfallspray (Bedarfsspray) immer dabeihaben, auch an guten Tagen.</li>
         <li>Deine Dauer-Medikamente wie besprochen weiter nehmen, auch wenn es dir gut geht.</li>
+      </ul>
+      <details class="fold" id="as-tips"><summary><span>Weitere Tipps<small>Sport, Kälte, Ozon, richtig inhalieren</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <ul class="al-tips">
         <li>Vor dem Sport 10 bis 15 Minuten locker aufwärmen.</li>
         <li>Hast du ein Spray für vor dem Sport? Dann nimm es so, wie du es mit deiner Ärztin oder deinem Arzt besprochen hast.</li>
         <li>Bei kalter Luft: Schal locker vor Mund und Nase. Möglichst durch die Nase atmen.</li>
         <li>Ozon steigt meist bis zum Nachmittag. An Ozon-Tagen Sport im Freien besser am Vormittag.</li>
         <li>Lass dir ab und zu in der Apotheke oder Praxis zeigen, wie du richtig inhalierst. Kleine Fehler sind häufig. Dann wirkt das Spray schlechter.</li>
-      </ul>
-      <div class="cta-row"><button class="btn" id="as-to-bauch" type="button">Bauchatmung mit Anleitung üben</button><button class="btn ghost" id="as-to-allergie" type="button">Allergie-Check öffnen</button></div>
+      </ul></details>
+    </section>
+
+    <section class="block" aria-labelledby="h-as-ex">
+      <h2 id="h-as-ex">Übungen für dich</h2>
+      <div class="go-list" id="as-ex">
+        <button class="go-row" type="button" data-ex="bauch"><span><b>Bauchatmung</b><small>Die Grundübung für jeden Tag</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button class="go-row" type="button" data-ex="nase"><span><b>Ruhige Nasenatmung</b><small>Leise und klein atmen, an ruhigen Tagen</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
     </section>
 
     <section class="note inv-stark" aria-labelledby="h-as-warn">
@@ -326,18 +355,18 @@
       <ul class="al-tips"><li>dein Notfallspray nicht oder nur kurz hilft,</li><li>du nur noch einzelne Wörter sprechen kannst,</li><li>deine Lippen bläulich werden,</li><li>du benommen oder verwirrt bist.</li></ul>
     </section>
 
-    <section class="evidence" aria-labelledby="h-as-ev">
-      <span class="badge">Was die Forschung sagt</span>
-      <h2 id="h-as-ev" style="font-size:1.05rem">Luft, Pollen und Asthma</h2>
+    <details class="fold" id="as-ev"><summary><span>Was die Forschung sagt<small>Schadstoffe, Pollen, Kälte, Atemübungen</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
       <p><b>Schadstoffe:</b> Forschende haben 22 Beobachtungs-Studien mit Kindern und Erwachsenen zusammengefasst (Fachwort: Metaanalyse). Manche Tage hatten mehr Stickstoffdioxid, Feinstaub PM2,5 oder Ozon in der Luft. An diesen Tagen kamen etwas mehr Menschen mit einem Asthma-Anfall ins Spital. Pro 10 µg/m³ waren es etwa 2 bis 3 Prozent mehr. Beim groben Feinstaub PM10 und bei Schwefeldioxid war kein sicherer Zusammenhang zu sehen.</p>
       <p><b>Pollen:</b> Forschende haben 14 Beobachtungs-Studien zusammengefasst. Ergebnis: Mit mehr Gräserpollen hatten Kinder und Jugendliche öfter einen Asthma-Notfall. Pro 10 Pollen je m³ Luft waren es knapp 2 Prozent mehr. Zu anderen Pollen und zu Erwachsenen gab es zu wenige Daten.</p>
       <p><b>Kälte und Sport:</b> Eine Leitlinie aus den USA (American Thoracic Society) gibt dazu Empfehlungen. Neben Medikamenten rät sie: vor dem Sport aufwärmen. Und bei Kälte die Atemluft anwärmen, etwa mit einem Schal. Wie gut die einzelnen Empfehlungen belegt sind, ist unterschiedlich.</p>
       <p><b>Atemübungen:</b> Eine Cochrane-Übersicht ist eine besonders sorgfältige Zusammenfassung vieler Studien. Sie fand: Mit Atemübungen wurde die Lebensqualität besser. Dieses Ergebnis ist mittelmäßig sicher. Bei den Beschwerden und der Lungenfunktion war kein klarer Effekt zu sehen. Mehr dazu bei der Bauchatmung unter „Atmen“.</p>
-      <p style="font-size:.85rem">Quellen: Orellano et al. 2017, PLOS ONE, <a target="_blank" rel="noopener" href="https://doi.org/10.1371/journal.pone.0174050">doi.org/10.1371/journal.pone.0174050</a>; Erbas et al. 2018, Allergy, <a target="_blank" rel="noopener" href="https://doi.org/10.1111/all.13407">doi.org/10.1111/all.13407</a>; Parsons et al. 2013, American Journal of Respiratory and Critical Care Medicine, <a target="_blank" rel="noopener" href="https://doi.org/10.1164/rccm.201303-0437ST">doi.org/10.1164/rccm.201303-0437ST</a>; Santino et al. 2020, Cochrane Database of Systematic Reviews, <a target="_blank" rel="noopener" href="https://doi.org/10.1002/14651858.CD001277.pub4">doi.org/10.1002/14651858.CD001277.pub4</a></p>
-    </section>
+      <p class="src">Quellen: Orellano et al. 2017, PLOS ONE, <a target="_blank" rel="noopener" href="https://doi.org/10.1371/journal.pone.0174050">doi.org/10.1371/journal.pone.0174050</a>; Erbas et al. 2018, Allergy, <a target="_blank" rel="noopener" href="https://doi.org/10.1111/all.13407">doi.org/10.1111/all.13407</a>; Parsons et al. 2013, American Journal of Respiratory and Critical Care Medicine, <a target="_blank" rel="noopener" href="https://doi.org/10.1164/rccm.201303-0437ST">doi.org/10.1164/rccm.201303-0437ST</a>; Santino et al. 2020, Cochrane Database of Systematic Reviews, <a target="_blank" rel="noopener" href="https://doi.org/10.1002/14651858.CD001277.pub4">doi.org/10.1002/14651858.CD001277.pub4</a></p>
+    </details>
     <p class="muted" style="font-size:.88rem">Diese Seite gibt allgemeine Hinweise. Dein Asthma-Aktionsplan und die Absprachen mit deiner Ärztin oder deinem Arzt gehen immer vor.</p>
     <div class="hint" id="hint-asthma" hidden></div>
   </main>
+
+  <main id="v-eis" class="block" hidden style="gap:26px"></main>
 
   <main id="v-allergie" class="block" hidden style="gap:30px">
     <section class="hero" aria-labelledby="al-verdict">
@@ -350,13 +379,13 @@
       <h2 id="h-al-mine">Meine Allergien</h2>
       <p class="muted" style="font-size:.92rem">Tippe an, worauf du reagierst. Die Auswahl bleibt nur auf deinem Gerät gespeichert.</p>
       <div class="al-groups" id="al-chips" role="group" aria-label="Pollenarten und Sporen wählen"></div>
-      <p class="muted" style="font-size:.85rem"><span class="tag tag-v">Vorhersage</span> Für diese Arten gibt es jeden Tag Werte für deinen Ort (von Copernicus). Bei allen anderen zeigt Atemwetter, wann sie üblicherweise blühen.</p>
     </section>
 
     <section class="block" id="al-days-sec" aria-labelledby="h-al-days">
       <h2 id="h-al-days">Die nächsten drei Tage</h2>
       <div class="tablebox"><table class="codes al-table" id="al-table" role="table" aria-labelledby="h-al-days"></table></div>
-      <p class="muted" style="font-size:.85rem"><span class="tag tag-v">Vorhersage</span> höchster Wert des Tages, in Pollen pro m³ Luft. Die Werte berechnet Copernicus. <span class="tag">Kalender</span> übliche Blütezeit, keine Messung. Tippe auf so eine Art: Dann springst du zu ihr im Blüh-Kalender. Gering, mäßig und hoch sind grobe Stufen. Bei Ambrosia und Beifuß reichen schon wenige Pollen für Beschwerden.</p>
+      <p class="muted" id="al-table-n" style="font-size:.85rem">Höchster Wert des Tages in Pollen pro m³ Luft, berechnet von Copernicus. Gering, mäßig und hoch sind grobe Stufen. Bei Ambrosia und Beifuß reichen schon wenige Pollen für Beschwerden.</p>
+      <div id="al-cal"></div>
     </section>
 
     <section class="note" id="al-times" aria-labelledby="h-al-times">
@@ -382,27 +411,32 @@
         <li>Abends Haare waschen, damit keine Pollen ins Kopfkissen gelangen.</li>
         <li>Getragene Kleidung nicht im Schlafzimmer ablegen.</li>
         <li>An Tagen mit vielen Pollen die Wäsche drinnen trocknen.</li>
+      </ul>
+      <details class="fold" id="al-tips-more"><summary><span>Weitere Tipps<small>Regen, Pollenschutz-Gitter, Sonnenbrille</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <ul class="al-tips">
         <li>Nach Regen sind oft weniger Pollen in der Luft. Ein guter Moment für einen Spaziergang.</li>
         <li>Ein Pollenschutz-Gitter am Schlafzimmerfenster und ein Pollenfilter im Auto halten Pollen draußen.</li>
         <li>Eine Sonnenbrille schützt die Augen draußen etwas vor Pollen.</li>
-      </ul>
+      </ul></details>
+      <div class="go-list" id="al-ex">
+        <button class="go-row" type="button" data-ex="summen"><span><b>Summ-Atmung</b><small>Für Nase und Nebenhöhlen</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
     </section>
 
-    <section class="evidence" aria-labelledby="h-al-ev">
-      <span class="badge">Was die Forschung sagt</span>
-      <h2 id="h-al-ev" style="font-size:1.05rem">Nasenspülung mit Salzlösung</h2>
+    <details class="fold" id="al-ev"><summary><span>Was die Forschung sagt<small>Nasenspülung mit Salzlösung</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
       <p><b>Nasenspülung bei Heuschnupfen:</b> Forschende haben 9 Studien zusammengefasst (Fachwort: Metaanalyse). In allen Studien wurden die Gruppen per Zufall eingeteilt. Das macht die Ergebnisse verlässlicher. Ergebnis: Spülen mit 3-prozentiger Salzlösung linderte die Beschwerden in der Nase. Die Menschen brauchten auch weniger Allergie-Tabletten. Gegenüber normaler Salzlösung (0,9 Prozent) gab es dabei keinen klaren Unterschied. Die Ergebnisse bei Erwachsenen waren sehr unterschiedlich.</p>
       <p>Eine zweite Zusammenfassung mit 7 Studien bei Kindern und Jugendlichen kam zu einem ähnlichen Ergebnis. Die Belege sind dort aber wenig sicher, weil viele Studien Schwächen hatten. Nebenwirkungen waren selten und leicht.</p>
       <p>Wichtig: Diese Studien prüfen das Spülen der Nase. Das Einatmen von Sole-Nebel haben sie nicht untersucht. Nasenspülung ergänzt die ärztliche Behandlung. Sie ersetzt sie nicht.</p>
-      <p style="font-size:.85rem">Quellen: Singh et al. 2025, Allergologia et Immunopathologia, <a target="_blank" rel="noopener" href="https://doi.org/10.15586/aei.v53i5.1409">doi.org/10.15586/aei.v53i5.1409</a>; Esmaeel et al. 2026, International Journal of Pediatric Otorhinolaryngology, <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.ijporl.2026.112973">doi.org/10.1016/j.ijporl.2026.112973</a></p>
-    </section>
+      <p class="src">Quellen: Singh et al. 2025, Allergologia et Immunopathologia, <a target="_blank" rel="noopener" href="https://doi.org/10.15586/aei.v53i5.1409">doi.org/10.15586/aei.v53i5.1409</a>; Esmaeel et al. 2026, International Journal of Pediatric Otorhinolaryngology, <a target="_blank" rel="noopener" href="https://doi.org/10.1016/j.ijporl.2026.112973">doi.org/10.1016/j.ijporl.2026.112973</a></p>
+    </details>
     <p class="muted" style="font-size:.88rem">Bei Atemnot, pfeifendem Atem oder Schwellungen im Gesicht sofort ärztliche Hilfe holen. Im Notfall 144 rufen (Deutschland: 112). Ob du eine Allergie hast und was hilft, klärt eine Allergie-Ärztin oder ein Allergie-Arzt. Genaue Pollen-Vorhersagen gibt es beim Österreichischen Pollenwarndienst: <a target="_blank" rel="noopener" href="https://www.polleninformation.at">polleninformation.at</a>.</p>
     <div class="hint" id="hint-allergie" hidden></div>
   </main>
 
   <footer class="foot">
     <span id="f-stand"></span>
-    <span>Daten: GeoSphere Austria, Data Hub (Lizenz CC BY 4.0), Prognosen der Luftgüte- und Wettermodelle für den gewählten Ort. Den Luftqualitätsindex berechnet Atemwetter selbst nach den überarbeiteten Bändern der Europäischen Umweltagentur. Pollen: enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service <time id="cams-year"></time> (europäische Ensemble-Prognose); weder die Europäische Kommission noch das ECMWF sind für ihre Verwendung verantwortlich. Wetter: Messstationen, Kurzfrist-Vorhersage und Vorhersage von GeoSphere Austria. Die Tage danach: Deutscher Wetterdienst (Lizenz CC BY 4.0), von Atemwetter auf den Ort umgerechnet. Den UV-Index berechnet Atemwetter selbst. Karte: Grenzen und Seen © OpenStreetMap-Mitwirkende (ODbL), Städte: GeoNames (CC BY 4.0). Modellwerte können von Messstationen abweichen; amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</span>
+    <span>Daten: GeoSphere Austria (CC BY 4.0), Copernicus, Deutscher Wetterdienst (CC BY 4.0, verändert).</span>
+    <details class="fold" id="foot-src"><summary><span>Alle Quellen und Lizenzen</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Daten: GeoSphere Austria, Data Hub (Lizenz CC BY 4.0), Prognosen der Luftgüte- und Wettermodelle für den gewählten Ort. Den Luftqualitätsindex berechnet Atemwetter selbst nach den überarbeiteten Bändern der Europäischen Umweltagentur. Pollen: enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service <time id="cams-year"></time> (europäische Ensemble-Prognose); weder die Europäische Kommission noch das ECMWF sind für ihre Verwendung verantwortlich. Wetter: Messstationen, Kurzfrist-Vorhersage und Vorhersage von GeoSphere Austria. Die Tage danach: Deutscher Wetterdienst (Lizenz CC BY 4.0), von Atemwetter auf den Ort umgerechnet. Den UV-Index berechnet Atemwetter selbst. Karte: Grenzen und Seen © OpenStreetMap-Mitwirkende (ODbL), Städte: GeoNames (CC BY 4.0). Wassertemperaturen: Bundesamt für Umwelt BAFU, Schweiz (gemessen); Eawag, Alplakes (berechnet, CC BY 4.0). Modellwerte können von Messstationen abweichen; amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</p></details>
     <span>Atemwetter gibt allgemeine Hinweise. Es ersetzt keine ärztliche Beratung. Im Notfall: Rettung 144, Euro-Notruf 112.</span>
     <span>Atemwetter wird betrieben von MAYOKA andersch gsund OG, Dornbirn. Hinweise mit „Partner-Angebot“ sind Angebote von MAYOKA.</span>
     <nav class="foot-legal" aria-label="Rechtliches"><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/impressum.html" target="_blank" rel="noopener">Impressum</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/datenschutz.html" target="_blank" rel="noopener">Datenschutz</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/iphone.html" target="_blank" rel="noopener" id="foot-iphone">Fürs iPhone</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/android.html" target="_blank" rel="noopener" id="foot-android">Android-App</a></nav>

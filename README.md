@@ -16,6 +16,7 @@ und in normaler Sprache beschreiben, was sich ändern soll. Claude Code liest `C
 GeoSphere Austria ──> Datenbank Supabase holt jeden Morgen die Luftwerte selbst (Funktion „daily-air“)
 Copernicus ─────────> GitHub-Lauf „Tägliche Luft- und Pollendaten“ schreibt die Pollen dazu
 Deutscher Wetterdienst ─> Funktion „weather-days“ (Supabase) ─> App: Wetter je Stunde für rund 10 Tage
+Bund der Schweiz, Eawag ─> Funktion „water“ (Supabase) ─> App: Wassertemperaturen in der Ansicht „Eisbad“
                           │
                           ▼
                 Supabase-Datenbank (Frankfurt) ──> Website, Android- und iPhone-App

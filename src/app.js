@@ -1,12 +1,13 @@
-/* Atemwetter – Oberfläche: „Heute“, „Allergie“, „COPD“, „Asthma“, „Atmen“, Ortswahl, Tagestipp.
+/* Atemwetter – Oberfläche: „Heute“, „Allergie“, „COPD“, „Asthma“, Ortswahl, Tagestipp. „Atmen“ und „Eisbad“ sind eigene Programmteile.
    Daten: src/data.js · Wetter: src/weather-ui.js · Verwaltung: src/admin.js (wird erst geladen, wenn sie jemand öffnet).
    Stromsparen: kein Zeitgeber. Aufgefrischt wird beim Start und beim Zurückkehren, und nur, was veraltet ist. */
 import { POLLEN_NAMES, pollenLevel, SEASON_GROUPS, SEASON, SEASON_BY, MN, MS, phase } from './pollen.js';
 import { dailyTip, murky, weeklyTip, weekLabel, partnerLine, manualTipActive, viennaToday as todayKey } from './tips.js';
 import { createNotifier, loadSettings, saveSettings, platform as notePlatform } from './notify.js';
 import { initWeather } from './weather-ui.js';
+import { airing, airingLine, airingWhy } from './airing.js';
 import { distKm } from './live.js';
-import { enabled, push, loadBase, loadPlace, loadGps, savedGps, withPollen, placesNow, stateNow, rememberState, todayOf, weekNow } from './data.js';
+import { enabled, push, loadBase, loadPlace, loadGps, savedGps, withPollen, placesNow, stateNow, rememberState, todayOf, waterTemps, weekNow } from './data.js';
 import { SITE_URL, DEFAULT_PLACE } from './config.js';
 
 /**
@@ -27,6 +28,12 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Auswahlknöpfe einmal anlegen, danach nur den Zustand ändern: So bleibt der Fokus für Tastatur und Vorlesehilfe erhalten
 const press = (box, on) => box.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(!!on(c))));
 const el = (tag, cls, text, click) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text) e.textContent = text; if(tag === 'button') e.type = 'button'; if(click) e.addEventListener('click', click); return e; };
+
+/** Zeile zum Aufklappen. small: was darin steckt. */
+const fold = (id, title, small, body, open) => '<details class="fold" id="'+id+'"'+(open?' open':'')+'><summary><span>'+title+(small==null?'':'<small>'+small+'</small>')+'</span>'+'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'+'</summary>'+body+'</details>';
+/** Zeile, die zu einer Übung (data-ex) oder in eine andere Ansicht (data-go) führt. */
+const goRow = (kind, target, title, small) => '<button class="go-row" type="button" data-'+kind+'="'+target+'"><span><b>'+title+'</b><small>'+small+'</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>';
+const wasOpen = id => !!$(id) && $(id).open;
 
 /* ---------- Luftqualität ---------- */
 const BANDS = [
@@ -77,13 +84,19 @@ function renderToday(){
     {k:'pm10', n:'Feinstaub PM10',  s:'feiner Staub · Durchschnitt des Tages · WHO-Richtwert 45', lim:45, u:'µg/m³'},
     {k:'no2',  n:'Stickstoffdioxid',s:'vor allem aus Abgasen · Durchschnitt des Tages · WHO-Richtwert 25', lim:25, u:'µg/m³'},
     {k:'o3_max',n:'Ozon',           s:'höchste Stunde · WHO-Richtwert 100 (für 8 Stunden)', lim:100, u:'µg/m³'}];
-  $('pollutants').innerHTML = P.map(p => {
+  const row = p => {
     const v = t[p.k], pct = v == null ? 0 : v / p.lim * 100;
     return '<div class="row"><div class="name"><b>'+p.n+'</b><small>'+p.s+'</small></div>'+
       (v == null ? '<div></div><div class="val"><small>keine Angabe</small></div>' :
       '<div class="meter" role="img" aria-label="'+fmt(pct)+' Prozent des Richtwerts"><span class="'+(pct>100?'over':'')+'" style="width:'+Math.min(100,pct)+'%"></span></div>'+
       '<div class="val"><span class="num">'+fmt(v,1)+'</span> <small>'+p.u+'</small></div>')+'</div>';
-  }).join('');
+  };
+  // Sichtbar bleibt, was über dem Richtwert liegt. Alles andere steht hinter der Aufklapp-Zeile.
+  const over = P.filter(p => t[p.k] > p.lim), rest = P.filter(p => !over.includes(p)), gaps = rest.filter(p => t[p.k] == null).map(p => p.n);
+  $('air-sum').textContent = (over.length ? 'Über dem Richtwert der Weltgesundheitsorganisation (WHO):' : gaps.length === P.length ? 'Heute fehlen die einzelnen Werte.' : 'Alle ' + (gaps.length ? 'vorhandenen ' : '') + 'Werte liegen unter den Richtwerten der Weltgesundheitsorganisation (WHO).') + (gaps.length && gaps.length < P.length ? ' Kein Wert: ' + gaps.join(', ') + '.' : '');
+  $('pollutants').hidden = !over.length; $('pollutants').innerHTML = over.map(row).join('');
+  $('air-more-t').innerHTML = (over.length ? 'Übrige Werte' : 'Einzelne Werte') + '<small>' + rest.map(p => p.n).join(', ') + '</small>';
+  $('pollutants-ok').innerHTML = rest.map(row).join('');
 
   renderAir(true);
   const pol = t.pollen || {}, active = Object.keys(POLLEN_NAMES).filter(k => (pol[k]||0) >= 1);
@@ -93,8 +106,9 @@ function renderToday(){
   }).join('') : '<p class="muted">Heute fliegen laut Vorhersage kaum Pollen von Erle, Birke, Gräsern, Beifuß oder Ambrosia.</p>';
 
   renderSpark(t);
-  $('days').innerHTML = nextDays().map(d => { const bb = d.aqi_max == null ? null : band(d.aqi_max), i = d.inversion || {};
-    return '<div class="day"><span class="d">'+(d===t?'Heute':shortDay(d.date))+'</span>'+(bb ? '<span class="q"><span class="dot" style="background:'+bb.color+'"></span>'+bb.name+'</span><span class="muted num" style="font-size:.85rem">Index '+d.aqi_max+(d !== t && i.level==='stark' ? ' · am Morgen kaum Luftaustausch' : '')+'</span>' : '<span class="muted">keine Angabe</span>')+'</div>'; }).join('');
+  const next = nextDays().filter(d => d !== t); $('days').hidden = !next.length;
+  $('days').innerHTML = next.map(d => { const bb = d.aqi_max == null ? null : band(d.aqi_max), i = d.inversion || {};
+    return '<div class="row fact"><span class="dot"'+(bb ? ' style="background:'+bb.color+'"' : '')+'></span><div class="name"><b>'+shortDay(d.date)+'</b><small>'+(bb ? bb.name+(i.level==='stark' ? ' · am Morgen kaum Luftaustausch' : '') : 'keine Angabe')+'</small></div><div class="val num">'+(bb ? 'Index '+d.aqi_max : '')+'</div></div>'; }).join('');
 }
 
 /* ---------- Luftaustausch ---------- */
@@ -110,21 +124,44 @@ function renderAir(all){
   box.hidden = a === null; if(!t) return;
   const lead = stuck() ? 'Bei trüber Luft im Tal:' : t.aqi_max > 40 ? 'Wenn die Luft draußen schwer wirkt:' : 'Für eine bewusste Pause:';
   if(all || lead !== hintLead) renderHint('heute', hintLead = lead);
+  $('inv-more').hidden = !a;
   if(!a){ box.className = 'note wait'; $('inv-when').textContent = 'Wind und Luft'; $('h-inv').textContent = 'Luftaustausch'; $('inv-text').textContent = 'Die Messwerte werden geladen …'; $('inv-num').textContent = ''; return; }
-  const pollen = Object.keys(POLLEN_NAMES).some(k => pollenLevel(k, (t.pollen || {})[k] || 0).i >= 2);
+  const kinds = myModel().length ? myModel() : Object.keys(POLLEN_NAMES), pollen = kinds.some(k => pollenLevel(k, (t.pollen || {})[k] || 0).i >= 2);
+  const H = WX.hours(), r = H ? airing(H, nextDays(), kinds, stuck() ? 11 : 0) : null; more = { a, r };       // beste Zeit zum Lüften aus Werten, die schon da sind
   box.className = 'note inv-' + (a.level === 'stark' && !bad ? 'ruhig' : a.level);
   $('inv-when').textContent = 'Wind und Luft · ' + (a.plan ? 'Vorhersage für 6 bis 10 Uhr' : 'jetzt');
   $('h-inv').textContent = { stark: 'Kaum Luftaustausch', leicht: 'Wenig Luftaustausch', keine: 'Guter Luftaustausch' }[a.level];
-  const blow = Math.max(a.wind, (a.gust || 0) / 2.2), wind = a.far && blow < 3 ? 'Hier weht wenig Wind, in ' + a.far.name + ' bläst es kräftiger.' : blow < 1.5 ? 'Es weht kaum Wind.' : blow < 3 ? 'Es weht leichter Wind.' : 'Es weht spürbar Wind.', warm = a.high != null && a.high >= a.low;
-  $('inv-text').textContent = wind + ' ' + (a.level === 'keine' ? (blow < 1.5 ? 'Die Luft mischt sich trotzdem gut.' : 'Die Luft wird gut ausgetauscht.') + (clean && !pollen ? ' Ein guter Moment zum Lüften.' : '')
-    : (a.level === 'stark' ? (warm ? 'Oben am Hang ist es wärmer als im Tal. Darum bleibt die Luft unten liegen.' : 'Die Luft bleibt am Boden liegen.') : 'Die Luft wird nur langsam ausgetauscht.')
-      + (!bad ? (clean ? ' Sie ist heute trotzdem sauber.' : '') : a.level === 'stark' ? ' Abgase und Feinstaub sammeln sich. ' + (hourNow() < 11 ? 'Geh besser zu Mittag ins Freie.' : 'Große Straßen besser meiden.') : ' Lüfte besser kurz und kräftig.'));
-  $('inv-num').textContent = ['Wind ' + kmh(a.wind) + ' km/h', a.gust != null && kmh(a.gust) > kmh(a.wind) && 'Böen bis ' + kmh(a.gust) + ' km/h', a.far && 'Böen in ' + a.far.name + ' ' + kmh(a.far.gust) + ' km/h', a.high != null && 'im Tal ' + grad(a.low) + ', am Hang (' + a.at + ') ' + grad(a.high)].filter(Boolean).join(' · ').replace(/ (?=km|\d)/g, '\u00a0');
+  const blow = Math.max(a.wind, (a.gust || 0) / 2.2), wind = a.far && blow < 3 ? 'Hier weht wenig Wind, in ' + a.far.name + ' bläst es kräftiger.' : blow < 1.5 ? 'Es weht kaum Wind.' : blow < 3 ? 'Es weht leichter Wind.' : 'Es weht spürbar Wind.';
+  $('inv-text').textContent = wind + ' ' + (a.level === 'keine' ? (blow < 1.5 ? 'Die Luft mischt sich trotzdem gut.' : 'Die Luft wird gut ausgetauscht.') + (H && !r && clean && !pollen ? ' Ein guter Moment zum Lüften.' : '')
+    : (a.level === 'stark' ? 'Die Luft bleibt am Boden liegen.' : 'Die Luft wird nur langsam ausgetauscht.')
+      + (!bad ? (clean ? ' Sie ist heute trotzdem sauber.' : '') : a.level === 'stark' ? ' Abgase und Feinstaub sammeln sich. ' + (hourNow() < 11 ? 'Geh besser zu Mittag ins Freie.' : 'Große Straßen besser meiden.') : r || !H ? '' : ' Lüfte besser kurz und kräftig.'));
+  $('inv-num').textContent = (a.plan ? '' : 'Jetzt: ') + ['Wind ' + kmh(a.wind) + ' km/h', a.gust != null && kmh(a.gust) > kmh(a.wind) && 'Böen bis ' + kmh(a.gust) + ' km/h', a.far && 'Böen in ' + a.far.name + ' ' + kmh(a.far.gust) + ' km/h'].filter(Boolean).join(' · ').replace(/ (?=km|\d)/g, '\u00a0');
+  $('inv-best').textContent = r ? airingLine(r) : H ? 'Genaue Werte' : 'Beste Lüftungszeit wird geladen …'; renderMore();
 }
+/** Aufgeklappter Teil der Karte: Grund, Wind je Stunde, Erklärung. Gezeichnet wird erst beim Aufklappen. */
+let more = null;
+function renderMore(){
+  if(!more || !$('inv-more').open) return;
+  const { a, r } = more, kmh = x => Math.round(x * 3.6), grad = x => fmt(x).replace('-', '−') + '°', part = (title, text) => '<div><h3>' + title + '</h3>' + text + '</div>';
+  let html = r ? '<p>' + airingWhy(r, a.level !== 'keine') + '</p>' : '';
+  const L = r ? r.list.filter(x => x.gust != null) : [];
+  if(L.length >= 4){
+    const v = L.map(x => kmh(x.gust)), top = Math.max(...v), peak = v.indexOf(top), own = L.map((x, i) => r.best.includes(x) ? v[i] : -1), mark = own.indexOf(Math.max(...own)), step = L.length > 12 ? 3 : 2;   // Zahlen nur am stärksten Balken und an der besten Zeit
+    html += part(r.tomorrow ? 'Wind morgen' : L[0].hour < 17 ? 'Wind bis heute Abend' : 'Wind heute Abend', '<p class="muted">Böen je Stunde in km/h. Kräftige Farbe: ' + (r.poor.length ? 'am ehesten zum Lüften.' : 'beste Zeit zum Lüften.') + '</p><div class="gusts" style="--n:' + L.length + ';--top:' + (top / Math.max(25, top)).toFixed(2) + '" role="img" aria-label="Böen von ' + L[0].hour + ' bis ' + (L[L.length - 1].hour + 1) + ' Uhr, am stärksten um ' + L[peak].hour + ' Uhr mit ' + top + ' km/h.">'
+      + L.map((x, i) => '<span' + (r.best.includes(x) ? ' class="on"' : '') + '><em>' + (i === peak || i === mark ? v[i] : '') + '<i style="--v:' + Math.max(.03, v[i] / Math.max(25, top)).toFixed(2) + '"></i></em><small>' + (x.hour % step ? '' : x.hour) + '</small></span>').join('') + '</div>');
+  }
+  if(a.high != null){
+    const calm = a.high >= a.low, blown = a.level === 'keine' && a.high > a.low - 1;
+    html += part({ keine: 'Warum sich die Luft gerade mischt', leicht: 'Warum sich die Luft nur langsam mischt', stark: 'Warum die Luft gerade liegen bleibt' }[a.level],
+      '<p>Im Tal hat es ' + grad(a.low) + ', am Hang (' + a.at + ') ' + grad(a.high) + '. ' + (blown ? 'Der Wind mischt die Luft durch.' : a.level === 'keine' ? 'Oben ist es kälter, darum steigt die Luft auf.' : calm ? 'Oben ist es nicht kälter. Das wirkt wie ein Deckel über dem Tal.' : 'Der Unterschied ist klein, darum steigt die Luft kaum auf.') + '</p>');
+  }
+  $('inv-body').innerHTML = html;
+}
+$('inv-more').addEventListener('toggle', renderMore);
 /** Neue Wetterwerte sind da: Karte „Luftaustausch“ und Tageshinweise nur dann neu zeichnen, wenn sich etwas ändert. */
 let wasStuck = false;
 function onAir(){
-  if(view === 'heute') renderAir();
+  if(view === 'heute') renderAir(); if(view === 'eis' && ice) ice.day();
   const s = stuck(); if(s === wasStuck) return;
   wasStuck = s; ['copd', 'asthma'].forEach(v => stale.add(v)); if(view !== 'heute') paint(); else renderDailyTip();
 }
@@ -180,6 +217,12 @@ function seasonDetail(P, selM, isNow){
     '<div class="sd-legend" aria-hidden="true"><span><i class="ph ph0"></i>ruht</span><span><i class="ph ph1"></i>fliegt</span><span><i class="ph ph2"></i>Hauptblüte</span></div>'+
     '<p class="sd-pot">Löst Allergien aus: <b>'+['','selten','manchmal','oft'][P.pot]+'</b>'+(P.g===3?' · Pilzsporen':'')+'</p>' + box + day + (P.note?'<p class="muted sd-note">'+P.note+'</p>':'') + '</div>';
 }
+/** Stand einer Art im Blüh-Kalender: [Wort, Klasse] */
+function calState(P, m, isNow){
+  const ph = phase(P, m), nextIn = (P.ms[0] - m + 12) % 12;
+  return ph===2 ? [P.g===3?'Hauptsaison':'Hauptblüte','peak'] : ph===1 ? [isNow?'fliegt jetzt':'fliegt','on'] : nextIn > 0 && nextIn <= 2 ? ['ab '+MN[P.ms[0]],'soon'] : ['ruht','off'];
+}
+let restOpen = false;  // „Ruhen im …“ im Blüh-Kalender aufgeklappt
 function renderSeason(){
   // Saisonkalender als einfache Liste mit Monats-Schieberegler; Antippen einer Pollenart klappt die Jahresübersicht auf
   const nowM = monthNow(), selM = seasonSel==null ? nowM : seasonSel, isNow = selM===nowM;
@@ -192,24 +235,27 @@ function renderSeason(){
   $('al-sfilter').hidden = !myAllergens.length;
   press($('al-sfilter'), c => (c.dataset.f==='all')===!mine);
   const row = P=>{
-    const a = P.ms[0], e = P.ms[P.ms.length-1], ph = phase(P, selM), open = seasonOpen===P.id;
-    const nextIn = (a - selM + 12) % 12;
-    const st = ph===2 ? [P.g===3?'Hauptsaison':'Hauptblüte','peak'] : ph===1 ? [isNow?'fliegt jetzt':'fliegt','on'] : nextIn > 0 && nextIn <= 2 ? ['ab '+MN[a],'soon'] : ['ruht','off'];
+    const a = P.ms[0], e = P.ms[P.ms.length-1], ph = phase(P, selM), open = seasonOpen===P.id, st = calState(P, selM, isNow);
     const bar = MS.map((x,i)=>'<span class="cell'+(P.ms.includes(i)?' on':'')+(i===selM?' now':'')+'"></span>').join('');
     return '<div class="s-row'+(ph?' active':'')+(open?' open':'')+'"><button type="button" class="s-btn" data-n="'+P.id+'" aria-expanded="'+open+'"'+(open?' aria-controls="sd-'+P.id+'"':'')+'>'+
-      '<span class="s-head"><b>'+P.n+'</b>'+(P.k?' <span class="tag tag-v">Vorhersage</span>':'')+'<span class="s-per">'+MS[a]+' – '+MS[e]+'</span><span class="s-right"><span class="s-st '+st[1]+'">'+st[0]+'</span><span class="s-chev" aria-hidden="true"></span></span></span>'+
+      '<span class="s-head"><b>'+P.n+'</b><span class="s-per">'+MS[a]+' – '+MS[e]+'</span><span class="s-right"><span class="s-st '+st[1]+'">'+st[0]+'</span><span class="s-chev" aria-hidden="true"></span></span></span>'+
       '<span class="s-bar" aria-hidden="true">'+bar+'</span></button>'+(open ? seasonDetail(P, selM, isNow) : '')+'</div>';
   };
-  $('al-season').innerHTML = SEASON_GROUPS.map((g,gi)=>{ const L = list.filter(P=>P.g===gi); return L.length ? '<div class="s-group eyebrow">'+g+'</div>'+L.map(row).join('') : ''; }).join('') +
-    '<div class="s-axis" aria-hidden="true">'+MS.map((x,i)=>'<span'+(i===selM?' class="now"':'')+'>'+x[0]+'</span>').join('')+'</div>';
+  const axis = '<div class="s-axis" aria-hidden="true">'+MS.map((x,i)=>'<span'+(i===selM?' class="now"':'')+'>'+x[0]+'</span>').join('')+'</div>';
+  const groups = L => SEASON_GROUPS.map((g,gi)=>{ const G = L.filter(P=>P.g===gi); return G.length ? '<div class="s-group eyebrow">'+g+'</div>'+G.map(row).join('') : ''; }).join('') + axis;
+  // Eigene Auswahl: alle zeigen. Sonst oben nur, was in diesem Monat fliegt (Hauptblüte und häufige Auslöser zuerst), der Rest zum Aufklappen
+  const now = mine ? [] : list.filter(P=>phase(P, selM)).sort((a,b)=>phase(b,selM)-phase(a,selM) || b.pot-a.pot), rest = list.filter(P=>!now.includes(P));
+  $('al-season').innerHTML = mine ? groups(list) : (now.length ? now.map(row).join('')+axis : '') +
+    fold('al-rest', (now.length ? 'Ruhen im '+MN[selM]+': '+rest.length+' weitere' : 'Im '+MN[selM]+' ruhen alle '+rest.length)+' Arten', null, groups(rest), restOpen || rest.some(P=>P.id===seasonOpen));
 }
+$('al-season').addEventListener('toggle', e=>{ restOpen = e.target.open; if(!restOpen && seasonOpen && e.target.contains(seasonRow(seasonOpen))) seasonOpen = null; }, true);
 $('al-sfilter').addEventListener('click', e=>{ const c=e.target.closest('.chip'); if(!c) return; seasonAll = c.dataset.f==='all'; renderSeason(); });
 const seasonRow = id => document.querySelector('#al-season .s-btn[data-n="'+id+'"]');
 $('al-season').addEventListener('click', e=>{ const b = e.target.closest('.s-btn'); if(!b) return;
   seasonOpen = seasonOpen===b.dataset.n ? null : b.dataset.n; renderSeason();
   const nb = seasonRow(b.dataset.n); if(nb) nb.focus(); });
-// Antippen einer Kalender-Art in der Tabelle: zur passenden Zeile im Blüh-Kalender springen und sie aufklappen
-$('al-table').addEventListener('click', e=>{ const b = e.target.closest('.cal-jump'); if(!b) return;
+// Antippen einer Kalender-Art unter der Tabelle: zur passenden Zeile im Blüh-Kalender springen und sie aufklappen
+$('al-cal').addEventListener('click', e=>{ const b = e.target.closest('.cal-jump'); if(!b) return;
   const id = b.dataset.n; seasonOpen = id; seasonSel = null;
   if(myAllergens.length && !myAllergens.includes(id)) seasonAll = true;
   renderSeason();
@@ -224,25 +270,34 @@ function markVerdict(id, color){
   const h = $(id); h.classList.toggle('marked', !!color); h.classList.toggle('on-dark', /q6/.test(color || ''));
   if(color) h.style.setProperty('--vc', color); else h.style.removeProperty('--vc');
 }
-// Tabelle „Die nächsten drei Tage“: Arten mit Copernicus-Tageswerten (Vorhersage) und – aus der Auswahl – Arten nach Blühkalender
+// „Die nächsten drei Tage“: Tabelle nur mit Arten, für die es Tageswerte gibt (Copernicus). Arten aus dem Blüh-Kalender stehen darunter mit einer Angabe je Art.
 function renderPollenTable(days, modelKeys){
-  const calRows = myAllergens.length ? myAllergens.map(k=>SEASON_BY[k]).filter(P=>!P.k)
-    : SEASON.filter(P=>!P.k && P.pot>=2 && days.some(d=>P.ms.includes(monthOf(d.date))));
-  const hasModel = days.some(d=>d.pollen) && modelKeys.length;
-  const CAL = [['ruht','var(--q1)'],['Saison','var(--q3)'],['Hauptblüte','var(--q6)']];
+  const hasModel = days.some(d=>d.pollen) && modelKeys.length, m = monthNow(), own = myAllergens.length;
+  const cal = (own ? myAllergens.map(k=>SEASON_BY[k]) : SEASON.filter(P=>P.pot>=2 && P.ms.includes(m))).filter(P=>!hasModel || !P.k).sort((a,b)=>phase(b,m)-phase(a,m));
   // Am Handy steht die Art über ihren Tageswerten (styles.css). Die Rollen halten den Aufbau als Tabelle für die Vorlesehilfe fest.
-  const tr = (cls, name, cells) => '<tr role="row"'+cls+'><th role="rowheader" scope="row">'+name+'</th>'+cells.map(c=>'<td role="cell">'+c+'</td>').join('')+'</tr>', level = (color, text) => '<span class="lv"><span class="dot" style="background:'+color+'"></span><span>'+text+'</span></span>';
-  const head = '<thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Art</th>'+days.map(d=>'<th role="columnheader" scope="col">'+(d.date===todayKey()?'Heute':shortDay(d.date))+'</th>').join('')+'</tr></thead>';
-  const mRows = hasModel ? modelKeys.map(k=>tr('', '<b>'+POLLEN_NAMES[k]+'</b> <span class="tag tag-v">Vorhersage</span>', days.map(d=>{ if(!d.pollen) return '<span class="muted">keine Angabe</span>'; const v=d.pollen[k]||0, L=pollenLevel(k,v); return level(L.c, L.name+(v>=1?' <span class="num muted" style="font-size:.82rem">'+fmt(v)+'</span>':'')); }))).join('') : '';
-  const cRows = calRows.map(P=>tr(' class="cal-row"', '<button type="button" class="cal-jump" data-n="'+P.id+'"><b>'+P.n+'</b> <span class="tag">Kalender</span></button>', days.map(d=>{ const c=CAL[phase(P, monthOf(d.date))]; return level(c[1], c[0]); }))).join('');
-  $('al-table').style.setProperty('--n', days.length);
-  $('al-table').innerHTML = head+'<tbody role="rowgroup">'+mRows+cRows+'</tbody>';
-  $('al-days-sec').hidden = !(mRows || cRows);
+  const tr = (name, cells) => '<tr role="row"><th role="rowheader" scope="row"><b>'+name+'</b></th>'+cells.map(c=>'<td role="cell">'+c+'</td>').join('')+'</tr>', level = L => '<span class="lv"><span class="dot" style="background:'+L.c+'"></span><span>'+L.name+(L.v>=1?' <span class="num muted" style="font-size:.82rem">'+fmt(L.v)+'</span>':'')+'</span></span>';
+  const at = (k,d) => { const v = d.pollen[k]||0; return { ...pollenLevel(k,v), v }; };
+  if(hasModel){
+    const none = modelKeys.filter(k=>days.every(d=>d.pollen && !at(k,d).i)), cells = k => days.map(d=>d.pollen ? level(at(k,d)) : '<span class="muted">keine Angabe</span>');   // ohne Pollen an allen Tagen: gemeinsam in einer Zeile
+    $('al-table').style.setProperty('--n', days.length);
+    $('al-table').innerHTML = '<thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Art</th>'+days.map(d=>'<th role="columnheader" scope="col">'+(d.date===todayKey()?'Heute':shortDay(d.date))+'</th>').join('')+'</tr></thead><tbody role="rowgroup">'
+      + modelKeys.filter(k=>!none.includes(k)).map(k=>tr(POLLEN_NAMES[k], cells(k))).join('') + (none.length ? tr(none.map(k=>POLLEN_NAMES[k]).join(', '), cells(none[0])) : '') + '</tbody>';
+  }
+  $('al-table').parentNode.hidden = $('al-table-n').hidden = !hasModel;
+  $('h-al-days').textContent = hasModel ? 'Die nächsten drei Tage' : 'Jetzt im Blüh-Kalender';
+  const rows = '<ul class="cal-list">'+cal.map(P=>{ const st = calState(P, m, true); return '<li><button type="button" class="cal-jump" data-n="'+P.id+'"><b>'+P.n+'</b><span class="s-st '+st[1]+'">'+st[0]+'</span></button></li>'; }).join('')+'</ul><p class="muted" style="font-size:.85rem">Übliche Blühzeit, keine Messung. Tippe eine Art an, um sie im Blüh-Kalender zu sehen.</p>';
+  const was = $('al-cal-more');
+  $('al-cal').innerHTML = !cal.length ? '' : !hasModel ? rows : own ? '<h3>Nach dem Blüh-Kalender</h3>'+rows : fold('al-cal-more', 'Nach dem Blüh-Kalender: '+cal.length+(cal.length===1?' weitere Art':' weitere Arten'), cal.map(P=>P.n).join(', '), rows, was && was.open);
+  $('al-days-sec').hidden = !hasModel && !cal.length;
 }
+// Auswahl: oben die Arten mit Tageswerten, die übrigen zum Aufklappen
 function allergyChips(){
-  if($('al-chips').children.length) return;
-  $('al-chips').innerHTML = SEASON_GROUPS.map((g,gi)=>'<div class="al-group"><div class="eyebrow">'+g+'</div><div class="chips">'+
-    SEASON.filter(P=>P.g===gi).map(P=>'<button class="chip" type="button" data-k="'+P.id+'">'+P.n+(P.k?' <span class="tag tag-v">Vorhersage</span>':'')+'</button>').join('')+'</div></div>').join('');
+  const chips = L => '<div class="chips">'+L.map(P=>'<button class="chip" type="button" data-k="'+P.id+'">'+P.n+'</button>').join('')+'</div>', more = SEASON.filter(P=>!P.k);
+  if(!$('al-chips').children.length) $('al-chips').innerHTML = '<div class="al-group"><h3>Mit Tageswerten</h3><p class="muted">Nur für diese fünf wird täglich berechnet, wie viele Pollen an deinem Ort fliegen.</p>'+chips(SEASON.filter(P=>P.k))+'</div>'+
+    fold('al-more', 'Weitere '+more.length+' Arten mit Blüh-Kalender', '', '<p class="muted">Für diese Arten gibt es keine Tageswerte. Du siehst, wann sie üblicherweise fliegen.</p>'+
+      SEASON_GROUPS.map((g,gi)=>'<div class="al-group"><div class="eyebrow">'+g+'</div>'+chips(more.filter(P=>P.g===gi))+'</div>').join(''));
+  const own = more.filter(P=>myAllergens.includes(P.id));
+  document.querySelector('#al-more small').textContent = own.length ? 'Gewählt: '+own.map(P=>P.n).join(', ') : 'Zum Beispiel Hasel, Esche, Eiche, Roggen, Schimmelpilze';
 }
 function renderAllergy(){
   // Ohne Tageswerte bleibt der Blüh-Kalender: dann drei Tage nur nach Datum
@@ -278,12 +333,12 @@ function renderAllergy(){
     $('al-lede').textContent = (LED[worst.i].trim() + calTxt + (offSeason && !calNow.length ? ' Die Pollen-Saison ruht gerade. In der Heizzeit stören eher Hausstaub-Milben oder Schimmel in der Wohnung.' : '')).trim();
     renderPollenTable(days, keys);
     // beste Lüftzeit aus Stundenwerten
-    const ph = t.pollen_hourly || {}, active = keys.filter(k=>ph[k]);
+    const h0 = hourNow(), late = h0 >= 19 && real[1] && real[1].pollen_hourly, ph = (late ? real[1] : t).pollen_hourly || {}, active = keys.filter(k=>ph[k]), from = late ? 6 : Math.min(19, Math.max(6, h0)), when = late ? 'morgen' : 'heute';
     let txt = 'Heute stören keine Pollen. Lüften und Rausgehen geht jederzeit. Feinstaub und Luftaustausch findest du unter „Heute“.';
     if(active.length){
       const sum = h => active.reduce((a,k)=>a+(ph[k][h]||0),0), clock = h => String(h).padStart(2,'0')+':00 Uhr';
-      let lo=6, hi=6; for(let h=6; h<=21; h++){ if(sum(h)<sum(lo)) lo=h; if(sum(h)>sum(hi)) hi=h; }
-      txt = 'Laut Vorhersage fliegen heute gegen '+clock(lo)+' am wenigsten Pollen. Dann ist ein guter Zeitpunkt zum Lüften. Die meisten Pollen fliegen gegen '+clock(hi)+'. Dann besser drinnen bleiben.';
+      let lo=from, hi=from; for(let h=from; h<=21; h++){ if(sum(h)<sum(lo)) lo=h; if(sum(h)>sum(hi)) hi=h; }
+      txt = 'Laut Vorhersage fliegen '+when+' gegen '+clock(lo)+' am wenigsten Pollen. Dann ist ein guter Zeitpunkt zum Lüften. Die meisten Pollen fliegen gegen '+clock(hi)+'. Dann besser drinnen bleiben.';
     }
     $('al-times-text').textContent = txt;
   }
@@ -303,7 +358,10 @@ function showCheck(id, F, V, pill){
   const color = ['var(--q1)','var(--q3)','var(--q6)'], worst = Math.max(...F.map(f=>f[0])), n = F.filter(f=>f[0]>0).length;
   $(id+'-verdict').textContent = V[worst][0]; $(id+'-dot').style.background = color[worst]; markVerdict(id+'-verdict', color[worst]); $(id+'-lede').textContent = V[worst][1];
   $(id+'-pill').textContent = n ? pill(n) : 'Nichts Besonderes zu beachten';
-  $(id+'-factors').innerHTML = F.slice().sort((a,b)=>b[0]-a[0]).map(f=>'<div class="row fact"><span class="dot" style="background:'+color[f[0]]+'"></span><div class="name"><b>'+f[1]+'</b><small>'+f[3]+'</small></div><div class="val num">'+f[2]+'</div></div>').join('');
+  // Sichtbar bleibt, was heute zu beachten ist oder fehlt. Was in Ordnung ist, steht hinter der Aufklapp-Zeile.
+  const row = f => '<div class="row fact"><span class="dot"'+(f[3] === NO_VAL ? '' : ' style="background:'+color[f[0]]+'"')+'></span><div class="name"><b>'+f[1]+'</b><small>'+f[3]+'</small></div><div class="val num">'+f[2]+'</div></div>';
+  const see = F.filter(f => f[0] || f[3] === NO_VAL).sort((a,b)=>b[0]-a[0]), ok = F.filter(f => !see.includes(f)), open = wasOpen(id+'-ok');
+  $(id+'-factors').innerHTML = see.map(row).join('') + (ok.length ? fold(id+'-ok', see.length ? 'Das passt heute' : 'Alles in Ordnung', ok.map(f=>f[1]).join(', '), ok.map(row).join(''), open) : '');
 }
 const checkDate = (id, title) => { $(id+'-date').textContent = title + ' · ' + curPlace().name + ' · ' + dayName(todayKey()); };
 const pmVal = t => fmt(t.pm25,1)+' µg/m³';
@@ -314,7 +372,7 @@ function renderCopd(){
     ['Kutschersitz','Im Sitzen leicht nach vorn beugen. Unterarme auf die Oberschenkel stützen. Schultern locker lassen.'],
     ['Torwartstellung','Im Stehen die Knie leicht beugen. Hände über den Knien abstützen. Oberkörper leicht nach vorn.'],
     ['Wandstellung','Mit Po und Rücken an die Wand lehnen. Füße eine Fußlänge nach vorn. Arme hängen lassen.']]
-    .map(p=>'<div class="day"><span class="d">'+p[0]+'</span><span class="muted" style="font-size:.92rem">'+p[1]+'</span></div>').join('');
+    .map(p=>'<div><dt>'+p[0]+'</dt><dd>'+p[1]+'</dd></div>').join('');
   const t = today(); if(!t) return emptyHero('copd-verdict', 'copd-lede');
   const inv = t.inversion || {}, F = [], add = (...f) => F.push(f), index = 'Index '+t.aqi_max;
   if(t.aqi_max > 60) add(2,'Luftqualität insgesamt',index,'Heute draußen weniger anstrengen. Spaziergänge kurz halten.');
@@ -337,10 +395,10 @@ function renderCopd(){
     ['Vorsicht','Heute ist die Luft für empfindliche Atemwege belastet. Bewegung lieber drinnen oder kurz und langsam. Notfallspray griffbereit halten.']],
     n => n + ' Faktor' + (n>1?'en':'') + ' zu beachten');
 }
-$('copd-to-lippen').addEventListener('click', ()=>exercise('lippen'));
 
 function renderAsthma(){
   checkDate('as', 'Mit Asthma'); renderHint('asthma', 'Eine ruhige Pause vom Alltag:');
+  $('as-pollen').innerHTML = goRow('go', 'allergie', 'Pollen-Check', myAllergens.length ? 'Hier zählen nur deine gewählten Arten' : 'Wähle deine Arten, dann zählen nur diese');
   const t = today(); if(!t) return emptyHero('as-verdict', 'as-lede');
   const inv = t.inversion || {}, F = [], add = (...f) => F.push(f), index = 'Index '+t.aqi_max;
   if(t.aqi_max > 60) add(2,'Luftqualität insgesamt',index,'Heute draußen weniger anstrengen. Notfallspray griffbereit halten.');
@@ -375,8 +433,6 @@ function renderAsthma(){
     ['Vorsicht','Heute gibt es starke Auslöser. Draußen nur kurz anstrengen. Notfallspray griffbereit, auf Warnzeichen achten.']],
     n => n + ' Auslöser zu beachten');
 }
-$('as-to-bauch').addEventListener('click', ()=>exercise('bauch'));
-$('as-to-allergie').addEventListener('click', ()=>go('allergie'));
 
 /* ---------- Tipp der Woche, Partner-Box, Teilen ---------- */
 /** Tipp der Woche: am Montag vom Server für jeden Ort erstellt. Fehlt er, rechnet die App selbst – einmal pro Woche und Ort, danach bleibt er gleich. */
@@ -432,7 +488,7 @@ function renderHint(where, lead){
   const on = p.showHints !== false && p.name && (p.hint || p.headline);
   // Auf „Heute“ höchstens zwei Partner-Elemente: steht schon ein Hinweis im Tagestipp, entfällt dieser hier.
   if(!on || (where==='heute' && !$('hint-dtip').hidden) || LS.get(key) === todayKey()){ box.hidden = true; return; }
-  fillHint(box, key, lead, p.hint || p.headline, /copd|asthma|allergie/.test(where) && 'Ein Longevity- und Wellness-Angebot für deine Auszeit, kein Ersatz für ärztliche Behandlung.');
+  fillHint(box, key, lead, p.hint || p.headline, /copd|asthma|allergie|eis/.test(where) && 'Ein Longevity- und Wellness-Angebot für deine Auszeit, kein Ersatz für ärztliche Behandlung.');
 }
 
 /* ---------- Ansichten ---------- */
@@ -441,20 +497,20 @@ const VIEWS = {
   heute: () => { renderDailyTip(); renderToday(); renderContent(); },
   wetter: () => renderHint('wetter', 'Eine Auszeit bei jedem Wetter:'),
   allergie: () => renderAllergy(), copd: () => renderCopd(), asthma: () => renderAsthma(),
-  atmen: () => { renderEx(); if(!running) renderHint('atmen', 'Lust auf eine längere Atempause?'); } };
-const TITLES = { heute:'Luft, Pollen und Wetter heute', wetter:'Wetter und Regenradar', allergie:'Pollen-Check bei Allergie', atmen:'Geführte Atemübungen', copd:'Tageshinweise bei COPD', asthma:'Tageshinweise bei Asthma' };
+  atmen: () => renderEx(), eis: () => renderIce() };
+const TITLES = { heute:'Luft, Pollen und Wetter heute', wetter:'Wetter und Regenradar', allergie:'Pollen-Check bei Allergie', atmen:'Geführte Atemübungen', copd:'Tageshinweise bei COPD', asthma:'Tageshinweise bei Asthma', eis:'Eisbaden und Kaltwasserschwimmen' };
 const WX = initWeather({ place: curPlace, go: v => go(v), onAir: () => onAir() });
 let view = '';
 const stale = new Set(Object.keys(VIEWS));
 const paint = () => { if(stale.delete(view)) VIEWS[view](); };
 // Stromsparen: Wetter und Wind lädt nur, wer sie gerade sieht. In den anderen Ansichten merkt sich die App das und holt es beim Wechsel nach.
-const LIVE = ['heute', 'wetter', 'copd', 'asthma'];
+const LIVE = ['heute', 'wetter', 'copd', 'asthma', 'eis'];
 let due = false;
 function weather(){ due = !LIVE.includes(view); if(!due) WX.update(); }
 function show(v){
   if(!Object.keys(VIEWS).includes(v)) v = 'heute';
   if(v === view) return;
-  if(running) stopBreath();
+  if(breath) breath.stop(); if(ice) ice.stop();
   view = v; document.title = 'Atemwetter – ' + TITLES[v];
   Object.keys(VIEWS).forEach(k => { $('v-'+k).hidden = k !== v; });
   document.querySelectorAll('nav.tabs button').forEach(b => { if(b.dataset.view === v) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
@@ -467,74 +523,21 @@ document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('cl
 window.addEventListener('hashchange', ()=>show(location.hash.slice(1)));
 
 /* ---------- Atemübungen ---------- */
-const EX = [
-  {id:'ruhig', name:'Ruhige Atmung', short:'Ruhig 4–6',
-   desc:'Langsam atmen, etwa 6 Atemzüge pro Minute. Das Ausatmen dauert länger als das Einatmen.',
-   steps:['Aufrecht und bequem sitzen. Schultern locker.','4 Sekunden ruhig durch die Nase einatmen.','6 Sekunden langsam ausatmen.','Nicht tiefer atmen als angenehm, nur langsamer.'],
-   phases:[['Einatmen',4,1],['Ausatmen',6,.55]],
-   level:'Übersicht kleiner Studien · Gesunde',
-   ev:'Forschende haben 15 kleine Studien mit gesunden Menschen zusammengefasst. Wer langsamer als 10-mal pro Minute atmete, fühlte sich entspannter. Auch der Herzschlag passte sich besser an. Das ist ein Zeichen für Entspannung. Die Studien sind klein und unterschiedlich gemacht. Über Krankheiten sagen sie nichts.',
-   src:[['Zaccaro et al. 2018, Frontiers in Human Neuroscience','10.3389/fnhum.2018.00353']]},
-  {id:'lippen', name:'Lippenbremse', short:'Lippenbremse',
-   desc:'Durch die Nase ein. Durch locker geschlossene Lippen doppelt so lange aus. Eine bekannte Übung aus der Atemtherapie.',
-   steps:['2 Sekunden durch die Nase einatmen.','Lippen locker aufeinanderlegen. Als wolltest du eine Kerze sanft flackern lassen.','4 Sekunden durch die fast geschlossenen Lippen ausatmen.','Nicht pressen. Das Ausatmen bleibt leicht.'],
-   phases:[['Einatmen',2,1],['Ausatmen',4,.55]],
-   level:'Cochrane-Übersicht · COPD',
-   ev:'Eine Cochrane-Übersicht ist eine besonders sorgfältige Zusammenfassung vieler Studien. Diese hier fasst 16 Studien mit 1.233 Menschen mit COPD zusammen. Sie machten 4 bis 15 Wochen lang Atemübungen. Danach konnten sie weiter gehen. Das wurde mit einem Geh-Test gemessen: Wie weit kommt man in 6 Minuten? Für die Lippenbremse allein zeigt das aber nur 1 Studie. Bei Atemnot und Lebensqualität war kein klarer Effekt zu sehen. Nebenwirkungen gab es keine.',
-   src:[['Holland et al. 2012, Cochrane Database of Systematic Reviews','10.1002/14651858.CD008250.pub2']]},
-  {id:'bauch', name:'Bauchatmung', short:'Bauchatmung',
-   desc:'Du atmest in den Bauch statt in die Brust. Eine Hand liegt auf dem Bauch, eine auf der Brust.',
-   steps:['Eine Hand auf den Bauch, eine auf die Brust legen.','3 Sekunden durch die Nase einatmen. Die Hand am Bauch hebt sich. Die Hand auf der Brust bleibt fast ruhig.','4 Sekunden entspannt ausatmen.','Mit der Zeit darf das Ausatmen länger werden.'],
-   phases:[['Einatmen',3,1],['Ausatmen',4,.55]],
-   level:'Cochrane-Übersicht · Asthma',
-   ev:'Eine Cochrane-Übersicht ist eine besonders sorgfältige Zusammenfassung vieler Studien. Diese hier fasst 22 Studien mit 2.880 Erwachsenen mit Asthma zusammen. Meist ging es um Atemübungen aus dem Yoga. Nach 3 Monaten war die Lebensqualität besser. Dieses Ergebnis ist mittelmäßig sicher. Bei den Asthma-Beschwerden und der Lungenfunktion war das Ergebnis nicht klar. Zur Bauchatmung allein gab es nur 1 Studie.',
-   src:[['Santino et al. 2020, Cochrane Database of Systematic Reviews','10.1002/14651858.CD001277.pub4']]},
-  {id:'box', name:'Box-Atmung', short:'Box 4-4-4-4',
-   desc:'Auch „Navy-SEAL-Atmung“ genannt. Vier gleich lange Teile wie die Seiten einer Box: einatmen, halten, ausatmen, halten. Gut, um vor einer stressigen Situation ruhig zu werden.',
-   steps:['4 Sekunden einatmen.','4 Sekunden die Luft locker halten.','4 Sekunden ausatmen.','4 Sekunden ohne Luft locker warten. Dann von vorn.'],
-   phases:[['Einatmen',4,1],['Halten',4,1],['Ausatmen',4,.55],['Halten',4,.55]],
-   level:'Erfahrungsbericht und Studie · Gesunde',
-   ev:'Bekannt gemacht hat die Box-Atmung Mark Divine, ein früherer Navy SEAL. Die Navy SEALs sind eine Spezial-Einheit der US-Marine. Sie nutzen die Übung, um unter Stress ruhig und klar zu bleiben. Das ist ein Erfahrungsbericht, keine Studie. Eine Studie mit Zufalls-Gruppen aus Stanford hat Atemübungen getestet. Gesunde Erwachsene übten 1 Monat lang 5 Minuten am Tag. Die Atemübungen hoben die Stimmung mehr als eine Meditation. Am meisten half aber eine Übung mit langem Ausatmen, nicht die Box-Atmung. Mit Lungen- oder Herzkrankheit: die Haltezeiten weglassen oder kürzen.',
-   src:[['Balban et al. 2023, Cell Reports Medicine','10.1016/j.xcrm.2022.100895']]}];
-let cur = EX[0], timer = null, tick = null, endAt = 0, running = false;
-
-function renderEx(){
-  if(!$('ex-chips').children.length) $('ex-chips').innerHTML = EX.map(e=>'<button class="chip" type="button" data-id="'+e.id+'">'+e.short+'</button>').join('');
-  press($('ex-chips'), c => c.dataset.id === cur.id);
-  $('ex-name').textContent = cur.name; $('ex-desc').textContent = cur.desc;
-  $('ex-steps').innerHTML = cur.steps.map(s=>'<li>'+s+'</li>').join('');
-  $('ex-level').textContent = cur.level; $('ex-ev').textContent = cur.ev;
-  $('ex-src').innerHTML = 'Quelle: '+cur.src.map(s=>s[0]+', <a target="_blank" rel="noopener" href="https://doi.org/'+s[1]+'">doi.org/'+s[1]+'</a>').join('; ');
-}
+// Eigener Programmteil (src/breath-ui.js), wird erst geladen, wenn jemand „Atmen“ öffnet
+let breath = null, breathJob = null;
+const busy = () => [breath, ice].find(x => x && x.running());              // läuft gerade eine Übung oder ein Bad?
+const loadBreath = () => breathJob = breathJob || import('./breath-ui.js').then(m => breath = m.initBreath({ go, goRow, calm, profile: () => profile, hint: () => renderHint('atmen', 'Lust auf eine längere Atempause?') }), e => { breathJob = null; throw e; });
+function renderEx(){ loadBreath().then(b => { $('ex-fail').hidden = true; b.render(); }, () => { $('ex-fail').hidden = false; stale.add('atmen'); }); }
 /** Öffnet „Atmen“ mit einer bestimmten Übung. */
-function exercise(id){ const ex = EX.find(e=>e.id===id); if(ex){ cur = ex; stale.add('atmen'); } go('atmen'); }
-$('ex-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if(!b) return; if(running) stopBreath(); cur = EX.find(x=>x.id===b.dataset.id); renderEx(); });
+function exercise(id){ loadBreath().then(b => b.pick(id), () => {}); stale.add('atmen'); go('atmen'); }
+$('ex-fail').addEventListener('click', renderEx);
+/* ---------- Eisbad ---------- */
+// Eigener Programmteil (src/ice-ui.js), wird erst geladen, wenn jemand „Eisbad“ öffnet
+let ice = null, iceJob = null;
+const loadIce = () => iceJob = iceJob || import('./ice-ui.js').then(m => ice = m.initIce({ esc, fold, goRow, hint: () => renderHint('eis', 'Lieber eine Auszeit ohne Kälte?'), hours: () => WX.hours(), murky: () => murky(today()), place: curPlace, profile: () => profile, water: waterTemps }), e => { iceJob = null; throw e; });
+function renderIce(){ loadIce().then(i => i.render(), () => { stale.add('eis'); const m = $('v-eis'); m.replaceChildren(el('h1', 'h-small', 'Eisbaden'), el('button', 'btn ghost small', 'Eisbad nicht geladen. Nochmals versuchen', renderIce)); }); }
 
-let wakeLock = null;   // hält den Bildschirm nur während der Übung an
-function keepAwake(){ try{ navigator.wakeLock && navigator.wakeLock.request('screen').then(l=>{ if(running) wakeLock = l; else l.release(); }).catch(()=>{}); }catch(e){} }
-function orb(scale, time){ const o = $('orb'); o.style.transitionDuration = calm() ? '0ms' : time; o.style.transform = 'scale('+scale+')'; }
-function stopBreath(done){
-  running = false; clearTimeout(timer); clearInterval(tick);
-  if(wakeLock){ wakeLock.release().catch(()=>{}); wakeLock = null; }
-  $('start').textContent = 'Starten'; $('count').textContent = ''; orb(.55, '600ms');
-  $('phase').textContent = done ? 'Fertig' : 'Bereit'; $('remain').textContent = done ? 'Gut gemacht. Atme jetzt einfach normal weiter.' : '';
-  renderHint('atmen','Lust auf eine längere Atempause?');
-}
-function runPhase(i){
-  if(!running) return;
-  if(Date.now() >= endAt && i % cur.phases.length === 0) return stopBreath(true);
-  const [label, sec, scale] = cur.phases[i % cur.phases.length]; let left = sec;
-  $('phase').textContent = label; $('count').textContent = left; orb(scale, sec + 's');
-  clearInterval(tick);
-  tick = setInterval(()=>{ left--; if(left>0) $('count').textContent = left;
-    const r = Math.max(0, Math.round((endAt-Date.now())/1000)); $('remain').textContent = 'noch '+Math.floor(r/60)+':'+String(r%60).padStart(2,'0')+' min'; }, 1000);
-  timer = setTimeout(()=>runPhase(i+1), sec*1000);
-}
-$('start').addEventListener('click', ()=>{
-  if(running) return stopBreath();
-  running = true; $('hint-atmen').hidden = true; endAt = Date.now() + Number($('dur').value)*1000; $('start').textContent = 'Beenden';
-  keepAwake(); runPhase(0);
-});
+document.addEventListener('click', e => { const b = e.target.closest('.go-row'); if(b) b.dataset.ex ? exercise(b.dataset.ex) : go(b.dataset.go); });
 
 /* ---------- Persönlicher Tagestipp und Morgen-Mitteilung ---------- */
 let profile = {}; try { profile = JSON.parse(LS.get('aw-profile') || '{}') || {}; } catch(e){}
@@ -761,14 +764,14 @@ async function refresh(timer){
   maybePopup();
 }
 // Solange die App zu sehen ist, sieht sie einmal je Viertelstunde nach neuen Werten: So oft gibt es neue Messungen und Regendaten.
-// Stromsparen: Im Hintergrund und im Datensparmodus des Handys ruht der Wecker, und während einer Atemübung lädt nichts nach.
+// Stromsparen: Im Hintergrund und im Datensparmodus des Handys ruht der Wecker, und während einer Atemübung oder eines Eisbads lädt nichts nach.
 let wake = null;
 function watch(){
   clearTimeout(wake); if(document.visibilityState === 'hidden' || (navigator.connection && navigator.connection.saveData)) return;
   const quarter = 15 * 6e4, next = quarter - (Date.now() - 2.5 * 6e4) % quarter + Math.random() * 3e4;       // 2,5 bis 3 Minuten nach der vollen Viertelstunde, siehe slot() in weather.js
-  wake = setTimeout(() => { if(running) due = true; else refresh(true); watch(); }, next);
+  wake = setTimeout(() => { if(busy()) due = true; else refresh(true); watch(); }, next);
 }
-document.addEventListener('visibilitychange', () => { watch(); if(document.visibilityState === 'hidden') return; if(running) keepAwake(); refresh(); });
+document.addEventListener('visibilitychange', () => { watch(); if(document.visibilityState === 'hidden') return; const b = busy(); if(b) b.awake(); refresh(); });
 
 /* ---------- Verwaltung ---------- */
 // Eigener Programmteil, der nur bei Bedarf geladen wird. In der Android- und iPhone-App öffnet sich dafür die Website.

@@ -191,3 +191,12 @@ export const push = {
   save: (endpoint, p256dh, auth, placeId, hour) => rest('rpc/save_push_subscription', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_place: placeId, p_hour: hour }),
   remove: endpoint => rest('rpc/delete_push_subscription', { p_endpoint: endpoint })
 };
+
+/** Wassertemperaturen in der Nähe eines Ortes (Ansicht „Eisbad“), Aufbau: supabase/functions/water/water.js. Eine halbe Stunde auf dem Gerät gemerkt, bei einer Störung helfen Werte bis 3 Stunden aus. */
+export async function waterTemps(id){
+  const K = 'aw-water'; let c = null; try { c = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e){}
+  const mine = c && c.id === id && age(c.got) < 3 * HOUR; if(mine && age(c.got) < (c.late ? 2 : 30) * MIN) return c;      // late: ein Teil der Werte fehlte
+  try { c = Object.assign(await rest('/functions/v1/water?ort=' + enc(id)), { id, got: Date.now() }); } catch(e){ if(mine) return c; throw e; }
+  try { localStorage.setItem(K, JSON.stringify(c)); } catch(e){}
+  return c;
+}

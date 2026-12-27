@@ -25,12 +25,14 @@ const VAL = { rr: .1, pt: 1, t2m: 4, ff: 2, fx: 5, rh2m: 80, '2t': 4, '2r': 80, 
 const FAR = (() => { const t0 = Math.floor(Date.now() / HOUR) * HOUR - 3 * HOUR, H = Array.from({ length: 245 }, (_, i) => new Date(t0 + i * HOUR)).map(d => ({ n: Math.round((Date.parse(d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' })) - Date.parse(day(0))) / DAY), h: +d.toLocaleTimeString('de-AT', { hour: '2-digit', timeZone: 'Europe/Vienna' }).slice(0, 2) })), f = g => H.map(g);
   const wet = x => x.n < 3 ? 0 : x.h >= 8 && x.h < 18 ? 50 : x.h >= 18 && x.h < 21 ? 10 : 0;
   return { at: t0, t0, temp: f(x => x.n < 3 ? 4 : x.h < 6 ? -12 : x.h < 12 ? -3 : x.h < 18 ? 3 : -2), mm: f(x => wet(x) ? 0.5 : 0), p: f(wet), type: f(() => 2), tcc: f(() => 95), wind: f(() => 4), gust: f(() => 8), rad: f(() => 0) }; })();
+const WATER = { rows: [{ w: 'Rhein', s: 'Diepoldsau', t: 5.4, at: Date.now() - 6e5, km: 8 }, { w: 'Goldach', s: 'Goldach', t: 5.8, at: Date.now() - 6e5, km: 22 }], lake: { w: 'Bodensee', km: 10, t: 6.5, at: Date.now() } };
 function database(u, method){
   if(method === 'OPTIONS') return '';
   if(u.pathname.endsWith('/places')) return PLACES;
   if(u.pathname.endsWith('/content')) return [{ tip: STATE.tip, partner: STATE.partner, app_link: '', store_url: '', push_public_key: '' }];
   if(u.pathname.endsWith('/air_days')) return DAYS;
   if(u.pathname.endsWith('/functions/v1/weather-days')) return u.far === false || !PLACES.some(p => p.id === u.searchParams.get('ort')) ? undefined : FAR;
+  if(u.pathname.endsWith('/functions/v1/water')) return u.water || undefined;
   if(u.pathname.endsWith('/weekly_tips')) return [{ week: isoWeek(new Date(day(0) + 'T12:00:00')), title: 'Tipp zum Testen', text: 'Ein kurzer Text.' }];
 }
 function geosphere(u){
@@ -62,11 +64,11 @@ after(async () => { if(chrome) await chrome.close(); if(server){ server.closeAll
 /** Neues Fenster. down: Datenbank und GeoSphere sind nicht erreichbar. noApp: Das Programm lässt sich nicht laden. hang: Für diesen Ort kommt nie eine Antwort.
     slow: Die Datenbank antwortet erst nach so vielen Millisekunden. site: Was die veröffentlichte Website liefert (nur die Apps fragen dort nach);
     null: nicht erreichbar, undefined: keine Antwort. */
-async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false, slow = 0, site = () => null, forecast = () => 'ok', points = () => 'ok', far = true } = {}){
+async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false, slow = 0, site = () => null, forecast = () => 'ok', points = () => 'ok', far = true, water = WATER } = {}){
   const errors = [], asked = [], maps = [], p = await chrome.page(async (m, e, cmd) => {
     if(m === 'Runtime.exceptionThrown') errors.push(e.exceptionDetails.exception?.description || e.exceptionDetails.text);
     if(m !== 'Fetch.requestPaused') return;
-    const u = Object.assign(new URL(e.request.url), { far }), answer = (how, o) => cmd('Fetch.' + how, { requestId: e.requestId, ...o }).catch(() => {});   // Fenster inzwischen geschlossen
+    const u = Object.assign(new URL(e.request.url), { far, water }), answer = (how, o) => cmd('Fetch.' + how, { requestId: e.requestId, ...o }).catch(() => {});   // Fenster inzwischen geschlossen
     if(u.origin === new URL(base).origin) return noApp && u.pathname.endsWith('.js') ? answer('fulfillRequest', { responseCode: 404 }) : answer('continueRequest');
     if(e.request.method === 'GET') asked.push(u.pathname.split('/').pop());
     if(hang && u.search.includes('place_id=eq.' + hang)) return;
@@ -83,14 +85,14 @@ async function visit({ width = 390, height = 844, down = false, noApp = false, h
   await p.size(width, height); await p.cmd('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   return { ...p, errors, asked, maps, text: id => p.eval('document.getElementById("' + id + '").textContent.trim().replace(/\\u00a0/g, " ")') };
 }
-const HEAD = { heute: 'verdict', wetter: 'wx-text', allergie: 'al-verdict', atmen: 'ex-name', copd: 'copd-verdict', asthma: 'as-verdict' };
+const HEAD = { heute: 'verdict', wetter: 'wx-text', allergie: 'al-verdict', atmen: 'ex-name', copd: 'copd-verdict', asthma: 'as-verdict', eis: 'ice-verdict' };
 async function views(p, name){
   for(const [v, id] of Object.entries(HEAD)){
     await p.eval('document.querySelector(\'nav.tabs button[data-view="' + v + '"]\').click()');
     await p.until('document.getElementById("' + id + '").textContent.trim().length > 2 && !document.getElementById("v-' + v + '").hidden', name + ': Ansicht ' + v);
     const wide = await p.eval('[document.documentElement, ...document.querySelectorAll("#app *")].filter(e => e.scrollWidth > e.clientWidth + 1 && (e === document.documentElement || /auto|scroll/.test(getComputedStyle(e).overflowX))).map(e => (e.id || e.className || e.tagName) + " " + (e.scrollWidth - e.clientWidth)).join(", ")');
     assert.equal(wide, '', name + ', ' + v + ': zu breit, man müsste seitlich wischen');
-    const small = await p.eval('[...document.querySelectorAll("button,select,input:not([type=checkbox])")].filter(b => b.offsetParent && !b.matches(".linkish,.x") && b.getBoundingClientRect().height < 43.5).map(b => (b.id || b.textContent).trim().slice(0, 30)).join(", ")');
+    const small = await p.eval('[...document.querySelectorAll("button,select,summary,input:not([type=checkbox])")].filter(b => b.offsetParent && !b.matches(".linkish,.x") && b.getBoundingClientRect().height < 43.5).map(b => (b.id || b.textContent).trim().slice(0, 30)).join(", ")');
     assert.equal(small, '', name + ', ' + v + ': Knöpfe unter 44 Punkten');
   }
   assert.deepEqual(p.errors, [], name + ': Programmfehler');
@@ -103,15 +105,68 @@ for(const [name, width, height] of [['Handy', 390, 844], ['kleines Handy', 320, 
   await views(p, name); assert.match(await p.text('wx-src'), /^Gemessen um \d\d:\d\d Uhr, Station Dornbirn$/); await p.close();
 });
 test('Website, Luftaustausch: zeigt den gemessenen Wind, warnt nur bei belasteter Luft', opt, async () => {
-  const was = { ...VAL }, dust = DAYS[0].pm25, see = async (o, pm25) => { Object.assign(VAL, was, o); DAYS[0].pm25 = pm25; const p = await visit(); await p.goto(base); await p.until('/km/.test(document.getElementById("inv-num").textContent)', 'Wind in der Karte Luftaustausch'); await p.until('document.getElementById("wx-line-d").children.length > 2', 'Vorhersage');
-    const r = { title: await p.text('h-inv'), when: await p.text('inv-when'), text: await p.text('inv-text'), num: await p.text('inv-num'), warn: await p.eval('document.getElementById("inv-box").classList.contains("inv-stark")') };
+  const was = { ...VAL }, dust = DAYS[0].pm25, see = async (o, pm25) => { Object.assign(VAL, was, o); DAYS[0].pm25 = pm25; const p = await visit(); await p.goto(base); await p.until('/km/.test(document.getElementById("inv-num").textContent)', 'Wind in der Karte Luftaustausch'); await p.until('/lüften/.test(document.getElementById("inv-best").textContent)', 'Lüftungszeit');
+    const r = { title: await p.text('h-inv'), when: await p.text('inv-when'), text: await p.text('inv-text'), num: await p.text('inv-num'), best: await p.text('inv-best'), before: await p.text('inv-body'), warn: await p.eval('document.getElementById("inv-box").classList.contains("inv-stark")') };
+    const asked = p.asked.length; await p.eval('document.querySelector("#inv-more summary").click()'); await p.until('document.querySelectorAll(".gusts .on").length > 1', 'Balken nach dem Antippen'); r.why = await p.text('inv-body'); assert.equal(p.asked.length, asked, 'Aufklappen lädt nichts nach');
+    assert.equal(r.before, '', 'gezeichnet wird erst beim Aufklappen'); assert.match(r.best, /^(Am besten lüften: |Morgen am besten lüften: |Heute nur kurz lüften$|Morgen nur kurz lüften$)/); assert.match(r.why, /Böen je Stunde in km\/h/); assert.match(r.why, /Im Tal hat es 4°, am Hang \(.+\) /);
     await p.eval('document.querySelector(\'nav.tabs button[data-view="copd"]\').click()'); r.copd = await p.eval('/Kaum Luftaustausch/.test(document.getElementById("v-copd").textContent)'); assert.deepEqual(p.errors, []); await p.close(); return r; };
   try {
     const [calm, windy] = [{ ff: .5, fx: 1.5, FF: .4, FFX: 1.2, hill: 2 }, { ff: 3.4, fx: 8, FF: 3, FFX: 8.3 }];
-    let r = await see(calm, 22); assert.equal(r.title, 'Kaum Luftaustausch'); assert.match(r.when, /jetzt$/); assert.ok(r.warn && r.copd); assert.match(r.text, /Am Hang|am Hang/); assert.match(r.num, /^Wind 2 km\/h · Böen bis 5 km\/h · im Tal 4°, am Hang \(.+\) 6°$/);
+    let r = await see(calm, 22); assert.equal(r.title, 'Kaum Luftaustausch'); assert.match(r.when, /jetzt$/); assert.ok(r.warn && r.copd); assert.match(r.why, /am Hang \(.+\) 6°\. Oben ist es nicht kälter\. Das wirkt wie ein Deckel über dem Tal\./); assert.match(r.num, /^Jetzt: Wind 2 km\/h · Böen bis 5 km\/h$/);
     r = await see(calm, 3); assert.equal(r.title, 'Kaum Luftaustausch'); assert.ok(!r.warn && !r.copd, 'saubere Luft: keine Warnung');
     r = await see(windy, 22); assert.equal(r.title, 'Guter Luftaustausch', 'die Vorhersage vom Morgen sagt „kaum“, gemessen weht Wind'); assert.ok(!r.warn && !r.copd); assert.match(r.num, /Böen bis 30 km\/h/);
   } finally { Object.assign(VAL, was); DAYS[0].pm25 = dust; }
+});
+test('Website, Lüftungszeit: wartet auf die genaue Vorhersage, statt mit dem Ersatz eine Zeit zu nennen, die sich gleich ändert', opt, async () => {
+  const p = await visit({ forecast: n => n === 1 ? 'hang' : 'ok' }); await p.goto(base); await p.until('document.getElementById("wx-line-d").children.length > 2', 'Tage vom Deutschen Wetterdienst');
+  assert.equal(await p.text('inv-best'), 'Beste Lüftungszeit wird geladen …'); await p.until('/lüften/.test(document.getElementById("inv-best").textContent)', 'Lüftungszeit nach dem zweiten Versuch', 9000); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Allergie: Arten mit Tageswerten und Arten aus dem Blüh-Kalender sind klar getrennt, der Rest ist zugeklappt', opt, async () => {
+  const p = await visit(), names = q => p.eval('[...document.querySelectorAll(' + JSON.stringify(q) + ')].filter(e => e.checkVisibility()).map(e => e.textContent).join(",")'), tap = q => p.eval('document.querySelector(' + JSON.stringify(q) + ').click()');
+  await p.goto(base + '#allergie'); await p.until('document.getElementById("al-table").rows.length > 1', 'Pollentabelle');
+  assert.equal(await names('#al-chips .chip'), 'Erle,Birke,Gräser,Beifuß,Ambrosia'); assert.equal(await p.eval('document.querySelectorAll("#al-more .chip").length'), 25); assert.equal(await p.eval('/Vorhersage|Kalender/.test(document.getElementById("al-table").textContent)'), false);
+  await tap('#al-more summary'); await tap('#al-more [data-k="hazel"]'); await tap('#al-chips [data-k="birch"]');
+  assert.match(await p.text('al-more'), /Gewählt: Hasel/); assert.equal(await names('#al-table tbody th'), 'Birke'); assert.equal(await names('#al-cal .cal-jump b'), 'Hasel'); assert.equal(await p.eval('document.getElementById("al-more").open'), true, 'bleibt beim Auswählen offen');
+  await tap('#al-cal .cal-jump'); await p.until('document.querySelector("#al-season .s-btn[data-n=hazel]").getAttribute("aria-expanded") === "true"', 'Sprung in den Blüh-Kalender');
+  await tap('#al-chips [data-k="birch"]'); assert.equal(await p.text('h-al-days'), 'Jetzt im Blüh-Kalender', 'nur Kalender-Arten: keine leere Tabelle'); assert.equal(await p.eval('document.getElementById("al-table").checkVisibility()'), false);
+  await tap('#al-more [data-k="hazel"]'); await p.eval('(m => { m.value = 11; m.dispatchEvent(new Event("input")); })(document.getElementById("al-month"))'); await tap('#al-rest summary'); await tap('#al-rest .s-btn'); assert.equal(await p.eval('document.querySelectorAll("#al-rest .sd").length'), 1);
+  assert.equal(await p.eval('document.getElementById("al-rest").open'), true); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Atmen: Übung aus COPD öffnen, starten, beenden; die Einschlaf-Atmung verdunkelt den Bildschirm', opt, async () => {
+  const p = await visit(), tap = q => p.eval('document.querySelector(' + JSON.stringify(q) + ').click()'), on = q => p.eval('document.querySelector(' + JSON.stringify(q + ' [aria-pressed=true]') + ').textContent');
+  await p.goto(base + '#copd'); await p.until('document.getElementById("copd-verdict").textContent.length > 2 && document.getElementById("copd-factors").children.length', 'COPD'); assert.equal(await p.eval('performance.getEntriesByType("resource").some(r => /breath-ui/.test(r.name))'), false, 'Übungen laden erst beim Öffnen');
+  await tap('#copd-ex [data-ex=gehen]'); await p.until('document.getElementById("ex-name").textContent === "Atmen beim Gehen"', 'gewählte Übung'); assert.equal(await on('#ex-goals'), 'COPD'); assert.equal(await on('#ex-chips'), 'Beim Gehen'); assert.equal(await p.eval('document.getElementById("ex-warn").checkVisibility()'), true);
+  await tap('#start'); assert.equal(await p.text('phase'), 'Ein: 2 Schritte'); assert.equal(await p.text('remain'), 'noch 1:00 min'); await p.until('document.getElementById("phase").textContent === "Aus: 4 Schritte"', 'zweiter Teil'); await tap('#start'); assert.equal(await p.text('phase'), 'Bereit');
+  await tap('#ex-goals [data-id=ruhe]'); await tap('#ex-chips [data-id=schlaf]'); await tap('#start'); assert.equal(await p.eval('getComputedStyle(document.getElementById("breath")).backgroundColor'), 'rgb(0, 0, 0)'); assert.equal(await p.eval('document.getElementById("breath").getBoundingClientRect().height'), 844); assert.equal(await p.text('count'), '');
+  await p.eval('location.hash = "heute"'); await p.until('!document.getElementById("v-heute").hidden', 'Zurück-Taste'); assert.equal(await p.eval('document.documentElement.className'), ''); await p.eval('location.hash = "atmen"'); await p.until('!document.getElementById("v-atmen").hidden', 'Atmen'); assert.equal(await p.text('start'), 'Starten', 'Übung beendet');
+  await tap('#ex-goals [data-id=asthma]'); await tap('#ex-view .go-row'); assert.equal(await p.eval('document.getElementById("v-asthma").hidden'), false); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Eisbad: Wasser und Dauer einstellen, Zeitgeber mit Ende und Aufwärmen, Sicherheit immer sichtbar', opt, async () => {
+  const p = await visit(), tap = q => p.eval('document.querySelector(' + JSON.stringify(q) + ').click()'), seen = q => p.eval('[...document.querySelectorAll(' + JSON.stringify(q) + ')].every(e => e.checkVisibility())'), skip = s => p.eval('(() => { const d = Date.now.bind(Date); Date.now = () => d() + ' + s * 1000 + '; })()');
+  await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte'); assert.ok(!p.asked.includes('water')); assert.equal(await p.eval('performance.getEntriesByType("resource").some(r => /ice-ui/.test(r.name))'), false, 'lädt erst beim Öffnen');
+  await p.eval('location.hash = "eis"'); await p.until('/Wetter|nur kurz|besser nicht/.test((document.getElementById("ice-verdict") || {}).textContent)', 'Urteil zum Wetter'); await p.until('/Bodensee/.test(document.getElementById("ice-water-s").textContent)', 'Wassertemperaturen');
+  assert.match(await p.text('ice-lede'), /^Am besten (jetzt bis|\d+ bis) \d+ Uhr\. Die Luft hat dann rund −?\d+°\./); assert.equal(await p.text('ice-water-s'), 'Bodensee 6,5° (berechnet), Rhein 5,4°'); assert.match(await p.text('ice-water-b'), /Berechnet, nicht gemessen.*Gemessen um \d\d:\d\d Uhr, 8 km entfernt.*Bade nicht in Flüssen/);
+  assert.equal(await p.text('ice-temp'), '6°'); assert.equal(await p.text('ice-temp-s'), 'Bodensee, berechnet'); assert.equal(await p.text('ice-dur'), '1:00'); assert.match(await p.text('ice-max'), /^Bei 6° raten wir zu höchstens 1 Minute\. Für den Anfang ist das sehr kalt/);
+  await tap('[data-s="dur+"]'); assert.equal(await p.text('ice-dur'), '1:30'); assert.match(await p.text('ice-max'), /^Das ist zu lang\./); await tap('#ice-level [data-id=oft]'); assert.equal(await p.text('ice-dur'), '3:00'); for(let i = 0; i < 2; i++) await tap('[data-s="temp-"]'); assert.equal(await p.text('ice-dur'), '2:00', 'kälter heißt kürzer'); assert.equal(await p.text('ice-temp-s'), 'Selbst eingestellt');
+  assert.ok(await seen('#ice-safe, #ice-safe p, #ice-safe li'), 'Sicherheit ist nie zugeklappt'); assert.match(await p.text('ice-safe'), /Nie allein.*Asthma oder COPD.*Notruf 144 \(Deutschland: 112\)/); assert.equal(await p.eval('document.querySelectorAll("#v-eis details[open]").length'), 0, 'Einzelheiten zugeklappt'); assert.equal(await p.eval('document.querySelectorAll("#v-eis details").length'), 7);
+  await p.eval('(() => { const c = document.getElementById("ice-clock"); window.seen = []; new MutationObserver(() => window.seen.push(c.textContent)).observe(c, { childList: true }); })()');
+  await tap('#ice-go'); assert.equal(await p.text('ice-stage'), 'Gleich geht es los'); assert.equal(await p.text('ice-clock'), '20'); assert.equal(await p.text('ice-go'), 'Abbrechen'); assert.equal(await p.eval('document.getElementById("ice-set").checkVisibility()'), false); assert.ok(await seen('#ice-safe'));
+  await p.until('window.seen.length >= 4', 'zählt herunter'); assert.equal(await p.eval('window.seen.slice(0, 4).join()'), '20,19,18,17', 'jede Sekunde wird gezeigt, auch vor dem Hineingehen');
+  await skip(27); await p.until('document.getElementById("ice-stage").textContent === "Kälteschock"', 'erste Phase'); assert.match(await p.text('ice-clock'), /^1:(4[5-9]|50)$/); await skip(60); await p.until('/ruhiger/.test(document.getElementById("ice-stage").textContent)', 'zweite Phase');
+  await skip(60); await p.until('document.getElementById("ice-stage").textContent === "Geh jetzt heraus"', 'Ende'); assert.match(await p.text('ice-clock'), /^\+0:\d\d$/); await tap('#ice-go'); assert.match(await p.text('ice-clock'), /^2:\d\d$/); assert.match(await p.text('ice-say'), /^Jetzt aufwärmen/); await tap('#ice-go'); assert.equal(await p.text('ice-go'), 'Starten');
+  await tap('#ice-go'); await p.eval('location.hash = "heute"'); await p.until('!document.getElementById("v-heute").hidden', 'Heute'); await p.eval('location.hash = "eis"'); await p.until('!document.getElementById("v-eis").hidden', 'Eisbad'); assert.equal(await p.text('ice-go'), 'Starten', 'Verlassen beendet den Zeitgeber'); assert.equal(await p.text('ice-temp'), '4°', 'eigene Temperatur bleibt für heute');
+  await tap('#v-eis .go-row'); await p.until('document.getElementById("ex-name").textContent === "Ruhige Atmung"', 'Übung'); assert.equal(p.asked.filter(x => x === 'water').length, 1, 'nur ein Abruf'); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Eisbad: ohne Messwerte und mit Asthma ehrlich', opt, async () => {
+  const p = await visit({ water: false }); await p.goto(base); await p.eval('localStorage.setItem("aw-profile", \'{"asthma":true}\')'); await p.goto(base + '?neu#eis'); await p.until('/erreichbar/.test((document.getElementById("ice-water-s") || {}).textContent)', 'Hinweis'); assert.equal(await p.text('ice-temp-s'), 'Bitte messen und einstellen');
+  assert.equal(await p.eval('document.getElementById("ice-own").checkVisibility()'), true); assert.match(await p.text('ice-own'), /^Du hast Asthma angegeben\. .*wenn es deine Praxis erlaubt\.$/); assert.deepEqual(p.errors, []); await p.close();
+  const q = await visit({ water: { rows: [], lake: null } }); await q.goto(base + '#eis'); await q.until('/Keine Messwerte/.test((document.getElementById("ice-water-s") || {}).textContent)', 'keine Messwerte'); assert.match(await q.text('ice-water-b'), /^Für deine Gegend gibt es keine frei nutzbaren Messwerte\./); assert.doesNotMatch(await q.text('ice-water-b'), /Quelle|Bodensee/); assert.deepEqual(q.errors, []); await q.close();
+});
+test('Aufklappen: Warnzeichen und Werte über dem Richtwert stehen immer sichtbar da, Unauffälliges ist zugeklappt', opt, async () => {
+  const dust = DAYS[0].pm25, seen = (p, q) => p.eval('[...document.querySelectorAll(' + JSON.stringify(q) + ')].filter(e => e.checkVisibility()).map(e => e.textContent).join("|")');
+  try { for(const pm25 of [3, 22]){ DAYS[0].pm25 = pm25; const p = await visit(); await p.goto(base); await p.until('document.getElementById("air-sum").textContent', 'Luftwerte'); const over = await seen(p, '#v-heute #pollutants .name b'); assert.equal(over, pm25 > 15 ? 'Feinstaub PM2,5' : '', 'nur was über dem Richtwert liegt'); assert.match(await p.text('air-sum'), pm25 > 15 ? /^Über dem Richtwert/ : /^Alle Werte liegen unter/);
+    for(const v of ['copd', 'as']){ await p.eval('location.hash = "' + (v === 'as' ? 'asthma' : v) + '"'); await p.until('document.getElementById("' + v + '-factors").children.length', v); assert.equal(/Feinstaub PM2,5/.test(await seen(p, '#' + v + '-factors > .row b')), pm25 > 15); assert.match(await seen(p, '#v-' + (v === 'as' ? 'asthma' : v) + ' .inv-stark'), /Notruf 144/); assert.equal(await p.eval('!document.querySelector("details .inv-stark")'), true); }
+    assert.deepEqual(p.errors, []); await p.close(); } } finally { DAYS[0].pm25 = dust; }
 });
 test('Website, Stromsparen: lädt Wetter und Karte nur, wenn man sie sieht; in Ruhe bewegt sich nichts', opt, async () => {
   const p = await visit(), wx = () => p.asked.filter(x => /nowcast|tawes|nwp|ensemble|weather-days/.test(x)), rest = ms => new Promise(r => setTimeout(r, ms)), tab = v => p.eval('document.querySelector(\'nav.tabs button[data-view="' + v + '"]\').click()');
@@ -151,7 +206,7 @@ test('Verwaltung: eigener Programmteil, erst auf Wunsch geladen, zeigt die Anmel
 test('Datenbank und GeoSphere nicht erreichbar: ehrlicher Hinweis, Übungen gehen trotzdem', opt, async () => {
   const p = await visit({ down: true }); await p.goto(base); await p.until('document.getElementById("verdict").textContent === "Keine Werte"', 'Hinweis „Keine Werte“', 15000);
   assert.equal(await p.eval('document.querySelector("#v-heute .day-retry").offsetParent !== null'), true, '„Nochmals versuchen“ ist da'); assert.equal(await p.eval('document.getElementById("aqi-val").offsetParent === null'), true, 'kein alter Indexwert sichtbar');
-  await p.eval('document.querySelector(\'nav.tabs button[data-view="atmen"]\').click()'); assert.equal(await p.text('ex-name'), 'Ruhige Atmung'); assert.deepEqual(p.errors, []); await p.close();
+  await p.eval('document.querySelector(\'nav.tabs button[data-view="atmen"]\').click()'); await p.until('document.getElementById("ex-name").textContent === "Ruhige Atmung"', 'Übung ohne Daten'); assert.deepEqual(p.errors, []); await p.close();
 });
 test('Ort ohne Wetterdaten (z. B. Hamburg): Hinweis und UV-Index ohne leere Lücke, kein zweiter Versuch', opt, async () => {
   const p = await visit({ outside: true, far: false }); await p.goto(base + '#wetter');
@@ -174,11 +229,11 @@ test('Vorhersage fällt aus: Messwerte bleiben, „Nochmals versuchen“ holt si
   await p.until('!document.getElementById("wx-retry").hidden', 'Knopf'); assert.equal(await p.text('wx-status'), 'Die Vorhersage kann gerade nicht geladen werden.'); assert.match(await p.text('wx-line-s'), /nicht erreichbar/); assert.equal(await p.eval('document.getElementById("wx-days").hidden && document.getElementById("wx-line-d").hidden'), true, 'keine leeren Tage');
   down = false; await p.eval('document.getElementById("wx-retry").click()'); await p.until('/Grad/.test(document.getElementById("wx-day-t").textContent)', 'Vorhersage'); assert.equal(await p.eval('document.getElementById("wx-retry").hidden'), true); assert.deepEqual(p.errors, []); await p.close();
 });
-test('Kopf der Seite: alle sechs Ansichten in einer Zeile, wenig Höhe, nichts abgeschnitten', opt, async () => {
+test('Kopf der Seite: alle sieben Ansichten in einer Zeile, wenig Höhe, nichts abgeschnitten', opt, async () => {
   for(const width of [320, 390, 768]){
     const p = await visit({ width }); await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte');
     const k = await p.eval('(() => { const b = [...document.querySelectorAll("nav.tabs button")], r = b.map(x => x.getBoundingClientRect()); return { n: b.length, rows: new Set(r.map(x => Math.round(x.top))).size, cut: b.filter(x => x.scrollWidth > x.clientWidth).length, top: document.getElementById("v-heute").getBoundingClientRect().top }; })()');
-    assert.equal(k.n, 6); assert.equal(k.rows, 1, width + ': eine Zeile'); assert.equal(k.cut, 0, width + ': abgeschnitten'); assert.ok(k.top < 150, width + ': Kopf zu hoch, ' + k.top);
+    assert.equal(k.n, 7); assert.equal(k.rows, 1, width + ': eine Zeile'); assert.equal(k.cut, 0, width + ': abgeschnitten'); assert.ok(k.top < 150, width + ': Kopf zu hoch, ' + k.top);
     await p.eval('document.documentElement.style.fontSize = "130%"'); const big = await p.eval('[...document.querySelectorAll("nav.tabs button")].filter(x => x.scrollWidth > x.clientWidth).length + Math.max(0, document.documentElement.scrollWidth - innerWidth)'); assert.equal(big, 0, width + ': große Schrift');
     assert.deepEqual(p.errors, []); await p.close();
   }
@@ -337,6 +392,8 @@ test('App am Handy: startet eine neue Version nicht, läuft beim nächsten Öffn
 test('Zweiter Besuch ohne Internet: Seite und Werte kommen vom Gerät', opt, async () => {
   const p = await visit(); await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute');
   await p.eval('navigator.serviceWorker.ready.then(() => 1)'); await p.until('navigator.serviceWorker.controller', 'Service Worker übernimmt');
-  online = false; try { await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte ohne Internet'); assert.deepEqual(p.errors, []); } finally { online = true; }
+  online = false; try { await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte ohne Internet');
+    for(const [v, q] of [['atmen', '#ex-name'], ['eis', '#ice-clock, #ice-go']]){ await p.eval('location.hash = "' + v + '"'); await p.until('[...document.querySelectorAll("' + q + '")].some(e => e.textContent.length > 2)', v + ' noch nie geöffnet und ohne Internet'); }
+    assert.deepEqual(p.errors, []); } finally { online = true; }
   await p.close();
 });
