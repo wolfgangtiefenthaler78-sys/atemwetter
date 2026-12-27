@@ -633,7 +633,7 @@ function nearest(lat, lon){ let p = null, km = 1e9; PLACES.forEach(q => { if(q.i
 /** Werte für den genauen Punkt als eigener „Ort“ ganz vorn. Pollen, Seehöhe und Wochentipp kommen vom nächsten Ort der Liste. */
 function putGps(g){
   const { p: near, km } = nearest(g.lat, g.lon), i = PLACES.findIndex(q => q.id === 'gps'); if(i >= 0) PLACES.splice(i, 1);
-  PLACES.unshift({ id: 'gps', region: 'Dein Standort', name: km < 25 ? 'Bei ' + near.name : 'Mein Standort', lat: g.lat, lon: g.lon, elev: near.elev, nearId: near.id,
+  PLACES.unshift({ id: 'gps', region: 'Dein Standort', name: km < 25 ? 'Bei ' + near.name : 'Mein Standort', lat: g.lat, lon: g.lon, elev: near.elev, nearId: near.id, farId: km < 40 ? near.id : null, farName: near.name,
     days: withPollen(g.days, km < 40 ? near.days : null), updated: g.updated, tip: km < 25 ? near.tip : null });
   placeId = 'gps'; autoInfo = 'automatisch';
 }

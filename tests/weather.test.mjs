@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.localStorage = { getItem: () => null, setItem(){}, removeItem(){} };
-const { uvClear, sunShare, build, outlook, sky, uvBand, station, UV } = await import('../src/weather.js');
+const { uvClear, sunShare, build, outlook, brief, dayText, sky, uvBand, station, UV } = await import('../src/weather.js');
 
 const DO = { id: 'dornbirn', name: 'Dornbirn', lat: 47.4125, lon: 9.7417, elev: 437 }, H = 3600e3;
 /** Nachgestellte Vorhersage: rain(h) in mm, cloud(h) in Prozent, je Stunde ab Mitternacht */
@@ -37,6 +37,25 @@ test('Stunden und Tage: 12 Stunden ab jetzt, heute zuerst, keine erfundenen Wert
   const w = build(DO, data(JAN, h => h === 10 ? 1.2 : 0, () => 50), at8);
   assert.ok(w.hours.length >= 12); assert.equal(w.days[0].date, '2026-12-24'); assert.ok(w.hours.some(h => h.rain >= 1)); assert.ok(w.now && w.now.temp === 5);
   const leer = build(DO, {}, at8); assert.equal(leer.now, null); assert.deepEqual(leer.hours, []); assert.ok(leer.uv && leer.uv.clear, 'UV-Index geht auch ohne Wetterdaten');
+});
+test('Tage: vier Teile, Regen nur mit Teil des Tages, möglicher Regen heißt „möglich“', () => {
+  const days = (rain, cloud, change) => { const d = data(JAN, rain, cloud); if(change) change(d); return build(DO, d, at8).days; }, say = (...a) => dayText(days(...a)[1]);       // [1]: morgen
+  assert.deepEqual(days(() => 0, () => 5)[1].parts.map(x => x.name), ['Nacht', 'Vormittag', 'Nachmittag', 'Abend']);
+  assert.equal(say(() => 0, () => 5), 'Meist sonnig und trocken. Um 5 Grad.'); assert.equal(say(() => 1, () => 100), 'Regen den ganzen Tag. Zusammen etwa 24 mm. Um 5 Grad.');
+  assert.equal(say(h => h >= 24 + 12 && h < 24 + 18 ? 0 : h > 24 + 18 && h < 24 + 22 ? 1 : 0, () => 100), 'Regen am Abend. Zusammen etwa 3 mm. Sonst meist bewölkt. Um 5 Grad.');
+  assert.equal(say(h => h > 24 + 6 && h <= 24 + 24 ? 1 : 0, () => 100).split('.')[0], 'Regen vom Vormittag bis zum Abend');
+  const snow = days(() => 1, () => 100, d => { d.fc.sf = d.fc.tp; })[1]; assert.equal(snow.icon, 'snow'); assert.match(dayText(snow), /^Schnee den ganzen Tag\./);
+  const m = days(h => h > 24 + 12 && h <= 24 + 18 ? 1 : 0, () => 100, d => { d.ens.tp_p10 = d.ens.tp_p50 = d.fc.t.map(() => 0); })[1];
+  assert.ok(m.maybe && !m.sure && m.icon === 'cloud'); assert.equal(dayText(m), 'Meist bewölkt. Am Nachmittag ist etwas Regen möglich. Um 5 Grad.');
+  assert.equal(days(h => h <= 6 ? 5 : 0, () => 100)[0].sure, false, 'heute zählt nur der Regen, der noch kommt');
+  assert.equal(days(() => 2, () => 100, d => { delete d.ens; })[1].sure, true, 'ohne Wahrscheinlichkeiten gilt die Vorhersage');
+  for(const r of [() => 0, h => h % 7 ? 0 : 1, h => h % 24 < 6 || h % 24 > 18 ? 2 : 0, () => 3]) for(const c of [() => 5, () => 40, h => h * 7 % 100]) for(const d of days(r, c)){
+    const s = dayText(d); assert.doesNotMatch(s, /undefined|NaN|null|Infinity/); s.split(/(?<=[.!?])\s+/).forEach(x => assert.ok(x.split(/\s+/).length <= 16, x)); assert.ok(d.min <= d.max && d.parts.length);
+  }
+});
+test('Startseite: ein kurzer Satz, möglicher Regen bleibt stehen', () => {
+  const w = build(DO, data(JAN, h => h >= 13 && h <= 16 ? 2 : 0, () => 100), at8); assert.match(brief(w), /^Regen von 12 bis 16 Uhr\.$/);
+  const d = data(JAN, () => 0, () => 5); d.ens.tp_p90 = d.fc.t.map((_, i) => i > 14 ? 1 : 0); assert.match(brief(build(DO, d, at8)), /onn.*möglich\.$/); assert.equal(brief(build(DO, {}, at8)), '');
 });
 test('Wetterlage in Worten', () => {
   assert.equal(sky({ mm: 0, tcc: 5, day: true }).text, 'Sonnig'); assert.equal(sky({ mm: 0, tcc: 5, day: false }).text, 'Klar'); assert.equal(sky({ mm: 5, type: 'snow' }).text, 'Schneefall'); assert.equal(sky({ mm: .3 }).text, 'Leichter Regen');

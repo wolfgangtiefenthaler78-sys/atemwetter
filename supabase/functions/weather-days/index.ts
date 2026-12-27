@@ -1,0 +1,56 @@
+// Atemwetter – Vorhersage je Stunde für rund 10 Tage (GeoSphere Austria reicht nur 2,5 Tage weit).
+// Aufruf durch die App: GET …/functions/v1/weather-days?ort=dornbirn (ohne Anmeldung, „verify_jwt“ aus). Antwort: Reihe je Stunde, siehe mosmix.js.
+// Quelle: Deutscher Wetterdienst, MOSMIX_L (opendata.dwd.de), Lizenz CC BY 4.0. Der Dienst erlaubt Geräten keinen direkten Abruf (kein CORS), darum dieser Umweg.
+// Braucht keine eigene Tabelle: Jede Datei bleibt eine halbe Stunde im Arbeitsspeicher, die App behält die Antwort drei Stunden auf dem Gerät.
+// Nur Orte aus der Tabelle „places“ sind erlaubt. Der DWD sieht nur unseren Server, nicht die Nutzer.
+import { blend, pick, read } from "./mosmix.js";
+
+const FILE = (id: string) => `https://opendata.dwd.de/weather/local_forecasts/mos/MOSMIX_L/single_stations/${id}/kml/MOSMIX_L_LATEST_${id}.kmz`;
+const FRESH = 30 * 60e3, OLD = 12 * 3600e3, LIMIT = 6000;     // so lange gilt eine Datei als neu; so lange hilft sie bei einer Störung noch aus; Wartezeit je Abruf
+type Place = { id: string; lat: number; lon: number; elev: number | null };
+// deno-lint-ignore no-explicit-any
+type Entry = { t: number; d?: any; job?: Promise<any> };
+const files = new Map<string, Entry>();
+let places: { t: number; list: Place[] } = { t: 0, list: [] };
+
+async function get(url: string, headers = {}) {
+  const r = await fetch(url, { headers, signal: AbortSignal.timeout(LIMIT) });
+  if (!r.ok) throw new Error(`HTTP ${r.status} von ${new URL(url).host}`);
+  return r;
+}
+async function place(id: string) {
+  if (!(Date.now() - places.t < FRESH) || !places.list.some((p) => p.id === id) && Date.now() - places.t > 60e3) {
+    const key = Deno.env.get("SUPABASE_ANON_KEY")!;
+    const r = await get(Deno.env.get("SUPABASE_URL") + "/rest/v1/places?select=id,lat,lon,elev&active=eq.true", { apikey: key });
+    places = { t: Date.now(), list: await r.json() };
+  }
+  return places.list.find((p) => p.id === id);
+}
+/** Werte eines Vorhersagepunkts. Gleichzeitige Anfragen teilen sich einen Abruf; bei einer Störung gilt der letzte Stand. */
+function station(id: string) {
+  const e = files.get(id) || { t: 0 };
+  files.set(id, e);
+  if (e.d && Date.now() - e.t < FRESH) return Promise.resolve(e.d);
+  return e.job ||= get(FILE(id)).then(async (r) => { e.d = await read(await r.arrayBuffer()); e.t = Date.now(); return e.d; })
+    .catch((x) => { if (e.d && Date.now() - e.t < OLD) return e.d; throw x; }).finally(() => { e.job = undefined; });
+}
+
+const HEAD = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" };
+const answer = (body: unknown, status = 200, more = {}) => new Response(JSON.stringify(body), { status, headers: { ...HEAD, ...more } });
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...HEAD, "Access-Control-Allow-Headers": "*" } });
+  if (req.method !== "GET") return answer({ error: "nur GET" }, 405);
+  const id = new URL(req.url).searchParams.get("ort") || "";
+  try {
+    const p = /^[a-z0-9-]{2,40}$/.test(id) ? await place(id) : undefined;
+    if (!p) return answer({ error: "Ort unbekannt" }, 404);
+    // Fällt einer der Punkte aus, reichen die anderen.
+    const got = (await Promise.all(pick(p).map(([s, w, h]) => station(s).then((d) => [d, w, h], (e) => { console.warn(s + ": " + e); return null; })))).filter(Boolean);
+    if (!got.length) return answer({ error: "Vorhersage gerade nicht erreichbar" }, 502);
+    return answer(blend(p, got), 200, { "Cache-Control": "public, max-age=1800" });
+  } catch (e) {
+    console.error(String(e));
+    return answer({ error: "Störung" }, 502);
+  }
+});

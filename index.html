@@ -42,12 +42,16 @@
   <header class="top">
     <div class="brand"><b>Atemwetter</b><button class="place-btn" id="place-btn" type="button" aria-expanded="false" aria-controls="picker" aria-label="Ort ändern"><svg class="pin" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg><span id="place-label">Dornbirn</span> <span class="change">ändern</span></button></div>
     <nav class="tabs" aria-label="Ansicht">
-      <button type="button" data-view="heute" aria-current="page">Heute</button>
-      <button type="button" data-view="wetter">Wetter</button>
-      <button type="button" data-view="allergie">Allergie</button>
-      <button type="button" data-view="atmen">Atmen</button>
-      <button type="button" data-view="copd">COPD</button>
-      <button type="button" data-view="asthma">Asthma</button>
+      <div>
+        <button type="button" data-view="heute" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.2 12 4.5l8 6.7"/><path d="M6.2 9.6V19.5h11.6V9.6"/><path d="M10 19.5v-5h4v5"/></svg>Heute</button>
+        <button type="button" data-view="wetter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 8.2A3.4 3.4 0 0 1 14 5.6M10.8 1.6v1.6M4.6 4.2l1.1 1.1M17 4.2l-1.1 1.1M2.8 10h1.6"/><path d="M8 19.5h9a3.6 3.6 0 0 0 .4-7.2A5.4 5.4 0 0 0 7.4 13 3.3 3.3 0 0 0 8 19.5Z"/></svg>Wetter</button>
+        <button type="button" data-view="allergie"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12.0" cy="3.5" r="2.5"/><circle cx="16.2" cy="6.5" r="2.5"/><circle cx="14.6" cy="11.5" r="2.5"/><circle cx="9.4" cy="11.5" r="2.5"/><circle cx="7.8" cy="6.5" r="2.5"/><path d="M12 14.4V22M12 20.4c.3-2.3 2-3.5 4.6-3.5"/></svg>Allergie</button>
+      </div>
+      <div>
+        <button type="button" data-view="atmen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5h10.7a2.6 2.6 0 1 0-2.5-3.3M3 12.5h15.2a2.6 2.6 0 1 1-2.5 3.3M3 16.5h7.7a2.3 2.3 0 1 1-2.2 3"/></svg>Atmen</button>
+        <button type="button" data-view="copd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v7.5l-2.5 2M12 10.5l2.5 2M9.5 7C6.8 7.6 3.7 12.3 3.7 17c0 2.3 1 3.2 2.6 3.2 1.9 0 3.2-1 3.2-3.2ZM14.5 7c2.7.6 5.8 5.3 5.8 10 0 2.3-1 3.2-2.6 3.2-1.9 0-3.2-1-3.2-3.2Z"/></svg>COPD</button>
+        <button type="button" data-view="asthma"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.7 8 7.9 3.9a1 1 0 0 1 .8-1.2l4.9-1a1 1 0 0 1 1.2.8l.8 4.1"/><path d="M7 8.3 17.3 6.3l2 10.4a2.2 2.2 0 0 1-1.8 2.6L8.3 21a.8.8 0 0 1-1-.6l-.6-3a.8.8 0 0 1 .7-1l1.2-.3Z"/><path d="M4.2 17.3 3 17.5M4.7 19.9l-1.2.3"/></svg>Asthma</button>
+      </div>
     </nav>
     <button class="btn ghost small" id="open-dash" type="button" hidden>Verwalten</button>
   </header>
@@ -74,7 +78,10 @@
       <div class="scale" aria-hidden="true" data-day><div class="bar" id="scale-bar"></div><div class="marker" id="scale-marker"></div><div class="labels"><span>gut</span><span></span><span>mäßig</span><span></span><span>schlecht</span><span></span></div></div>
     </section>
 
-    <button class="wx-line" id="wx-line" type="button" hidden><span id="wx-line-ic"></span><span class="b"><b id="wx-line-t"></b><small id="wx-line-s"></small></span><span class="go" aria-hidden="true">Wetter</span></button>
+    <section class="wx-line" id="wx-line" aria-label="Wetter" hidden>
+      <button class="wx-open" id="wx-open" type="button"><span id="wx-line-ic"></span><span class="b"><b id="wx-line-t"></b><small id="wx-line-s"></small></span><span class="go" aria-hidden="true">Wetter</span></button>
+      <div class="wx-strip" id="wx-line-d" role="group" aria-label="Wetter der nächsten Tage"></div>
+    </section>
 
     <section class="dtip" id="dtip" aria-labelledby="dtip-title" data-day>
       <div class="dtip-top"><div class="eyebrow" id="dtip-eyebrow">Dein Tagestipp</div><button class="linkish" id="dtip-set-btn" type="button" aria-expanded="false" aria-controls="dtip-set">Einstellungen</button></div>
@@ -161,11 +168,19 @@
 
     <div class="cols">
     <div class="col">
-    <section class="block" id="wx-12" aria-labelledby="h-wx-12" hidden>
-      <h2 id="h-wx-12">Die nächsten 12 Stunden</h2>
-      <p id="wx-12-t"></p>
-      <ol class="wx-12" id="wx-12-l"></ol>
-      <p class="muted wx-key">Unten: Regen in mm und Wahrscheinlichkeit in %. „50+“ heißt über 50 %.</p>
+    <section class="wx-days" id="wx-days" aria-labelledby="wx-day-h" hidden>
+      <div class="wx-dh"><button id="wx-prev" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="wx-day-h" aria-live="polite"></h2><button id="wx-next" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+      <div>
+        <div class="wx-ch" id="wx-ch" role="slider" tabindex="0" aria-label="Verlauf: Stunde wählen" aria-valuemin="0" aria-valuemax="23" aria-valuenow="0"></div>
+        <div class="wx-ch-h" id="wx-ch-h" aria-hidden="true"></div>
+      </div>
+      <div class="wx-strip" id="wx-dlist" role="group" aria-label="Tag wählen"></div>
+      <div>
+        <p id="wx-day-t"></p>
+        <p class="muted wx-key" id="wx-day-m"></p>
+        <p class="wx-leg2" id="wx-ch-k"></p>
+        <p class="muted wx-key" id="wx-days-k">Tippe in die Grafik für die Werte einer Stunde. Kleine Zahl zwischen den Tagen: tiefster Wert der Nacht.</p>
+      </div>
     </section>
 
     <section class="block" id="wx-map" aria-labelledby="h-wx-map" hidden>
@@ -203,10 +218,6 @@
       <p class="muted" style="font-size:.85rem">Der UV-Index zeigt, wie stark die Sonne die Haut belastet. Ab der Linie (Wert 3) brauchst du Schutz. Wir berechnen ihn aus Sonnenstand, Seehöhe und Wolken. Schnee, Wasser und Berge können ihn erhöhen. Quelle für den Schutz: <a target="_blank" rel="noopener" href="https://www.who.int/news-room/questions-and-answers/item/radiation-the-ultraviolet-(uv)-index">Weltgesundheitsorganisation (WHO)</a></p>
     </section>
 
-    <section class="block" id="wx-days" aria-labelledby="h-wx-days" hidden>
-      <h2 id="h-wx-days">Die nächsten Tage</h2>
-      <div class="rows" id="wx-dlist"></div>
-    </section>
     <p class="muted" style="font-size:.85rem">Bei Unwetter gelten die Warnungen der Wetterdienste. Für Österreich: <a target="_blank" rel="noopener" href="https://geosphere.at">geosphere.at</a></p>
     <div class="hint" id="hint-wetter" hidden></div>
     </div>
@@ -391,7 +402,7 @@
 
   <footer class="foot">
     <span id="f-stand"></span>
-    <span>Daten: GeoSphere Austria, Data Hub (Lizenz CC BY 4.0), Prognosen der Luftgüte- und Wettermodelle für den gewählten Ort. Den Luftqualitätsindex berechnet Atemwetter selbst nach den überarbeiteten Bändern der Europäischen Umweltagentur. Pollen: enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service <time id="cams-year"></time> (europäische Ensemble-Prognose); weder die Europäische Kommission noch das ECMWF sind für ihre Verwendung verantwortlich. Wetter: Messstationen, Kurzfrist-Vorhersage und Vorhersage von GeoSphere Austria. Den UV-Index berechnet Atemwetter selbst. Karte: Grenzen und Seen © OpenStreetMap-Mitwirkende (ODbL), Städte: GeoNames (CC BY 4.0). Modellwerte können von Messstationen abweichen; amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</span>
+    <span>Daten: GeoSphere Austria, Data Hub (Lizenz CC BY 4.0), Prognosen der Luftgüte- und Wettermodelle für den gewählten Ort. Den Luftqualitätsindex berechnet Atemwetter selbst nach den überarbeiteten Bändern der Europäischen Umweltagentur. Pollen: enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service <time id="cams-year"></time> (europäische Ensemble-Prognose); weder die Europäische Kommission noch das ECMWF sind für ihre Verwendung verantwortlich. Wetter: Messstationen, Kurzfrist-Vorhersage und Vorhersage von GeoSphere Austria. Die Tage danach: Deutscher Wetterdienst (Lizenz CC BY 4.0), von Atemwetter auf den Ort umgerechnet. Den UV-Index berechnet Atemwetter selbst. Karte: Grenzen und Seen © OpenStreetMap-Mitwirkende (ODbL), Städte: GeoNames (CC BY 4.0). Modellwerte können von Messstationen abweichen; amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</span>
     <span>Atemwetter gibt allgemeine Hinweise. Es ersetzt keine ärztliche Beratung. Im Notfall: Rettung 144, Euro-Notruf 112.</span>
     <span>Atemwetter wird betrieben von MAYOKA andersch gsund OG, Dornbirn. Hinweise mit „Partner-Angebot“ sind Angebote von MAYOKA.</span>
     <nav class="foot-legal" aria-label="Rechtliches"><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/impressum.html" target="_blank" rel="noopener">Impressum</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/datenschutz.html" target="_blank" rel="noopener">Datenschutz</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/iphone.html" target="_blank" rel="noopener" id="foot-iphone">Fürs iPhone</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/android.html" target="_blank" rel="noopener" id="foot-android">Android-App</a></nav>

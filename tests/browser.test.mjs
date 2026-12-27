@@ -21,11 +21,16 @@ const pollen = { alder: 0, birch: 12, grass: 80, mugwort: 0, ragweed: 0 }, h24 =
 const DAYS = [0, 1, 2].map(n => ({ date: day(n), aqi_max: 47 + n, pm25: 16.4, pm10: 21.3, no2: 11.2, o3_max: 71.5, inversion: { level: 'stark', wind: 0.9, rh: 93, t2m: -1.4 }, aqi_hourly: h24(h => 30 + h % 18), pollen,
   pollen_hourly: { grass: h24(h => h * 3), birch: h24(() => 10) }, updated_at: new Date().toISOString() }));
 const VAL = { rr: .1, pt: 1, t2m: 4, ff: 2, fx: 5, rh2m: 80, '2t': 4, '2r': 80, '10u': 1, '10v': 1, '10fg': 5, tp: .4, sf: 0, tcc: 70, ssrd: 90, tp_p10: 0, tp_p50: .3, tp_p90: 1.2, TL: 3.8, RF: 82, FF: 1.4, FFX: 3.1, RR: 0, RRM: 0, SO: 0, pm25surf: 9, pm10surf: 14, no2surf: 8, o3surf: 60 };
+// Spätere Tage je Stunde (Edge Function weather-days): ab dem vierten Tag nachts −12, zu Mittag 3 Grad, Schnee von 8 bis 18 Uhr und danach vielleicht noch etwas
+const FAR = (() => { const t0 = Math.floor(Date.now() / HOUR) * HOUR - 3 * HOUR, H = Array.from({ length: 245 }, (_, i) => new Date(t0 + i * HOUR)).map(d => ({ n: Math.round((Date.parse(d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' })) - Date.parse(day(0))) / DAY), h: +d.toLocaleTimeString('de-AT', { hour: '2-digit', timeZone: 'Europe/Vienna' }).slice(0, 2) })), f = g => H.map(g);
+  const wet = x => x.n < 3 ? 0 : x.h >= 8 && x.h < 18 ? 50 : x.h >= 18 && x.h < 21 ? 10 : 0;
+  return { at: t0, t0, temp: f(x => x.n < 3 ? 4 : x.h < 6 ? -12 : x.h < 12 ? -3 : x.h < 18 ? 3 : -2), mm: f(x => wet(x) ? 0.5 : 0), p: f(wet), type: f(() => 2), tcc: f(() => 95), wind: f(() => 4), gust: f(() => 8), rad: f(() => 0) }; })();
 function database(u, method){
   if(method === 'OPTIONS') return '';
   if(u.pathname.endsWith('/places')) return PLACES;
   if(u.pathname.endsWith('/content')) return [{ tip: STATE.tip, partner: STATE.partner, app_link: '', store_url: '', push_public_key: '' }];
   if(u.pathname.endsWith('/air_days')) return DAYS;
+  if(u.pathname.endsWith('/functions/v1/weather-days')) return u.far === false || !PLACES.some(p => p.id === u.searchParams.get('ort')) ? undefined : FAR;
   if(u.pathname.endsWith('/weekly_tips')) return [{ week: isoWeek(new Date(day(0) + 'T12:00:00')), title: 'Tipp zum Testen', text: 'Ein kurzer Text.' }];
 }
 function geosphere(u){
@@ -56,11 +61,11 @@ after(async () => { if(chrome) await chrome.close(); if(server){ server.closeAll
 /** Neues Fenster. down: Datenbank und GeoSphere sind nicht erreichbar. noApp: Das Programm lässt sich nicht laden. hang: Für diesen Ort kommt nie eine Antwort.
     slow: Die Datenbank antwortet erst nach so vielen Millisekunden. site: Was die veröffentlichte Website liefert (nur die Apps fragen dort nach);
     null: nicht erreichbar, undefined: keine Antwort. */
-async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false, slow = 0, site = () => null, forecast = () => 'ok', points = () => 'ok' } = {}){
+async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false, slow = 0, site = () => null, forecast = () => 'ok', points = () => 'ok', far = true } = {}){
   const errors = [], asked = [], maps = [], p = await chrome.page(async (m, e, cmd) => {
     if(m === 'Runtime.exceptionThrown') errors.push(e.exceptionDetails.exception?.description || e.exceptionDetails.text);
     if(m !== 'Fetch.requestPaused') return;
-    const u = new URL(e.request.url), answer = (how, o) => cmd('Fetch.' + how, { requestId: e.requestId, ...o }).catch(() => {});   // Fenster inzwischen geschlossen
+    const u = Object.assign(new URL(e.request.url), { far }), answer = (how, o) => cmd('Fetch.' + how, { requestId: e.requestId, ...o }).catch(() => {});   // Fenster inzwischen geschlossen
     if(u.origin === new URL(base).origin) return noApp && u.pathname.endsWith('.js') ? answer('fulfillRequest', { responseCode: 404 }) : answer('continueRequest');
     if(e.request.method === 'GET') asked.push(u.pathname.split('/').pop());
     if(hang && u.search.includes('place_id=eq.' + hang)) return;
@@ -75,7 +80,7 @@ async function visit({ width = 390, height = 844, down = false, noApp = false, h
     return answer('fulfillRequest', { responseCode: 200, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: '*' }, { name: 'Content-Type', value: 'application/json' }], body: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)).toString('base64') });
   });
   await p.size(width, height); await p.cmd('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
-  return { ...p, errors, asked, maps, text: id => p.eval('document.getElementById("' + id + '").textContent.trim()') };
+  return { ...p, errors, asked, maps, text: id => p.eval('document.getElementById("' + id + '").textContent.trim().replace(/\\u00a0/g, " ")') };
 }
 const HEAD = { heute: 'verdict', wetter: 'wx-text', allergie: 'al-verdict', atmen: 'ex-name', copd: 'copd-verdict', asthma: 'as-verdict' };
 async function views(p, name){
@@ -128,7 +133,7 @@ test('Datenbank und GeoSphere nicht erreichbar: ehrlicher Hinweis, Übungen gehe
   await p.eval('document.querySelector(\'nav.tabs button[data-view="atmen"]\').click()'); assert.equal(await p.text('ex-name'), 'Ruhige Atmung'); assert.deepEqual(p.errors, []); await p.close();
 });
 test('Ort ohne Wetterdaten (z. B. Hamburg): Hinweis und UV-Index ohne leere Lücke, kein zweiter Versuch', opt, async () => {
-  const p = await visit({ outside: true }); await p.goto(base + '#wetter');
+  const p = await visit({ outside: true, far: false }); await p.goto(base + '#wetter');
   await p.until('/keine Wetterdaten/.test(document.getElementById("wx-status").textContent)', 'Hinweis');
   assert.match(await p.text('wx-uv-n'), /^\d+$/); const gap = await p.eval('document.getElementById("h-wx-uv").getBoundingClientRect().top - document.getElementById("wx-status").getBoundingClientRect().bottom');
   assert.ok(gap > 0 && gap < 45, 'Abstand ' + gap); assert.equal(await p.eval('document.getElementById("wx-line").hidden'), true, 'keine Wetterzeile auf „Heute“');
@@ -137,16 +142,55 @@ test('Ort ohne Wetterdaten (z. B. Hamburg): Hinweis und UV-Index ohne leere Lüc
   assert.deepEqual(p.errors, []); await p.close();
 });
 test('Vorhersage lässt auf sich warten: Messwerte sofort, ehrlicher Hinweis, zweite Abfrage hilft', opt, async () => {
-  const p = await visit({ forecast: nr => nr === 1 ? 'hang' : 'ok' }); await p.goto(base + '#wetter');
-  await p.until('!document.getElementById("wx-now").hidden', 'Messwerte'); assert.equal(await p.text('wx-12-t'), 'Die Vorhersage wird geladen …'); assert.equal(await p.text('wx-line-s'), 'Die Vorhersage wird geladen …'); assert.equal(await p.text('wx-status'), '');
+  const p = await visit({ far: false, forecast: nr => nr === 1 ? 'hang' : 'ok' }); await p.goto(base + '#wetter');
+  await p.until('!document.getElementById("wx-now").hidden', 'Messwerte'); assert.equal(await p.text('wx-day-t'), 'Die Vorhersage wird geladen …'); assert.equal(await p.text('wx-line-s'), 'Die Vorhersage wird geladen …'); assert.equal(await p.text('wx-status'), '');
   const y = 'Math.round(document.getElementById("wx-map").getBoundingClientRect().top)', before = await p.eval(y);
-  await p.until('/Grad/.test(document.getElementById("wx-12-t").textContent)', 'Vorhersage nach der zweiten Abfrage'); assert.equal(p.asked.filter(x => x.startsWith('nwp-v2')).length, 2);
-  assert.match(await p.text('wx-line-s'), /UV-Index heute: \d/); assert.ok(Math.abs(await p.eval(y) - before) < 30, 'die Seite springt nicht'); assert.deepEqual(p.errors, []); await p.close();
+  await p.until('/Grad/.test(document.getElementById("wx-day-t").textContent)', 'Vorhersage nach der zweiten Abfrage'); assert.equal(p.asked.filter(x => x.startsWith('nwp-v2')).length, 2);
+  assert.match(await p.text('wx-line-s'), /Regen/); assert.ok(Math.abs(await p.eval(y) - before) < 30, 'die Seite springt nicht'); assert.deepEqual(p.errors, []); await p.close();
 });
 test('Vorhersage fällt aus: Messwerte bleiben, „Nochmals versuchen“ holt sie nach', opt, async () => {
-  let down = true; const p = await visit({ forecast: () => down ? 'fail' : 'ok' }); await p.goto(base + '#wetter');
-  await p.until('!document.getElementById("wx-retry").hidden', 'Knopf'); assert.equal(await p.text('wx-status'), 'Die Vorhersage kann gerade nicht geladen werden.'); assert.match(await p.text('wx-line-s'), /nicht erreichbar.*bei klarem Himmel/); assert.equal(await p.eval('document.getElementById("wx-12").hidden'), true);
-  down = false; await p.eval('document.getElementById("wx-retry").click()'); await p.until('/Grad/.test(document.getElementById("wx-12-t").textContent)', 'Vorhersage'); assert.equal(await p.eval('document.getElementById("wx-retry").hidden'), true); assert.deepEqual(p.errors, []); await p.close();
+  let down = true; const p = await visit({ far: false, forecast: () => down ? 'fail' : 'ok' }); await p.goto(base + '#wetter');
+  await p.until('!document.getElementById("wx-retry").hidden', 'Knopf'); assert.equal(await p.text('wx-status'), 'Die Vorhersage kann gerade nicht geladen werden.'); assert.match(await p.text('wx-line-s'), /nicht erreichbar/); assert.equal(await p.eval('document.getElementById("wx-days").hidden && document.getElementById("wx-line-d").hidden'), true, 'keine leeren Tage');
+  down = false; await p.eval('document.getElementById("wx-retry").click()'); await p.until('/Grad/.test(document.getElementById("wx-day-t").textContent)', 'Vorhersage'); assert.equal(await p.eval('document.getElementById("wx-retry").hidden'), true); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Kopf der Seite: alle sechs Ansichten in einer Zeile, wenig Höhe, nichts abgeschnitten', opt, async () => {
+  for(const width of [320, 390, 768]){
+    const p = await visit({ width }); await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte');
+    const k = await p.eval('(() => { const b = [...document.querySelectorAll("nav.tabs button")], r = b.map(x => x.getBoundingClientRect()); return { n: b.length, rows: new Set(r.map(x => Math.round(x.top))).size, cut: b.filter(x => x.scrollWidth > x.clientWidth).length, top: document.getElementById("v-heute").getBoundingClientRect().top }; })()');
+    assert.equal(k.n, 6); assert.equal(k.rows, 1, width + ': eine Zeile'); assert.equal(k.cut, 0, width + ': abgeschnitten'); assert.ok(k.top < 150, width + ': Kopf zu hoch, ' + k.top);
+    await p.eval('document.documentElement.style.fontSize = "130%"'); const big = await p.eval('[...document.querySelectorAll("nav.tabs button")].filter(x => x.scrollWidth > x.clientWidth).length + Math.max(0, document.documentElement.scrollWidth - innerWidth)'); assert.equal(big, 0, width + ': große Schrift');
+    assert.deepEqual(p.errors, []); await p.close();
+  }
+});
+const DAYBTN = '[...document.querySelectorAll("#wx-dlist button")]';
+test('Vorhersage: Verlauf, Pfeile und Tage zum Antippen; am Handy sieben Tage, am PC neun', opt, async () => {
+  for(const width of [320, 390, 1280]){
+    const n = width > 600 ? 9 : 7, p = await visit({ width }); await p.goto(base + '#wetter'); await p.until(DAYBTN + '.length === ' + n, n + ' Tage'); await p.until('/ab|Heute/.test(document.getElementById("wx-day-h").textContent) && document.querySelectorAll(".wx-ch-b > span").length === 24', '24 Stunden');
+    assert.match(await p.text('wx-day-h'), /^Heute( ab \d+ Uhr)?$/); assert.equal(await p.eval('document.getElementById("wx-prev").getAttribute("aria-disabled")'), 'true', 'vor heute gibt es nichts');
+    await p.eval(DAYBTN + '[5].click()'); assert.match(await p.text('wx-day-t'), /^Schnee am Vormittag und am Nachmittag\. Zusammen etwa 7 mm\. .* −12 bis 3 Grad\.$/); assert.match(await p.text('wx-day-m'), /Neuschnee\. .*ändert sich.*Quelle: Deutscher Wetterdienst\.$/); assert.equal(await p.text('wx-ch-k'), 'Regen oder Schnee erwartetmöglich');
+    assert.equal(await p.eval('document.querySelectorAll(".wx-ch-s").length + "/" + document.querySelectorAll("#wx-ch-h span").length + "/" + document.querySelectorAll(".wx-ch-b > span").length'), '6/6/24');
+    // Eine Stunde antippen, dann mit den Pfeiltasten weiter
+    await p.eval('(() => { const b = document.getElementById("wx-ch"), r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.left + r.width * 9.5 / 24, clientY: r.top + 60 })); })()'); assert.equal(await p.text('wx-ch-r'), '9 bis 10 Uhr: −3°, leichter Schneefall, 0,5 mm');
+    await p.eval('document.getElementById("wx-ch").dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })); document.getElementById("wx-ch").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }))'); assert.match(await p.text('wx-ch-r'), /^22 bis 23 Uhr: −2°, bedeckt$/); assert.equal(await p.eval('document.getElementById("wx-ch").getAttribute("aria-valuetext").replace(/\\u00a0/g, " ")'), await p.text('wx-ch-r'));
+    const top = 'Math.round(document.getElementById("wx-dlist").getBoundingClientRect().top - document.getElementById("wx-ch").getBoundingClientRect().top)', y = await p.eval(top), h = await p.text('wx-day-h'); await p.eval('document.getElementById("wx-next").click()'); assert.notEqual(await p.text('wx-day-h'), h); assert.equal(await p.eval(top), y, 'die Tage bleiben unter dem Finger'); assert.equal(await p.eval(DAYBTN + '.findIndex(b => b.getAttribute("aria-pressed") === "true")'), 6); assert.equal(await p.eval('document.getElementById("wx-ch-r").hidden'), true, 'neuer Tag, keine Stunde gewählt');
+    assert.equal(await p.eval('document.getElementById("wx-next").getAttribute("aria-disabled")'), String(n === 7)); await p.eval('document.getElementById("wx-prev").click()'); assert.equal(await p.text('wx-day-h'), h);
+    const cut = 'Math.max(0, document.documentElement.scrollWidth - innerWidth) + [...document.querySelectorAll(".wx-strip b, .wx-strip .hi, .wx-dh h2")].filter(b => b.offsetParent && b.getBoundingClientRect().width > b.parentElement.getBoundingClientRect().width + 1).length', apart = '(() => { const r = [...document.querySelectorAll("#wx-ch-h span")].map(x => x.getBoundingClientRect()); return r.every((x, i) => !i || x.left >= r[i - 1].right); })()';
+    assert.equal(await p.eval('new Set(' + DAYBTN + '.map(b => Math.round(b.getBoundingClientRect().top))).size'), 1, 'alle in einer Zeile'); assert.equal(await p.eval(cut), 0, width + ': abgeschnitten'); assert.ok(await p.eval(apart), width + ': Uhrzeiten überlappen');
+    await p.eval('document.documentElement.style.fontSize = "130%"'); assert.equal(await p.eval(cut), 0, width + ': große Schrift'); assert.ok(await p.eval(apart), width + ': Uhrzeiten überlappen bei großer Schrift');
+    assert.equal(p.asked.filter(x => x === 'weather-days').length, 1); assert.deepEqual(p.errors, []); await p.close();
+  }
+  const p = await visit({ far: false }); await p.goto(base + '#wetter'); await p.until(DAYBTN + '.length >= 2', 'Tage von GeoSphere'); assert.ok(await p.eval(DAYBTN + '.length') <= 3); assert.equal(await p.eval('document.getElementById("wx-ch").hidden'), false); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Ort ohne Wetterdaten von GeoSphere: Die Vorhersage des Deutschen Wetterdienstes ist trotzdem da', opt, async () => {
+  const p = await visit({ outside: true }); await p.goto(base); await p.until('document.querySelectorAll("#wx-line-d button").length === 5', 'Tage auf „Heute“'); assert.ok((await p.text('wx-line-s')).length > 15);
+  await p.eval('document.getElementById("wx-open").click()'); await p.until(DAYBTN + '.length === 7', 'Tage'); assert.match(await p.text('wx-day-h'), /^Heute/); assert.match(await p.text('wx-day-m'), /Quelle: Deutscher Wetterdienst\.$/); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Startseite: einen Tag antippen öffnet „Wetter“ mit diesem Tag', opt, async () => {
+  const p = await visit({ width: 320 }); await p.goto(base); await p.until('document.querySelectorAll("#wx-line-d button").length === 5', 'Tage auf „Heute“');
+  const say = await p.eval('document.querySelectorAll("#wx-line-d button")[1].getAttribute("aria-label")'); assert.match(say, /^[A-Z][a-z]+, \d+\. [A-Zä-ü][a-zä-ü]+: .+ bis .+°, /); assert.doesNotMatch(say, /undefined|NaN|null/);
+  await p.eval('document.querySelectorAll("#wx-line-d button")[1].click()'); await p.until('!document.getElementById("v-wetter").hidden && ' + DAYBTN + '.length === 7', 'Tag in „Wetter“');
+  assert.ok(say.startsWith(await p.text('wx-day-h')), 'der angetippte Tag'); assert.match(await p.text('wx-day-t'), /Grad\.$/); assert.equal(await p.eval('document.querySelectorAll("#wx-dlist [aria-pressed=true]").length'), 1);
+  await p.eval('document.querySelector("#wx-dlist button").click()'); assert.match(await p.text('wx-day-h'), /^Heute/); assert.deepEqual(p.errors, []); await p.close();
 });
 /* ---------- Regenkarte ---------- */
 async function openMap(o = {}){

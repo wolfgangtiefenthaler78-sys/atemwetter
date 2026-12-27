@@ -27,9 +27,10 @@ async function rest(path, body){
   const late = new Promise((_, no) => { timer = setTimeout(() => { c.abort(); no(new Error('Zeitüberschreitung')); }, REST_MS); });
   const job = (async () => {
     const sent = EARLY[path]; delete EARLY[path];
-    const r = await (sent || fetch(SUPABASE_URL + '/rest/v1/' + path, body
+    const own = path[0] === '/';                         // eigene Funktion statt Tabelle: ohne Schlüssel, so entfällt die Vorabfrage des Browsers
+    const r = await (sent || fetch(SUPABASE_URL + (own ? path : '/rest/v1/' + path), body
       ? { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: c.signal }
-      : { headers: { apikey: SUPABASE_ANON_KEY }, signal: c.signal }));
+      : { headers: own ? {} : { apikey: SUPABASE_ANON_KEY }, signal: c.signal }));
     if(!r.ok) throw new Error('HTTP ' + r.status);
     const t = await r.text(); return t ? JSON.parse(t) : null;
   })();
@@ -179,6 +180,9 @@ export async function start(want){
   const p = places.find(x => x.id === p0) || places.find(x => x.id === DEFAULT_PLACE) || places[0];
   return { places, state: stateNow() || stateFromRow(), placeId: p.id };
 }
+
+/** Vorhersage je Stunde für die späteren Tage eines Ortes (Deutscher Wetterdienst), Aufbau: supabase/functions/weather-days/mosmix.js */
+export const farHours = id => rest('/functions/v1/weather-days?ort=' + enc(id));
 
 /** Morgen-Mitteilung im Browser an- bzw. abmelden (nur Empfangsadresse, Ort, Uhrzeit; abgesichert über Datenbankfunktionen). */
 export const push = {

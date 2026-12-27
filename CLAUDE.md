@@ -7,7 +7,7 @@ Erkläre Änderungen in Alltagssprache, ohne Fachjargon, und sag am Ende, was er
 Kostenlose Atem- und Luftqualitäts-App für Österreich, Deutschland, die Schweiz und Liechtenstein (Schwerpunkt Rheintal) unter neutralem Namen, MAYOKA als Partner.
 Ziel: Reichweite für MAYOKA über Ärzte, Selbsthilfegruppen, Kneippvereine und Unternehmen.
 Ansichten: Heute (Luftqualitätsindex, Schadstoffe vs. WHO 2021, Luftaustausch, Pollen, Tagesverlauf, Tipp der Woche,
-Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 Stunden kompakt, Regenradar 12 Stunden zum Vergrößern und Verschieben, UV-Index, Tage), Allergie (Pollen-Check, Auswahl und Blühkalender mit rund 30 Pollen- und Sporenarten), Atmen (vier geführte Übungen mit Evidenz-Etikett), COPD, Asthma. Dashboard „Verwaltung“ für Admins.
+Persönlicher Tagestipp, Wetterkarte mit fünf Tagen, Partner-Box), Wetter (jetzt gemessen, Verlauf eines Tages als Grafik, darunter sieben Tage zum Antippen, am PC neun, Regenradar 12 Stunden zum Vergrößern und Verschieben, UV-Index), Allergie (Pollen-Check, Auswahl und Blühkalender mit rund 30 Pollen- und Sporenarten), Atmen (vier geführte Übungen mit Evidenz-Etikett), COPD, Asthma. Dashboard „Verwaltung“ für Admins.
 
 ## Aufbau
 | Teil | Ort |
@@ -20,9 +20,10 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 | Verwaltung (Login, Speichern, Partner-Codes) | `src/admin.js`, `src/admin.html`; eigener Programmteil mit `supabase-js`, lädt nur dort. Die Apps öffnen dafür die Website (`#verwalten`) |
 | Live-Daten für den genauen Standort und als Ersatz, wenn die Datenbank fehlt | `src/live.js`; Abruf mit Bremse (höchstens 4 pro Sekunde, für Luft, Wetter und Karte gemeinsam) in `src/geo.js` (Kopie in `supabase/functions/daily-air/`). GeoSphere antwortet zeitweise erst nach 10–40 s: Nach 3 s ohne Antwort fragt `getData()` dasselbe ein zweites Mal, die schnellere Antwort gilt |
 | Rechnung Luftindex und Luftaustausch (gemeinsam für App und Edge Function `daily-air`) | `src/air.js` (Kopie in `supabase/functions/daily-air/`); `scripts/fetch_air.py` rechnet gleich, `tests/air.test.mjs` vergleicht beide |
-| Wetter: Abruf, Zwischenspeicher, UV-Index, Auswertung (ohne Bildschirmzugriff) | `src/weather.js` |
+| Wetter: Abruf, Zwischenspeicher, UV-Index, Auswertung (alles je Stunde: `hours`, `span(i)` für die Grafik, `days` mit vier Teilen für die Sätze), Sätze (`outlook`, `brief`, `dayText`), ohne Bildschirmzugriff | `src/weather.js` |
+| Tage nach den 2,5 Tagen von GeoSphere (Deutscher Wetterdienst, `MOSMIX_L`, stündlich, rund 10 Tage) | Edge Function `supabase/functions/weather-days` (`mosmix.js` = Datei lesen, passende Punkte mischen; `stations.js` = Vorhersagepunkte, erzeugt von `scripts/make_mosmix.mjs`), Abruf `…/functions/v1/weather-days?ort=dornbirn`, ohne Tabelle und ohne Zeitgeber; App: `farHours()` in `src/data.js`, Übergang in `build()` |
 | Messstationen (Nummer, Name, Lage) | `src/stations.js` |
-| Ansicht „Wetter“ und Wetterzeile auf „Heute“ | `src/weather-ui.js` |
+| Ansicht „Wetter“ (`drawDays`: Verlauf, Tage, Satz) und Wetterkarte auf „Heute“ | `src/weather-ui.js`, Grafik `src/weather-chart.js`, eigene Symbole `src/weather-icons.js` |
 | Regenradar-Karte (eigener Programmteil, wird erst geladen, wenn sie ins Bild kommt) | `src/radar.js` (Abruf, NetCDF mit `jsfive`, Zeichnen), `src/radar-ui.js` (Bedienung, Hinweise), `src/map-zoom.js` (Ausschnitt: Knöpfe, Finger, Maus, Tasten) |
 | Umrisse und Städte der Karte (kein Kartendienst) | `src/map.js`, erzeugt von `scripts/make_map.mjs` aus OpenStreetMap (Grenzen, Seen; ODbL) und GeoNames (Städte, CC BY 4.0). Beide Quellen stehen unter der Karte und im Impressum |
 | Android- und iPhone-Zusatz (Standort, Teilen, Selbst-Update) | `src/native.js`. Selbst-Update: sieht beim Öffnen und bei jeder Rückkehr (höchstens alle 6 h) in `version.json` nach, lädt `app.html`, vergleicht die Kennung der geladenen Datei und startet sie ab dem nächsten Öffnen oder über „Jetzt neu laden“. Im Fußbereich: Versionsnummer und Knopf „Nach Update suchen“, der immer eine Antwort gibt |
@@ -74,7 +75,7 @@ Persönlicher Tagestipp, Wetterzeile, Partner-Box), Wetter (jetzt gemessen, 12 S
 - Lokal: `npm install`, `npm run dev` (Vorschau), `npm run check`, `npm run build`, danach `npm test`.
 - `public/snapshot.json` enthält Orte und Partner-Texte (keine Luftwerte) als Ersatz, wenn die Datenbank beim ersten Start nicht erreichbar ist oder `src/config.js` leer ist;
   die Luftwerte kommen dann live von GeoSphere, Pollen fehlen. Nach neuen Orten oder geänderter Partner-Box die Datei nachziehen.
-- Geänderte Edge Functions neu bereitstellen: `daily-air` = `index.ts` + `air.js` + `geo.js`, `weekly-tip` = `index.ts` + `tips.js` + `pollen.js`, `send-push` = `index.ts`.
+- Geänderte Edge Functions neu bereitstellen: `daily-air` = `index.ts` + `air.js` + `geo.js`, `weekly-tip` = `index.ts` + `tips.js` + `pollen.js`, `weather-days` = `index.ts` + `mosmix.js` + `stations.js` (`verify_jwt` aus), `send-push` = `index.ts`.
 - Nach jeder Änderung an der Oberfläche: `npm run build`, dann im Browser bei 390 px und 1280 px Breite, hell und dunkel,
   prüfen (Playwright-Screenshot). Kein horizontales Scrollen am Handy.
 - Push auf `main` veröffentlicht die Web-App automatisch (GitHub Pages). Die Android-App lädt neue Programmversionen
@@ -98,13 +99,17 @@ MAYOKA-Farben (Tokens `--mk-*`: Orange `#fb8a40`, Hellblau `#5cc0de`) und Logo (
 das Logo erscheint nur, wenn der Partnername „MAYOKA“ enthält.
 **Farbe sparsam** (Wunsch von Wolfgang, „zu bunt“): Partner-Elemente sichtbar nur in Orange (kein Orange-Blau-Streifen, neutraler Hintergrund).
 Ampelfarben nur, wo sie etwas aussagen: auf der Skala nur die heutige Stufe kräftig, die anderen blass; farbige Randstreifen nur bei Warnung (rot).
+Ausnahme Wetter, nach dem Vorbild search.ch: himmelblaues Feld, gelbe Sonne, weiße Wolken, blauer Regen, rote Temperaturlinie (Tokens `--sky`, `--sun`, `--cloud`, `--drop`, `--temp`). Sonst nirgends verwenden.
 
 **Der eigene Ort fällt auf** (Wunsch von Wolfgang): Standort oder gewählter Ort steht oben, in der Ortsliste und auf der Regenkarte als dasselbe Schild in umgekehrten Farben
 (`--ink` als Fläche, `--surface` als Schrift); sonst sieht nichts so aus. Auf der Karte liegt das runde Fenster im Schild genau am Ort und zeigt, ob es dort regnet.
 Geprüft und verworfen: Rot (wirkt auf einer Wetterkarte wie eine Warnung), Blau (geht im Regen unter), Nadel mit Fahne (verdeckt Nachbarorte wie Bregenz).
 
-**Alles sichtbar und bedienbar** (Wunsch von Wolfgang): keine abgeschnittenen Reiter oder Knöpfe, kein seitliches Wischen; Reiter am Handy in zwei Dreierreihen;
+**Alles sichtbar und bedienbar** (Wunsch von Wolfgang): keine abgeschnittenen Reiter oder Knöpfe, kein seitliches Wischen; Reiter am Handy in einer Zeile mit Symbol und Wort, bei großer Schrift von selbst in zwei Dreierreihen;
 Knöpfe mindestens 44 px hoch. Nach Änderungen auch mit großer Handy-Schrift (130 %) und 320 px Breite prüfen.
+
+**Kopf klein halten** (Wunsch von Wolfgang): Name und Ort in einer Zeile, darunter die sechs Ansichten. Am Handy beginnt der Inhalt bei rund 140 px (früher 240).
+Kein Schieber: Er würde Ansichten verstecken. Beim Laden halten Platzhalter (`.wait`) die Höhe frei, damit nichts springt.
 
 **Stromsparen** (Wunsch von Wolfgang): keine Dauer-Zeitgeber oder Animationen außerhalb der Atemübung; Live-Verbindungen nur, solange die App sichtbar ist (derzeit keine: Beim Zurückkehren in die App frischt sie alte Werte auf);
 Standort automatisch nur sparsam (WLAN/Mobilfunk, bis 2 h alt), GPS nur auf Knopfdruck; Daten auf dem Gerät zwischenspeichern statt neu laden;
@@ -125,7 +130,11 @@ Bildschirm-Sperre (`wakeLock`) nur während der Übung.
 - Medizinische Texte: PubMed-Quellen mit DOI-Link, Evidenzstufe nennen (RCT, Metaanalyse, Beobachtungsstudie …),
   Nullbefunde erwähnen, Herstellerangaben von unabhängigen Belegen trennen, aktuellen Forschungsstand prüfen.
 - Standort nur nach ausdrücklicher Freischaltung per Häkchen; bleibt auf dem Gerät.
-- Quellenangaben Pflicht: GeoSphere Austria (CC BY 4.0), Copernicus CAMS.
+- Quellenangaben Pflicht: GeoSphere Austria (CC BY 4.0), Copernicus CAMS, Deutscher Wetterdienst (CC BY 4.0, Zusatz „verändert“).
+- Quelle für die späteren Tage, Vergleich vom 27.12.2026: Deutscher Wetterdienst gewählt. Er rechnet stündlich, 129 von 131 Orten haben einen Punkt in 20 km, gewerblich erlaubt, keine Anmeldung.
+  Rheintal, 94 Tage gegen Messwerte, 3 Tage voraus: Modell des DWD (ICON) im Schnitt 1,4° daneben, Europäisches Modell (Basis von MET Norway) 1,8°. MOSMIX selbst ist nicht geprüft, davon gibt es kein Archiv.
+  MeteoSchweiz ist gut, deckt aber nur Schweiz und Liechtenstein ab. MET Norway gab für Dornbirn Tiefstwerte von −11°, wo alle anderen um 0° lagen. Open-Meteo ist gewerblich kostenpflichtig.
+  Dornbirn hat keinen eigenen Punkt: 60 % Bregenz, 40 % Feldkirch (`FIXED` in `mosmix.js`), geprüft mit einem Jahr Messwerten.
 - GeoSphere-Datensätze: Luft `chem-v2-1h-3km` (bis ca. 53,7° N), außerhalb `chem-v2-1h-9km` (Europa); Wetter `nwp-v2-1h-1km` (bis ca. 51,5° N, weiter nördlich kein Luftaustausch; v1 im Nov. 2026 eingestellt). Fehlt der Luftaustausch, zuerst `/metadata` des Datensatzes auf `last_forecast_reftime` prüfen.
 - Wetter (direkt vom Gerät, ohne Datenbank): `nowcast-v1-15min-1km` (Regen, Temperatur, Wind alle 15 min für ca. 3 h; nur Österreich und Umgebung, in der Schweiz und
   Süddeutschland teilweise), `nwp-v2-1h-1km` (stündlich, ca. 2,5 Tage),
@@ -135,8 +144,11 @@ Bildschirm-Sperre (`wakeLock`) nur während der Übung.
   Vorhersage als 17 × 17 Punkte alle 19 km (150 KB; volles Raster wären bis 2,5 MB, das Bild ist zu rund 90 % gleich). Rund um den Ort bleiben die genauen Werte. Ein Finger scrollt die Seite;
   erst nach dem Vergrößern oder Verkleinern verschiebt er die Karte. „Mein Ort“ stellt zurück.
   Regen: bis 3 h Radar, danach Ensemble. Farbe = Menge (`--rain1..5`, 0,1/0,5/2/5/15 mm pro Stunde), voll = über 50 %, gestreift = 10–50 %.
-  Wunsch von Wolfgang: Stundenblock klein und übersichtlich, 12 Stunden, echte Zahlen statt Sätze über 3 Stunden.
-  Der Satz darüber (`outlook()`) sagt, wie das Wetter wird (sonnig, bewölkt, Regen von … bis …), nie nur „kein Regen“.
+  Wunsch von Wolfgang: Vorhersage so aufgebaut wie bei search.ch/meteo (Vorbild nur für den Aufbau, Symbole und Farben sind eigene): oben der Verlauf des gewählten Tages, darunter die Tage zum Antippen, dann das Wichtigste in Worten.
+  Verlauf (`src/weather-chart.js`): Symbol alle 4 Stunden, Temperatur als Linie mit wenigen Zahlen, Regen je Stunde: dunkel = erwartet (über 50 %), hell = möglich. Heute die nächsten 24 Stunden. Antippen oder Pfeiltasten zeigen die Werte einer Stunde.
+  Kleine Zahl zwischen zwei Tagen = tiefster Wert der Nacht dazwischen. Tropfen im Symbol: nach der Regenmenge (1 bis 3).
+  Der Satz (`outlook()`) sagt, wie das Wetter wird (sonnig, bewölkt, Regen von … bis …), nie nur „kein Regen“.
+  5 Tage auf „Heute“. Bis zum Ende der GeoSphere-Vorhersage gelten deren Stunden, danach der DWD; der Unterschied in der Temperatur klingt über 12 Stunden aus. Regen gilt je Tag ab 0,5 mm als sicher, darunter „möglich“.
   Kein Zeitgeber: Kurzfrist höchstens einmal je Viertelstunde (2 min nach der vollen Viertelstunde, davor ist der Dienst langsam), Vorhersage alle 2 h, Karte nur im Arbeitsspeicher.
   Grenze des Dienstes: 5 Abfragen/Sekunde und 240/Stunde je IP-Adresse. Außerhalb des Gebiets kommt Fehler 400 → 30 Tage gemerkt, ehrlicher Hinweis in der App.
 - UV-Index: rechnet das Gerät selbst (Sonnenstand, übliche Ozonmenge, Seehöhe, vorhergesagte Sonnenstrahlung), weil GeoSphere keinen liefert und Open-Meteo nur nicht gewerblich

@@ -24,6 +24,8 @@ img{max-width:100%}
   --q1:#2db36b; --q2:#9ccc3c; --q3:#f2cf3a; --q4:#f59a32; --q5:#e5532d; --q6:#c81e1e; --err:#b3261e;
   /* Wetter: Regenmenge von leicht bis stark (hellblau → blau → violett, stetig dunkler; im Dunkelmodus stetig heller), Seen auf der Karte */
   --rain1:#76abd9; --rain2:#3f86cc; --rain3:#4657b8; --rain4:#6a2c97; --rain5:#5c0f45; --lake:#d3dfe3;
+  /* Wettersymbole und Verlauf: Himmel, Linien im Himmel, Sonne, Wolken, Regen erwartet und möglich, Temperatur */
+  --sky:#b4d9f2; --sky2:#dbeefa; --sky-l:#ffffff; --sun:#f5b000; --cloud:#ffffff; --cloud2:#dfe8ee; --cloud-l:#6d8a9b; --drop:#1d64b4; --drop2:#7fb2e0; --temp:#b4203c;
   --font-display:"Familjen Grotesk","Helvetica Neue",Arial,sans-serif;
   --font-body:"Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif;
   --font-data:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
@@ -35,11 +37,13 @@ img{max-width:100%}
   --bg:#0f1a1d; --surface:#16252a; --ink:#e3ecec; --muted:#93a6aa; --line:#2a3d43;
   --accent:#8fb4dd; --accent-ink:#0f1a1d; --accent-soft:#1d3346; --err:#ff8a80; color-scheme:dark;
   --rain1:#2f5f8c; --rain2:#4383c9; --rain3:#8593ee; --rain4:#cb9cf0; --rain5:#ffc6ea; --lake:#1b2c33;
+  --sky:#28475f; --sky2:#1a3144; --sky-l:#3b5a70; --sun:#ffd05a; --cloud:#dfe7ec; --cloud2:#9fb2bf; --cloud-l:#5f7a8b; --drop:#7cb8ff; --drop2:#4577a6; --temp:#ff9dab;
   --mk-ink:#fb8a40; --mk-on:#1d1612; --mk-soft:#2a211b; --mk-line:#4a3527}}
 :root[data-theme="dark"]{
   --bg:#0f1a1d; --surface:#16252a; --ink:#e3ecec; --muted:#93a6aa; --line:#2a3d43;
   --accent:#8fb4dd; --accent-ink:#0f1a1d; --accent-soft:#1d3346; --err:#ff8a80; color-scheme:dark;
   --rain1:#2f5f8c; --rain2:#4383c9; --rain3:#8593ee; --rain4:#cb9cf0; --rain5:#ffc6ea; --lake:#1b2c33;
+  --sky:#28475f; --sky2:#1a3144; --sky-l:#3b5a70; --sun:#ffd05a; --cloud:#dfe7ec; --cloud2:#9fb2bf; --cloud-l:#5f7a8b; --drop:#7cb8ff; --drop2:#4577a6; --temp:#ff9dab;
   --mk-ink:#fb8a40; --mk-on:#1d1612; --mk-soft:#2a211b; --mk-line:#4a3527}
 *{box-sizing:border-box}
 html,body{background:var(--bg);color:var(--ink)}
@@ -48,13 +52,16 @@ a{color:var(--accent);overflow-wrap:anywhere}
 button,input,textarea,select{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .wrap{max-width:720px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px;display:flex;flex-direction:column;gap:28px}
-header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.brand{display:flex;flex-direction:column;line-height:1.1}
+/* Kopf: Name und Ort in einer Zeile, darunter alle sechs Ansichten in einer Zeile */
+header.top{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap;line-height:1.1}
 .brand b{font-family:var(--font-display);font-weight:700;font-size:1.45rem;letter-spacing:-.01em}
 .brand > span{font-size:.8rem;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
-nav.tabs{display:flex;flex-wrap:wrap;max-width:100%;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px}
+nav.tabs,nav.tabs > div{display:flex;gap:4px}
+nav.tabs{max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px}
 nav.tabs button{border:0;background:transparent;padding:8px 16px;border-radius:999px;cursor:pointer;font-weight:700}
 nav.tabs button[aria-current]{background:var(--accent);color:var(--accent-ink)}
+nav.tabs svg{display:none;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);padding:10px 18px;border-radius:999px;font-weight:700;cursor:pointer;text-decoration:none}
 .btn.ghost{background:transparent;color:var(--accent)}
 .btn.small{padding:6px 12px;font-size:.88rem}
@@ -156,7 +163,7 @@ table.codes td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-alig
 .qr{background:#fff;padding:12px;border-radius:8px;display:inline-block;align-self:flex-start}
 .empty{color:var(--muted);font-size:.92rem;padding:8px 0}
 /* Der eigene Ort: oben, in der Liste und auf der Regenkarte (src/radar.js) immer dasselbe Schild in umgekehrten Farben. Sonst sieht nichts so aus. */
-.place-btn{display:inline-flex;align-items:center;gap:7px;border:0;background:var(--ink);color:var(--surface);padding:7px 14px 7px 9px;margin-top:8px;border-radius:22px;cursor:pointer;font-size:1.1rem;line-height:1.2;font-weight:700;text-align:left;align-self:flex-start;max-width:100%}
+.place-btn{display:inline-flex;align-items:center;gap:7px;border:0;background:var(--ink);color:var(--surface);padding:7px 14px 7px 9px;border-radius:22px;cursor:pointer;font-size:1.1rem;line-height:1.2;font-weight:700;text-align:left;max-width:100%}
 .place-btn .pin,.place-list .pin{flex:none}
 .place-btn #place-label{min-width:0;overflow-wrap:anywhere}
 .place-btn .change{font-weight:400;font-size:.85rem;text-decoration:underline;text-underline-offset:3px;flex:none}
@@ -244,8 +251,17 @@ table.codes td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-alig
 .season .cell.now{box-shadow:0 0 0 2px var(--ink)}
 .season .s-axis{padding:0 10px;margin-top:0;text-align:center;font-family:var(--font-data);font-size:.72rem;color:var(--muted)}
 .season .s-axis .now{color:var(--ink);font-weight:700}
-/* Am Handy zwei Reihen mit je drei großen Reitern. Bei sehr großer Schrift bricht es weiter um, nichts wird abgeschnitten. */
-@media (max-width:719px){nav.tabs{width:100%;border-radius:26px}nav.tabs button{flex:1 1 30%;min-width:max-content;padding:8px 4px}}
+/* Handy und Tablet: Symbol mit Wort darunter, alle sechs in einer Zeile. Passt das bei sehr großer Schrift nicht, werden es zwei Reihen zu drei.
+   Nichts wird abgeschnitten, niemand muss seitlich wischen. */
+@media (max-width:959px){
+  .wrap{padding-top:10px;gap:20px}
+  .brand{width:100%;justify-content:space-between}
+  nav.tabs{width:100%;flex-wrap:wrap;border-radius:18px;padding:3px;gap:2px}
+  nav.tabs > div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;flex:1 1 0;min-width:max-content}
+  nav.tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:5px 1px 4px;border-radius:15px;font-size:.8rem;line-height:1.2}
+  nav.tabs svg{display:block}
+}
+@media (max-width:359px){.brand b{font-size:1.25rem}.brand{column-gap:8px}.place-btn{font-size:1rem;gap:6px;padding-right:12px}nav.tabs button{font-size:.73rem;letter-spacing:-.01em}}
 /* Bedienung mit dem Finger: mindestens 44 px hoch */
 nav.tabs button,.btn,.btn.small,.chip,.place-btn,.controls select,.dtip-hour select,label.f input:not([type=checkbox]){min-height:44px}
 .hint{display:flex;gap:6px 10px;align-items:baseline;flex-wrap:wrap;font-size:.92rem;padding:10px 12px 10px 16px;border-radius:10px;background:var(--surface);color:var(--ink);position:relative;padding-right:48px;width:100%;border:1px solid var(--line);border-left:0;overflow:hidden}
@@ -298,23 +314,84 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn,.controls select,.dtip-hour sel
 
 /* Wetter */
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.wx-ic{display:block;flex:none}
-.wx-line{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:12px 16px;cursor:pointer}
-.wx-line:hover{border-color:var(--accent)}
-/* Solange das Wetter lädt: Platz für die Zeile freihalten (übliche Höhe je Breite), Ansicht „Wetter“ erst vollständig zeigen */
-#v-wetter.wait .cols{visibility:hidden}
-.wx-line.wait{min-height:112px}
-@media (max-width:370px){.wx-line.wait{min-height:132px}}
-@media (min-width:600px){.wx-line.wait{min-height:91px}}
-@media (min-width:960px){.wx-line.wait{min-height:71px}}
-/* Vorhersage lässt auf sich warten: Platz der Stundenwerte freihalten */
-#wx-12.wait{min-height:283px}
-#wx-12.wait :is(ol,.wx-key){display:none}
-@media (min-width:600px){#wx-12.wait{min-height:268px}}
+.wx-ic{display:block;width:100%;height:100%}
+.wx-line{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);overflow:hidden}
+.wx-open{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;text-align:left;border:0;background:none;padding:12px 16px 10px;cursor:pointer}
+.wx-line :focus-visible{outline-offset:-3px}
 .wx-line .b{flex:1 1 auto;min-width:0}
 .wx-line .b b,.wx-line .b small{display:block}
 .wx-line .b small{color:var(--muted);font-size:.9rem;line-height:1.4}
 .wx-line .go{color:var(--accent);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.wx-line .wx-strip{padding:0 8px 8px}
+/* Platz freihalten, solange die Vorhersage lädt: So springt nichts */
+.wx-line.wait{min-height:206px}
+.wx-days.wait .wx-strip{min-height:7.6rem}
+.wx-days.wait #wx-ch-h{visibility:hidden}
+.wx-days.wait > :last-child{min-height:8.5rem}
+/* Himmelblaues Feld hinter jedem Wettersymbol und hinter der Grafik */
+.sky,.wx-ch,#wx-ic,#wx-line-ic{background:linear-gradient(var(--sky),var(--sky2))}
+.sky,#wx-ic,#wx-line-ic{display:block;flex:none;border-radius:22%;overflow:hidden}
+#wx-ic{width:4.2rem;height:4.2rem}
+#wx-line-ic{width:2.75rem;height:2.75rem}
+#wx-ic:empty,#wx-line-ic:empty{visibility:hidden}
+.wx-ic .s{fill:var(--sun);stroke:var(--sun);stroke-width:2.6;stroke-linecap:round}
+.wx-ic path.s{stroke:none}
+.wx-ic .c{fill:var(--cloud);stroke:var(--cloud-l);stroke-width:1.3}
+.wx-ic .b{fill:var(--cloud2)}
+.wx-ic .d{fill:none;stroke:var(--drop);stroke-width:3;stroke-linecap:round}
+.wx-ic .f{stroke-width:1.9}
+.wx-ic .p .d{stroke:var(--drop2)}
+/* Tage nebeneinander, immer alle zu sehen */
+.wx-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0}
+.wx-strip button{display:flex;flex-direction:column;align-items:center;min-width:0;border:0;background:none;border-radius:12px;padding:6px 0 4px;line-height:1.3;cursor:pointer;white-space:nowrap}
+.wx-strip b{font-size:.88rem;font-weight:400}
+.wx-strip .sky{width:calc(100% - 6px);max-width:3.6rem;aspect-ratio:1;margin:3px 0 2px}
+.wx-strip .hi{font-weight:700;font-size:1.05rem}
+/* Tiefster Wert der Nacht: steht zwischen den beiden Tagen */
+.wx-strip .lo{position:relative;left:50%;color:var(--muted);font-size:.92rem;min-height:1.3em}
+.wx-strip button[aria-pressed="true"] b{font-weight:700}
+.wx-strip button[aria-pressed="true"] .sky{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
+@media (hover:hover){.wx-strip button:hover b{text-decoration:underline;text-underline-offset:3px}}
+@media (max-width:359px){.wx-strip b{font-size:.8rem}}
+.wx-days{display:flex;flex-direction:column;gap:12px}
+.wx-days p{margin:0}
+.wx-days p + p{margin-top:6px}
+/* Tag wählen: Pfeil, Tag, Pfeil */
+.wx-dh{display:flex;align-items:center;gap:8px}
+.wx-dh h2{flex:1 1 auto;min-width:0;text-align:center;font-size:1.25rem}
+.wx-dh button{flex:none;display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:var(--surface);cursor:pointer;touch-action:manipulation}
+.wx-dh svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.wx-dh button[aria-disabled=true]{opacity:.35;cursor:default}
+/* Verlauf eines Tages (src/weather-chart.js): Symbole, Temperatur, Regen */
+.wx-ch{position:relative;height:13rem;border-radius:var(--r);overflow:hidden;cursor:pointer;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;color:var(--ink)}
+.wx-ch > *{position:absolute}
+.wx-ch:focus-visible{outline-offset:-3px}
+.wx-ch-s{top:.4rem;width:2.7rem;height:2.7rem;margin-left:-1.35rem}
+.wx-ch-l{inset:0;width:100%;height:100%}
+.wx-ch-l path{fill:none;vector-effect:non-scaling-stroke}
+.wx-ch-l .g{stroke:var(--sky-l);stroke-width:1}
+.wx-ch-l .t{stroke:var(--temp);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.wx-ch-p{width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--sky2);border:2.5px solid var(--temp)}
+.wx-ch-t{transform:translate(-50%,-1.75rem);font-size:1.05rem;line-height:1.3}
+.wx-ch-t.u{transform:translate(-50%,.4rem)}
+.wx-ch-t.a{transform:translate(.4rem,-1.75rem)}.wx-ch-t.a.u{transform:translate(.4rem,.4rem)}
+.wx-ch-t.e{transform:translate(calc(-100% - .4rem),-1.75rem)}.wx-ch-t.e.u{transform:translate(calc(-100% - .4rem),.4rem)}
+.wx-ch-b{left:0;right:0;bottom:0;height:22%;display:flex}
+.wx-ch-b span{position:relative;flex:1 1 0}
+.wx-ch-b i{position:absolute;left:1px;right:1px;bottom:0;border-radius:3px 3px 0 0;background:var(--drop)}
+.wx-ch-b i.m,.wx-leg2 i.m{background:var(--drop2)}
+.wx-ch-x{top:0;bottom:0;background:var(--ink);opacity:.14}
+.wx-ch-h{position:relative;height:1.5rem;margin-top:4px;font-size:.84rem;color:var(--muted)}
+.wx-ch-h span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.wx-ch-h i{font-style:normal}
+/* Große Schrift am kleinen Handy: „Uhr“ nur bei der ersten Zeit, Wochentage etwas kleiner */
+.wx-ch-h,.wx-strip{container-type:inline-size}
+@container (max-width:17.4rem){.wx-ch-h span + span i{display:none}.wx-strip b{font-size:.72rem}}
+/* Werte einer Stunde: Schild über den Symbolen, so verschiebt sich nichts */
+.wx-ch-r{top:.4rem;left:.4rem;right:.4rem;min-height:2.7rem;display:grid;place-items:center;padding:2px 10px;border-radius:10px;background:var(--surface);color:var(--ink);font-weight:700;font-size:.95rem;line-height:1.25;text-align:center;pointer-events:none}
+#wx-ch-k:empty{display:none}
+#wx-ch-k i:not(.m){background:var(--drop)}
+#wx-ch-k i{width:14px}
 .wx-hero{display:flex;flex-direction:column;gap:10px}
 /* Orte ohne Wetterdaten: leere Bereiche nehmen keinen Platz ein */
 .wx-hero>div:has(>button[hidden]:only-child),#v-wetter .col:not(:has(>:not([hidden]))){display:none}
@@ -368,21 +445,5 @@ i.r1{background:var(--rain1)}i.r2{background:var(--rain2)}i.r3{background:var(--
 i.none{background:var(--line)}
 /* möglich (10 bis 50 %): gestreift */
 i.maybe{-webkit-mask:repeating-linear-gradient(135deg,#000 0 3px,transparent 3px 6px);mask:repeating-linear-gradient(135deg,#000 0 3px,transparent 3px 6px)}
-/* 12 Stunden kompakt: alles in einer Reihe, ohne Wischen */
-.wx-12{list-style:none;margin:0;padding:8px 0;display:grid;grid-template-columns:minmax(0,1.45fr) repeat(11,minmax(0,1fr));border-block:1px solid var(--line)}
-.wx-12 li{position:relative;min-width:0}
-.wx-12 li > span[aria-hidden]{display:flex;flex-direction:column;align-items:center;line-height:1.35;white-space:nowrap}
-.wx-12 b{font-size:.75rem}
-.wx-12 .t{font-size:.88rem}
-.wx-12 .bar{display:flex;align-items:flex-end;width:100%;height:26px;padding:0 2px;border-bottom:1px solid var(--line)}
-.wx-12.dry .bar{height:4px}
-.wx-12 .bar i{display:block;width:100%;border-radius:3px 3px 0 0}
-.wx-12 small{font-size:.72rem;color:var(--muted)}
-.wx-12 small.on{color:var(--ink);font-weight:700}
-.wx-12 small:last-child{font-size:.66rem;font-weight:400}
 .wx-uv{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .wx-uv > b{font-size:2.6rem;line-height:1;font-weight:500}
-.wx-day{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,auto);gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
-.wx-day b,.wx-day small{display:block}
-.wx-day small{color:var(--muted);font-size:.82rem}
-.wx-day .val{text-align:right}

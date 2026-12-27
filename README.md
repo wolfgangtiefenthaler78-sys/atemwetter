@@ -15,6 +15,7 @@ und in normaler Sprache beschreiben, was sich ändern soll. Claude Code liest `C
 ```
 GeoSphere Austria ──> Datenbank Supabase holt jeden Morgen die Luftwerte selbst (Funktion „daily-air“)
 Copernicus ─────────> GitHub-Lauf „Tägliche Luft- und Pollendaten“ schreibt die Pollen dazu
+Deutscher Wetterdienst ─> Funktion „weather-days“ (Supabase) ─> App: Wetter je Stunde für rund 10 Tage
                           │
                           ▼
                 Supabase-Datenbank (Frankfurt) ──> Website, Android- und iPhone-App
@@ -65,5 +66,5 @@ npm test         # Tests und Probelauf im Browser (nach dem Bauen, braucht Chrom
 
 ## Datenquellen
 GeoSphere Austria Data Hub (CC BY 4.0): Luft `chem-v2-1h-3km` und `chem-v2-1h-9km`, Wetter `nwp-v2-1h-1km`, `nowcast-v1-15min-1km`,
-`ensemble-v2-1h-1km` und `tawes-v1-10min`. Copernicus Atmosphere Monitoring Service: Pollen (`cams-europe-air-quality-forecasts`, Ensemble).
+`ensemble-v2-1h-1km` und `tawes-v1-10min`. Deutscher Wetterdienst (CC BY 4.0): Wetter der Tage danach (Punktvorhersage `MOSMIX_L`, nur über unseren Server). Copernicus Atmosphere Monitoring Service: Pollen (`cams-europe-air-quality-forecasts`, Ensemble).
 Luftqualitätsindex nach den Bändern der Europäischen Umweltagentur (Revision 2024), selbst berechnet.
