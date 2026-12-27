@@ -83,6 +83,64 @@ test('Sturm oder Hitze: nur in den Stunden, die heute noch kommen, und nicht in 
   const see = (key, x, v, at = at8) => { const d = data(JAN, () => 0, () => 20); d.fc[key] = d.fc.t.map((_, i) => i === x ? v : key === '2t' ? 20 : 4); return rough(build(DO, d, at).hours, '2026-12-24'); };
   assert.equal(see('10fg', 15, 20), 'storm'); assert.equal(see('10fg', 15, 16), ''); assert.equal(see('2t', 15, 31), 'heat'); assert.equal(see('10fg', 23, 25), '', 'nachts'); assert.equal(see('10fg', 39, 25), '', 'erst morgen'); assert.equal(see('10fg', 10, 25, JAN + 14 * H), '', 'schon vorbei'); assert.equal(rough(undefined, '2026-12-24'), '');
 });
+test('Gefrierender Regen: Hinweis auf Glätte mit Uhrzeit, auch wenn der Regen nur möglich ist', () => {
+  // icy: Stunden mit der Angabe „gefrierender Regen“ (Werte stehen am Ende der Stunde), wet: Stunden mit Regen
+  const see = (icy, o = {}) => { const wet = o.wet || icy, d = data(JAN, i => wet.includes(i - 1) ? 1 : 0, () => 100); d.fc.pt = d.fc.t.map((_, i) => icy.includes(i - 1) ? 3 : wet.includes(i - 1) ? 1 : 0); d.fc['2t'] = d.fc.t.map(() => o.temp ?? .5);
+    if(o.maybe) d.ens.tp_p10 = d.ens.tp_p50 = d.fc.t.map(() => 0); if(o.old) delete d.fc.pt; return build(DO, d, at8); }, today = '2026-12-24';
+  let w = see([19, 20]); assert.equal(outlook(w, 24), 'Gefrierender Regen von 19 bis 21 Uhr. Zusammen etwa 2 mm. Sonst meist bewölkt, um 1 Grad. Vorsicht, ab 19 Uhr kann es glatt sein.'); assert.match(brief(w), /^Gefrierender Regen ab 19 Uhr\. Vorsicht, ab 19 Uhr kann es glatt sein\.$/);
+  assert.match(dayText(w.days[0]), /^Gefrierender Regen am Abend\..* Vorsicht, es kann glatt sein\./); assert.equal(rough(w.hours, today), 'ice'); assert.equal(rough(see([22]).hours, today), '', 'in der Nacht'); assert.match(outlook(see([8])), /Vorsicht, es kann glatt sein\.$/, 'jetzt');
+  w = see([19, 20], { maybe: true }); assert.match(brief(w), /möglich\. Vorsicht, ab 19 Uhr kann es glatt sein\.$/); assert.match(dayText(w.days[0]), /Am Abend ist etwas gefrierender Regen möglich\. Vorsicht, es kann glatt sein\./); assert.equal(rough(w.hours, today), 'ice');
+  w = see([19], { wet: [14, 15, 16, 17, 18, 19, 20] }); assert.match(outlook(w, 24), /^Regen, teils gefrierend, von 14 bis 21 Uhr\. .*Vorsicht, ab 19 Uhr/); assert.match(dayText(w.days[0]), /^Regen am Nachmittag und am Abend\. .*Vorsicht, am Abend kann es glatt sein\./); assert.match(w.days[0].text, /, teils gefrierend$/);
+  for(const x of [see([19, 20], { temp: 3 }), see([19, 20], { old: true })]){ assert.doesNotMatch(outlook(x, 24) + brief(x) + dayText(x.days[0]), /glatt|gefrier/, 'zu warm oder keine Angabe'); assert.equal(rough(x.hours, today), ''); }
+  const t = Array.from({ length: 13 }, (_, i) => JAN + 8 * H + i * H / 4), a = x => t.map(() => x), near = build(DO, { ...data(JAN, () => 0, () => 100), now: { ref: t[0], at: t[0], t, rr: a(.2), pt: t.map((_, i) => i === 3 ? 3 : 1), t2m: a(0), ff: a(1), fx: a(2), rh2m: a(90) } }, at8);
+  assert.equal(near.hours[0].type, 'ice', 'eine Viertelstunde genügt'); assert.equal(near.hours[1].type, 'rain');
+});
+test('Niederschlag nur möglich und der Hauptlauf trocken: Die Schneefallgrenze sagt, ob Regen oder Schnee fällt', () => {
+  // DO liegt auf 437 m. Möglich ist etwas von 14 bis 17 Uhr, der Hauptlauf selbst bleibt trocken.
+  const see = (lim, temp) => { const d = data(JAN, () => 0, () => 100); d.fc['2t'] = d.fc.t.map(() => temp); if(lim != null) d.fc.snowlmt = d.fc.t.map(() => lim); d.ens.tp_p90 = d.fc.t.map((_, i) => i >= 15 && i <= 17 ? .6 : 0); const w = build(DO, d, at8), h = w.hours.filter(x => x.prob === 10); assert.equal(h.length, 3); assert.equal(new Set(h.map(x => x.type)).size, 1); return [h[0].type, outlook(w), dayText(w.days[0])]; };
+  let r = see(200, -3); assert.equal(r[0], 'snow'); assert.match(r[1], / Etwas Schnee ist ab 14 Uhr möglich\.$/); assert.match(r[2], /Am Nachmittag ist etwas Schnee möglich\./);
+  r = see(430, 1); assert.equal(r[0], 'mix'); assert.match(r[1], / Etwas Regen oder Schnee ist ab 14 Uhr möglich\.$/); assert.match(r[2], /Am Nachmittag ist etwas Regen oder Schnee möglich\./);
+  r = see(900, 4); assert.equal(r[0], 'rain'); assert.match(r[1], / Etwas Regen ist ab 14 Uhr möglich\.$/);
+  r = see(900, -1); assert.equal(r[0], 'ice', 'oben warm, am Boden Frost'); assert.match(r[1], / Etwas Regen ist ab 14 Uhr möglich\. Vorsicht, ab 14 Uhr kann es glatt sein\.$/);
+  const d = data(JAN, () => 0, () => 100); d.fc['2t'] = d.fc.t.map(() => -1); d.fc.snowlmt = d.fc.t.map(() => 900); d.ens.tp_p90 = d.fc.t.map((_, i) => i === 21 ? .2 : 0); assert.equal(dayText(build(DO, d, at8).days[0]), 'Meist bewölkt. Am Abend ist etwas gefrierender Regen möglich. Vorsicht, es kann glatt sein. Um −1 Grad.', 'eine Spur genügt, nie „trocken“ neben „glatt“');
+  assert.equal(see(null, -3)[0], 'snow', 'ohne Angabe zählt der Frost'); assert.equal(see(null, 4)[0], 'rain');
+});
+test('Sicherer Regen erst später: Der Satz verschweigt nicht, dass es schon davor oder noch danach nass sein kann', () => {
+  const see = (sure, maybe, n) => { const d = data(JAN, () => 0, () => 100); d.ens.tp_p50 = d.fc.t.map((_, i) => sure.includes(i - 1) ? 1 : 0); d.ens.tp_p90 = d.fc.t.map((_, i) => sure.includes(i - 1) ? 2 : maybe.includes(i - 1) ? .3 : 0); d.fc.snowlmt = d.fc.t.map(() => 1500); const w = build(DO, d, at8); return n ? outlook(w, n) : brief(w); };
+  assert.equal(see([17, 18], [11, 12]), 'Regen von 17 bis 19 Uhr. Schon ab 11 Uhr ist etwas Regen möglich.'); assert.equal(see([17, 18], [8, 9]), 'Regen von 17 bis 19 Uhr. Schon jetzt ist etwas Regen möglich.');
+  assert.equal(see([9, 10], [12, 14, 16]), 'Regen von 9 bis 11 Uhr. Auch danach ist etwas Regen möglich.'); assert.equal(see([17, 18], [16]), 'Regen von 17 bis 19 Uhr.', 'eine Stunde davor zählt nicht'); assert.equal(see([9, 10], [12]), 'Regen von 9 bis 11 Uhr.');
+  assert.match(see([29, 30], [18, 19], 24), /^Regen morgen von 5 bis 7 Uhr\. Zusammen etwa 2 mm\. Schon heute ab 18 Uhr ist etwas Regen möglich\. Sonst meist bewölkt, um 5 Grad\.$/); assert.match(see([29, 30], [26, 27], 24), / Schon ab morgen 2 Uhr ist etwas Regen möglich\./);
+});
+test('Fallen die Wahrscheinlichkeiten von GeoSphere aus, warnt der Deutsche Wetterdienst vor möglichem Regen', () => {
+  // Hauptlauf trocken bis auf 18 bis 19 Uhr, der Deutsche Wetterdienst hält Regen von 14 bis 16 Uhr für möglich
+  const d = data(JAN, i => i === 19 ? 1 : 0, () => 100), f = g => Array.from({ length: 80 }, (_, i) => g(i)), far = { at: JAN, t0: JAN, temp: f(() => 5), mm: f(i => i === 14 || i === 15 ? .3 : 0), p: f(i => i === 14 || i === 15 ? 50 : 0), type: f(() => 0), tcc: f(() => 100), wind: f(() => 1), gust: f(() => 2), rad: f(() => 0) };
+  const see = o => build(DO, { ...d, far, ...o }, at8), prob = w => w.hours.filter(h => h.hour >= 14 && h.hour < 19 && h.date === '2026-12-24').map(h => h.prob); let w = see({ ens: undefined });
+  assert.deepEqual(prob(w), [10, 10, null, null, null]); assert.equal(brief(w), 'Regen von 18 bis 19 Uhr. Schon ab 14 Uhr ist etwas Regen möglich.', 'was der Hauptlauf sagt, gilt weiter als erwartet'); w = see({}); assert.deepEqual(prob(w), [0, 0, 0, 0, 90], 'sonst zählt nur GeoSphere'); assert.equal(brief(w), 'Regen von 18 bis 19 Uhr.');
+  // Auch in den Stunden mit Radarbild: Es zieht vielleicht noch etwas auf. Nur für die laufende Stunde zählt allein das Radar.
+  const t = Array.from({ length: 13 }, (_, i) => JAN + 8 * H + i * H / 4), a = x => t.map(() => x), now = { ref: t[0], at: t[0], t, rr: a(0), pt: a(255), t2m: a(5), ff: a(1), fx: a(2), rh2m: a(90) }, first = o => see({ now, far: { ...far, p: f(i => i > 7 && i < 11 ? 10 : 0), mm: f(() => 0) }, ...o }).hours.slice(0, 4).map(h => [h.prob, h.rain]);
+  assert.deepEqual(first({ ens: undefined }), [[0, 0], [10, .1], [10, .1], [null, 0]]); assert.deepEqual(first({}), [[0, 0], [0, 0], [0, 0], [0, 0]]); assert.deepEqual(first({ ens: undefined, far: undefined }), [[0, 0], [0, 0], [0, 0], [null, 0]], 'fehlt beides, gelten Radar und Hauptlauf');
+});
+test('Tagessatz und Grafik sagen dasselbe: Kommt in einer Stunde Regen, steht es da, und nur mit der richtigen Tageszeit', () => {
+  let z = 7; const rnd = () => (z = z * 16807 % 2147483647) / 2147483647, PART = { 'in der Nacht': 0, 'am Vormittag': 1, 'am Nachmittag': 2, 'am Abend': 3 };
+  for(let n = 0; n < 300; n++){
+    const much = rnd() * .5, d = data(JAN, () => rnd() < much ? rnd() * .6 : 0, () => 100); d.ens.tp_p50 = d.fc.tp.map(x => rnd() < .5 ? x : 0); d.ens.tp_p10 = d.fc.t.map(() => 0); const w = build(DO, d, at8);
+    for(const x of w.days){
+      const h = w.hours.filter(h => h.date === x.date), s = dayText(x); if(h.some(h => h.rain >= .1 && h.prob !== 10)) assert.match(s, /Regen/, s); else assert.doesNotMatch(s, /^Regen/, s); assert.doesNotMatch(s, /trocken.*glatt/, s);
+      const said = (s.match(/[^.]*Regen[^.]*\./) || [''])[0].toLowerCase(); for(const k in PART) if(said.includes(k)) assert.ok(h.some(h => Math.floor(h.hour / 6) === PART[k] && h.rain >= .1), s + ' · ' + h.filter(h => h.rain >= .1).map(h => h.hour).join()); assert.doesNotMatch(s, /, (am|in der) \S+ ist etwas/, s);
+    }
+  }
+});
+test('Neue Reihe in der Vorhersage: Ein alter Stand am Gerät ohne sie verschiebt keine Stunden', async () => {
+  const real = globalThis.fetch, clock = Date.now, at = Date.parse('2026-12-27T15:30:00Z'), T = (from, n) => Array.from({ length: n }, (_, i) => from + i * H), old = T(at - 16.5 * H, 60), key = DO.lat.toFixed(2) + ',' + DO.lon.toFixed(2);
+  const names = ['2t', '2r', '10u', '10v', '10fg', 'tp', 'sf', 'tcc', 'ssrd'], save = JSON.stringify({ [key]: { used: 1, fc: Object.assign({ ref: old[0], at: at - 3 * H, t: old }, Object.fromEntries(names.map(k => [k, old.map(() => 0)]))) } });
+  globalThis.localStorage.getItem = k => k === 'aw-wx2' ? save : null; Date.now = () => at;
+  globalThis.fetch = async u => { u = new URL(String(u)); if(!/nwp-v2/.test(u.pathname)) return new Response('', { status: 503 }); const t = T(at - 3.5 * H, 60), par = u.searchParams.get('parameters').split(','); assert.ok(par.includes('pt'), 'Art des Niederschlags kommt in derselben Abfrage');
+    return Response.json({ reference_time: new Date(t[0]).toISOString(), timestamps: t.map(x => new Date(x).toISOString()), features: [{ properties: { parameters: Object.fromEntries(par.map(k => [k, { data: t.map((x, i) => k === 'pt' ? (i === 9 ? 3 : 0) : k === 'tp' ? (i === 9 ? 1 : 0) : 0) }])) } }] }); };
+  try {
+    const W = await import('../src/weather.js?alter-stand'); await W.load(DO); const f = W.cached(DO).fc; assert.equal(f.t.length, 73); for(const k of names.concat('pt')) assert.equal(f[k].length, f.t.length, k);
+    assert.equal(f.t[f.pt.indexOf(3)], at + 5.5 * H); assert.deepEqual(W.build(DO, W.cached(DO), at).hours.filter(W.icy).map(h => h.hour), [21]);
+  } finally { globalThis.fetch = real; Date.now = clock; globalThis.localStorage.getItem = () => null; }
+});
 test('Station misst Niederschlag, das Radar nicht: Bei Frost ist es Schnee', () => {
   const t = Array.from({ length: 13 }, (_, i) => JAN + 8 * H + i * H / 4), a = x => t.map(() => x), dry = { ref: t[0], at: t[0], t, rr: a(0), pt: a(255), t2m: a(0), ff: a(1), fx: a(2), rh2m: a(90) };
   const text = (TL, o = {}) => build(DO, { ...data(JAN, () => 0, () => 100), now: { ...dry, ...o }, st: { t: at8 - 5 * 60000, name: 'Dornbirn', elev: 407, km: 2.5, TL, RF: 95, FF: 1, FFX: 3, RR: .1, RRM: 5 } }, at8).now.text;

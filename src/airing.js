@@ -27,7 +27,7 @@ export function airing(hours, days, kinds, from = 0){
   if(!day) return null;
   const count = h => kinds.reduce((s, k) => s + (((day.pollen_hourly || {})[k] || [])[h] || 0), 0), most = Math.max(...Array.from({ length: 24 }, (_, h) => count(h)));   // gleiche Stufe: lieber die Stunde mit weniger Pollen
   const list = hours.filter(h => h.date === date && h.hour >= FROM && h.hour < TILL).map(h => {
-    const wet = h.rain >= 0.1 && h.prob !== 10 ? h.rain : 0, x = { hour: h.hour, temp: h.temp, gust: h.gust == null ? h.wind : h.gust, wet, aqi: (day.aqi_hourly || [])[h.hour],
+    const wet = h.rain >= 0.1 && h.prob !== 10 ? h.rain : 0, x = { hour: h.hour, temp: h.temp, gust: h.gust == null ? h.wind : h.gust, wet, maybe: h.rain >= 0.1 && h.prob === 10, aqi: (day.aqi_hourly || [])[h.hour],
       pollen: Math.max(0, ...kinds.map(k => pollenLevel(k, ((day.pollen_hourly || {})[k] || [])[h.hour]).i)) };
     x.share = x.pollen >= 2 ? 2 * count(h.hour) / most : 0; x.cost = x.aqi == null || x.temp == null ? null : cost(x) + (!tomorrow && x.hour < from ? 1 : 0); return x;
   });
@@ -60,7 +60,7 @@ export function airingWhy(r, said){
   if(rest.length){
     if(max(rest, x => x.aqi) > 40) out.push(lead + ' ist die Luft am saubersten.');
     if(max(rest, x => x.pollen) >= 2) out.push(lead + ' fliegen am wenigsten Pollen.');
-    if(rest.some(x => x.wet) && !r.best.some(x => x.wet)) is.push('trocken');
+    if(rest.some(x => x.wet) && !r.best.some(x => x.wet)) is.push(r.best.some(x => x.maybe) ? 'wahrscheinlich trocken' : 'trocken');
     if(hi > 24){ if(hi - lo >= 3 && Math.min(...r.best.map(x => x.temp)) <= lo + 0.5) is.push('am kühlsten'); }
     else if(r.temp >= mean(rest, x => x.temp) + 1 && max(r.best, x => x.temp) >= hi - 0.5) is.push('am mildesten');
     if(is.length) out.push((out.length ? 'Außerdem' : lead) + ' ist es ' + is.join(' und ') + '.');

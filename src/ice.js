@@ -27,7 +27,7 @@ export function felt(temp, wind){
   const v = Math.pow(wind * 3.6, 0.16);
   return temp <= 10 && wind * 3.6 >= 5 ? Math.min(temp, 13.12 + 0.6215 * temp - 11.37 * v + 0.3965 * temp * v) : temp;
 }
-const cost = h => Math.max(0, 12 - h.felt) / 6 + (h.gust >= 60 ? 8 : h.gust >= 40 ? 2 : 0) + (h.wet >= 1 ? 2 : h.wet ? 1 : 0);
+const cost = h => Math.max(0, 12 - h.felt) / 6 + (h.gust >= 60 || h.ice ? 8 : h.gust >= 40 ? 2 : 0) + (h.wet >= 1 ? 2 : h.wet ? 1 : h.maybe ? 0.1 : 0);
 /**
  * @param hours  Stunden ab jetzt aus build() in weather.js
  * @param murky  Ist die Luft heute belastet?
@@ -37,7 +37,7 @@ export function fit(hours, murky){
   // Nur Stunden, die ganz vor Sonnenuntergang liegen
   const light = hours.filter((h, i) => h.day && h.temp != null && h.wind != null && !(hours[i + 1] && !hours[i + 1].day)), date = light.length && light[0].date;
   if(!date) return null;
-  const L = light.filter(h => h.date === date).map(h => { const x = { hour: h.hour, temp: h.temp, gust: (h.gust == null ? h.wind * 1.6 : h.gust) * 3.6, wet: h.rain >= 0.1 && h.prob !== 10 ? h.rain : 0, felt: felt(h.temp, h.wind) }; x.cost = cost(x); return x; });
+  const L = light.filter(h => h.date === date).map(h => { const x = { hour: h.hour, temp: h.temp, gust: (h.gust == null ? h.wind * 1.6 : h.gust) * 3.6, wet: h.rain >= 0.1 && h.prob !== 10 ? h.rain : 0, maybe: h.rain >= 0.1 && h.prob === 10, snow: h.type === 'snow', ice: h.rain >= 0.1 && h.type === 'ice', felt: felt(h.temp, h.wind) }; x.cost = cost(x); return x; });
   // Die zwei besten Stunden, dazu gleich gute Nachbarn (höchstens vier). „Jetzt“ geht vor, wenn es fast so gut ist.
   const n = Math.min(2, L.length), at = i => L.slice(i, i + n).reduce((s, x) => s + x.cost, 0) / n; let a = 0;
   for(let i = 1; i + n <= L.length; i++) if(at(i) < at(a) - 1e-9) a = i;
@@ -45,13 +45,13 @@ export function fit(hours, murky){
   let b = a + n; const most = at(a) + 0.25;
   while(b - a < 4 && L[b] && L[b].cost <= most) b++;
   while(!now && b - a < 4 && L[a - 1] && L[a - 1].cost <= most) a--;
-  const best = L.slice(a, b), mean = k => best.reduce((s, x) => s + x[k], 0) / best.length, gust = Math.max(...best.map(x => x.gust)), wet = best.some(x => x.wet), T = Math.round(mean('temp')) || 0, F = Math.round(mean('felt')) || 0;
+  const best = L.slice(a, b), mean = k => best.reduce((s, x) => s + x[k], 0) / best.length, gust = Math.max(...best.map(x => x.gust)), wet = best.filter(x => x.wet), ice = best.some(x => x.ice), T = Math.round(mean('temp')) || 0, F = Math.round(mean('felt')) || 0;
   const day = tomorrow ? 'Morgen' : 'Heute', to = best[best.length - 1].hour + 1, when = now ? 'jetzt bis ' + to + ' Uhr' : best[0].hour + ' bis ' + to + ' Uhr';
-  const level = gust >= 60 || F < -15 ? 'nein' : gust >= 40 || F < -5 || best.every(x => x.wet >= 1) || (murky && !tomorrow) ? 'kurz' : 'gut';
+  const level = gust >= 60 || ice || F < -15 ? 'nein' : gust >= 40 || F < -5 || best.every(x => x.wet >= 1) || (murky && !tomorrow) ? 'kurz' : 'gut';
   const air = 'Die Luft hat dann rund ' + deg(T) + '. ', wind = gust < 20 ? 'fast windstill' : gust < 40 ? 'etwas windig' : gust < 60 ? 'windig' : 'stürmisch';
-  const text = level === 'nein' ? (gust >= 60 ? 'Es ist stürmisch. ' : 'Es ist sehr kalt und windig. ') + 'Bleib dem offenen Wasser fern. Eine kalte Dusche daheim geht immer.'
-    : 'Am besten ' + when + '. ' + air + 'Es ist ' + (wet ? 'nass' : 'trocken') + ' und ' + wind + '.' + (T - F >= 2 ? ' Im Wind fühlt es sich an wie ' + deg(F) + '.' : '')
-      + (murky && !tomorrow ? ' Die Luft ist heute belastet, bleib daher nur kurz.' : '');
+  const text = level === 'nein' ? (gust >= 60 ? 'Es ist stürmisch. ' : ice ? 'Der Regen kann gefrieren, dann sind die Wege glatt. ' : 'Es ist sehr kalt und windig. ') + 'Bleib dem offenen Wasser fern. Eine kalte Dusche daheim geht immer.'
+    : 'Am besten ' + when + '. ' + air + (wet.length ? wet.every(x => x.snow) ? 'Es schneit und ist ' : 'Es ist nass und ' : 'Es ist ' + (best.some(x => x.maybe) ? 'wahrscheinlich ' : '') + 'trocken und ') + wind + '.' + (T - F >= 2 ? ' Im Wind fühlt es sich an wie ' + deg(F) + '.' : '')
+      + (hours.some(h => h.date === date && h.hour < to && h.type === 'ice' && h.rain >= 0.1) ? ' Vorsicht, es kann glatt sein.' : '') + (murky && !tomorrow ? ' Die Luft ist heute belastet, bleib daher nur kurz.' : '');
   return { level, tomorrow, title: day + { gut: ' passt das Wetter', kurz: ' nur kurz', nein: ' besser nicht' }[level], text, from: best[0].hour, to };
 }
 export const deg = (x, d = 0) => (x < 0 ? '−' : '') + Math.abs(x).toLocaleString('de-AT', { minimumFractionDigits: d, maximumFractionDigits: d }) + '°';

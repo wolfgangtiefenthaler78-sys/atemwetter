@@ -9,7 +9,7 @@ const run = (at, o, d = days(), from) => airing(hours(at, o), d, ['birch'], from
 const words = s => s.split(/(?<=[.!?:])\s/).forEach(x => assert.ok(x.split(/\s+/).length <= 16, 'zu langer Satz: ' + x));
 
 test('Lüften: trocken schlägt Regen, sauber schlägt belastet, mild schlägt kalt', () => {
-  let r = run(7, { rain: h => h < 14 ? 1 : 0 }); assert.equal(r.from, 14); assert.match(airingWhy(r), /Dann ist es trocken\./);
+  let r = run(7, { rain: h => h < 14 ? 1 : 0 }); assert.equal(r.from, 14); assert.match(airingWhy(r), /Dann ist es trocken\./); assert.match(airingWhy(run(7, { rain: h => h < 14 ? 1 : .2, prob: h => h < 14 ? 90 : 10 })), /Dann ist es wahrscheinlich trocken\./);
   r = run(7, {}, days(h => h < 12 ? 55 : 25)); assert.ok(r.from >= 12); assert.match(airingWhy(r), /Dann ist die Luft am saubersten\./); assert.doesNotMatch(airingWhy(r), /heute sauber/);
   r = run(7, { temp: h => 8 - Math.abs(14 - h) }); assert.ok(r.from <= 14 && r.to >= 15, airingLine(r)); assert.match(airingWhy(r), /am mildesten/); assert.match(airingLine(r), /^Am besten lüften: \d+ bis \d+ Uhr$/);
 });

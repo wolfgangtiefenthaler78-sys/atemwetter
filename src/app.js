@@ -141,7 +141,7 @@ function renderToday(){
 const airNow = () => { const t = today(), a = WX.air(), i = t && t.inversion; return a !== null ? a : i && hourNow() <= 10 ? { ...i, plan: true } : null; };   // undefined: wird noch geladen
 /** Bleibt gerade belastete Luft am Boden? Bei sauberer Luft ist wenig Wind kein Grund zur Vorsicht. */
 const stuck = () => { const a = airNow(); return !!a && a.level === 'stark' && murky(today()); };
-const wild = () => rough(WX.hours(), todayKey());        // heute noch Sturm oder Hitze?
+const wild = () => rough(WX.hours(true), todayKey());    // heute noch Sturm, Glätte oder Hitze?
 const stuckTip = () => 'Kaum Wind. Abgase und Feinstaub bleiben am Boden. ' + (hourNow() < 11 ? 'Besser zu Mittag hinausgehen.' : 'Große Straßen besser meiden.');
 const stamp = x => { const d = new Date(x), l = todayKey(d); return (l === todayKey() ? 'heute' : shortDay(l)) + ', ' + d.toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit' }) + ' Uhr'; };
 let hintLead = '';
@@ -445,7 +445,7 @@ const notifier = createNotifier({ push, pushKey: () => STATE.pushKey || '', plac
 let noteTimer = null;
 const refreshNotes = () => { if(!dtipSet.on) return; clearTimeout(noteTimer); noteTimer = setTimeout(() => { if(today()) notifier.refresh(dtipSet); }, 1200); };
 // Der Hinweis „kaum Luftaustausch“ stammt aus der Vorhersage vom Morgen: Er entfällt, sobald der gemessene Wind etwas anderes zeigt, und ab Mittag
-const currentTip = () => { const t = today(), i = t && t.inversion; return dailyTip(t && { ...t, rough: WX.hours() ? wild() : undefined, inversion: i && i.level === 'stark' && (hourNow() >= 12 || !stuck()) ? { ...i, level: 'leicht' } : i }, tipPrefs(), curPlace().name, hourNow()); };
+const currentTip = () => { const t = today(), i = t && t.inversion; return dailyTip(t && { ...t, rough: WX.hours(true) ? wild() : undefined, inversion: i && i.level === 'stark' && (hourNow() >= 12 || !stuck()) ? { ...i, level: 'leicht' } : i }, tipPrefs(), curPlace().name, hourNow()); };
 function renderDailyTip(){
   if(!today()){ $('hint-dtip').hidden = true; return; }
   const t = currentTip();

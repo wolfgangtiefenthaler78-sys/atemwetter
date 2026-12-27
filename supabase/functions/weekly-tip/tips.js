@@ -25,12 +25,12 @@ export function exerciseFor(profile){
   return p.copd ? { id: 'lippen', name: 'Lippenbremse' } : p.asthma ? { id: 'bauch', name: 'Bauchatmung' } : { id: 'ruhig', name: 'Ruhige Atmung' };
 }
 
-/** Rat zur Bewegung im Freien bei guter Luft: nicht bei Sturm oder Hitze. */
-export const outdoors = rough => rough === 'storm' ? ' Es ist aber stürmisch. Beweg dich heute lieber drinnen.' : rough === 'heat' ? ' Es ist aber heiß. Beweg dich lieber, wenn es kühler ist.' : ' Ein guter Tag für Bewegung im Freien.';
+/** Rat zur Bewegung im Freien bei guter Luft: nicht bei Sturm, Glätte oder Hitze. */
+export const outdoors = rough => rough === 'storm' ? ' Es ist aber stürmisch. Beweg dich heute lieber drinnen.' : rough === 'ice' ? ' Der Regen kann aber gefrieren. Geh nur hinaus, wenn es nicht glatt ist.' : rough === 'heat' ? ' Es ist aber heiß. Beweg dich lieber, wenn es kühler ist.' : ' Ein guter Tag für Bewegung im Freien.';
 
 /**
  * Persönlicher Tagestipp.
- * @param day   Tageswerte eines Ortes: {date, aqi_max, pm25, pm10, no2, o3_max, inversion:{level,t2m,gust}, pollen:{}, pollen_hourly:{}, rough: Sturm oder Hitze (weather.js), wenn die App das Wetter kennt}
+ * @param day   Tageswerte eines Ortes: {date, aqi_max, pm25, pm10, no2, o3_max, inversion:{level,t2m,gust}, pollen:{}, pollen_hourly:{}, rough: Sturm, Glätte oder Hitze (weather.js), wenn die App das Wetter kennt}
  * @param prefs {profile:{allergy,asthma,copd}, allergens:[Katalog-IDs]}. Ist „Allergie“ ausgeschaltet (false), zählen die gewählten Arten nicht.
  * @param hour  Stunde, für die der Tipp gilt: Empfohlen werden nur Zeiten, die noch kommen
  * @returns {title, text, level (1 ruhig, 2 achtsam, 3 Vorsicht), why (Hauptgrund: air, ozone, pollen, cold, good), ex:{id,name}}

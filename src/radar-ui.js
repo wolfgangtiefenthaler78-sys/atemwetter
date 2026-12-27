@@ -23,7 +23,7 @@ export function initRadar({ place, key, isOpen, type }){
       const d = await loadRadar(p, outNow); if(key(place()) !== k || (playing && at === k)) return;
       const t = radar && at === k && frame ? radar.frames[frame].t : 0; stop(); radar = d; at = k; noNow = outNow; failed = false; frame = Math.max(0, d.frames.findIndex(x => x.t === t));
       $('wx-map-r').max = d.frames.length - 1; $('wx-map-box').hidden = false; view.center(d.center); bar(); if(isOpen()) hoursBelow();
-      status([outNow ? 'Hier gibt es kein Radar, nur die Vorhersage.' : '', d.frames.some(x => x.wet) ? '' : 'Rund um deinen Ort ist bis ' + hm(d.frames[d.frames.length - 1].t) + ' Uhr kein Regen in Sicht.'].filter(Boolean).join(' '));
+      status([outNow ? 'Hier gibt es kein Radar, nur die Vorhersage.' : d.ens ? '' : 'Die Vorhersage für später lädt gerade nicht. Die Karte reicht nur bis ' + hm(d.frames[d.frames.length - 1].t) + ' Uhr.', d.frames.some(x => x.wet) ? '' : 'Rund um deinen Ort ist bis ' + hm(d.frames[d.frames.length - 1].t) + ' Uhr kein Regen in Sicht.'].filter(Boolean).join(' '));
       draw(); wide();
     } catch(e){
       console.warn('Regenkarte nicht erreichbar', e); if(key(place()) !== k) return;
@@ -56,8 +56,8 @@ export function initRadar({ place, key, isOpen, type }){
   function hoursBelow(){
     const o = $('wx-map-o'); o.style.minHeight = ''; let h = 0; for(const t of new Set(radar.frames.map((_, i) => here(i)))){ o.textContent = t; h = Math.max(h, o.offsetHeight); } o.style.minHeight = h + 'px';      // Platz für den längsten Satz: So springt beim Abspielen nichts
     const box = $('wx-map-x'), W = box.clientWidth, F = radar.frames, n = F.length, em = parseFloat(getComputedStyle(box).fontSize) || 12; if(!W) return;
-    const end = F[n - 1], out = [{ x: 0, t: F[0].live ? 'jetzt' : local(F[0].t - 3600000).hour + ' Uhr', c: 'l' }], last = { x: 1, t: local(end.t).hour + ' Uhr', c: 'r' };
-    F.forEach((f, i) => { const h = local(f.t).hour, x = f.live ? (i + 0.5) / n : (i + 1) / n; if(i < n - 1 && hm(f.t).endsWith(':00') && (f.live || (end.t - f.t) % 7200000 === 0) && (x - out[out.length - 1].x) * W > em * (out.length > 1 ? 2.2 : 4) && (1 - x) * W > em * 4.2) out.push({ x, t: h, c: '' }); });
+    const end = F[n - 1], out = [{ x: 0, t: F[0].live ? 'jetzt' : local(F[0].t - 3600000).hour + ' Uhr', c: 'l' }], last = { x: 1, t: (end.live ? hm(end.t) : local(end.t).hour) + ' Uhr', c: 'r' };      // fehlt die Vorhersage, endet die Leiste mit dem letzten Radarbild (19:15 Uhr)
+    F.forEach((f, i) => { const h = local(f.t).hour, x = f.live ? (i + 0.5) / n : (i + 1) / n; if(i < n - 1 && hm(f.t).endsWith(':00') && (f.live || (end.t - f.t) % 7200000 === 0) && (x - out[out.length - 1].x) * W > em * (out.length > 1 ? 2.2 : 4) && (1 - x) * W > em * (end.live ? 6 : 4.2)) out.push({ x, t: h, c: '' }); });
     box.innerHTML = [...out, last].map(o => '<span class="' + o.c + '" style="left:' + (o.x * 100).toFixed(1) + '%">' + o.t + '</span>').join('');
   }
   /** Angetippte Stelle: kleine Sprechblase, die mit der Karte mitwandert. Sie steht darüber, außer sie würde das Schild des eigenen Ortes verdecken. */

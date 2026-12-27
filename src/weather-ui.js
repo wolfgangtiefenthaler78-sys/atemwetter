@@ -84,7 +84,7 @@ export function initWeather({ place, go, onAir }){
     $('wx-ch').innerHTML = c.html; $('wx-ch').hidden = !c.html && !soon; $('wx-ch-h').innerHTML = c.times;
     $('wx-ch').setAttribute('aria-valuemax', Math.max(0, (c.n || 1) - 1)); mark(keep < 0 ? null : keep);
     $('wx-ch-k').innerHTML = (c.wet ? '<span><i></i>Regen erwartet</span>' : '') + (c.maybe ? '<span><i class="m"></i>möglich</span>' : '');
-    if(d && S.some(h => h.type === 'snow' && h.rain > 0) && c.wet) $('wx-ch-k').firstChild.lastChild.textContent = 'Regen oder Schnee erwartet';
+    if(d && S.some(h => h.type === 'snow' && h.rain > 0 && h.prob !== 10) && c.wet) $('wx-ch-k').firstChild.lastChild.textContent = 'Regen oder Schnee erwartet';
     $('wx-dlist').innerHTML = strip(D, { i });
     $('wx-days-k').hidden = !c.html;
     $('wx-day-t').textContent = soon ? 'Die Vorhersage wird geladen …' : (i ? dayText(d) : outlook(w, 24) || dayText(d)).replace(/(\S+) bis (\S+) Grad\.$/, '$1\u00a0bis\u00a0$2\u00a0Grad.');      // Zahlen nicht auf zwei Zeilen trennen
@@ -151,10 +151,11 @@ export function initWeather({ place, go, onAir }){
     const a = wKey === keyOf(place()) ? w.air : null;
     return a && (a.live || w.outNow || !busy) ? a : busy ? undefined : null;
   }
-  /** Stunden ab jetzt. undefined: Vorhersage oder Regen der nächsten Stunden kommen noch. Der Ersatz (DWD, ohne Kurzfrist) gilt erst, wenn sie ausfallen; sonst würde eine Empfehlung vor den Augen wechseln. */
-  function hours(){
+  /** Stunden ab jetzt. undefined: Vorhersage oder Regen der nächsten Stunden kommen noch. Der Ersatz (DWD, ohne Kurzfrist) gilt erst, wenn sie ausfallen; sonst würde eine Empfehlung vor den Augen wechseln.
+   *  soon: Für Sturm, Glätte und Hitze genügt die Vorhersage; der Regen der nächsten Stunden kommt manchmal erst nach 10 Sekunden. */
+  function hours(soon){
     const h = wKey === keyOf(place()) ? w.hours : [];
-    return busy && (!h.length || h[0].far || (!w.rain && !w.outNow)) ? undefined : h;
+    return busy && (!h.length || h[0].far || (!soon && !w.rain && !w.outNow)) ? undefined : h;
   }
 
   return { air, hours, update: () => update(), setOpen(v){ if(v === open) return; open = v; if(v) update(); else if(map) map.stop(); } };   // Auffrischen beim Zurückkehren: src/app.js

@@ -23,8 +23,8 @@ export const FULL = 21;                      // reicht die Vorhersage bis zu die
 const NEAR = 5;                              // bis zu dieser Entfernung in km gilt der Wind einer Station auch im Ort
 const DAYS = 9, OLD = 48 * HOUR, FADE = 12;   // so viele Tage; so alt darf die Vorhersage für die späteren Tage sein; Übergang in Stunden
 
-/** Sturm oder Hitze in den Stunden, die heute noch kommen (H: Stunden ab jetzt). Dann wäre „ein guter Tag für Bewegung im Freien“ ein falscher Rat. */
-export const rough = (H, date) => { const T = (H || []).filter(h => h.date === date && h.hour > 5 && h.hour < 21); return T.some(h => h.gust >= STORM) ? 'storm' : T.some(h => h.temp >= HEAT) ? 'heat' : ''; };
+/** Sturm, Glätte durch gefrierenden Regen oder Hitze in den Stunden, die heute noch kommen (H: Stunden ab jetzt). Dann wäre „ein guter Tag für Bewegung im Freien“ ein falscher Rat. */
+export const rough = (H, date) => { const T = (H || []).filter(h => h.date === date && h.hour > 5 && h.hour < 21); return T.some(h => h.gust >= STORM) ? 'storm' : T.some(icy) ? 'ice' : T.some(h => h.temp >= HEAT) ? 'heat' : ''; };
 
 /* ---------- Sonne und UV-Index ---------- */
 const rad = d => d * Math.PI / 180;
@@ -118,9 +118,9 @@ async function refresh(p, ll){
   if(fcOld && again('fc')){
     // ab heute 0 Uhr anfragen (die Schnittstelle beginnt frühestens beim letzten Rechenlauf); frühere Stunden von heute bleiben erhalten
     const l = local(now), start = iso(now - l.hour * HOUR);
-    jobs.push(series(FC, '2t,2r,10u,10v,10fg,tp,sf,tcc,ssrd', ll, start).then(d => {
+    jobs.push(series(FC, '2t,2r,10u,10v,10fg,tp,sf,pt,snowlmt,tcc,ssrd', ll, start).then(d => {
       const o = c.fc, keep = o ? o.t.map((t, i) => i).filter(i => o.t[i] < d.t[0] && local(o.t[i]).date === l.date) : [];
-      if(keep.length) for(const k in d) if(Array.isArray(d[k]) && Array.isArray(o[k])) d[k] = keep.map(i => o[k][i]).concat(d[k]);
+      if(keep.length) for(const k in d) if(Array.isArray(d[k])) d[k] = keep.map(i => o[k] ? o[k][i] : null).concat(d[k]);     // fehlt eine Reihe im alten Stand, bleiben die Stunden trotzdem richtig zugeordnet
       store.set(ll, { fc: Object.assign(d, { at: Date.now() }), fcErr: 0 });
     }).catch(e => store.set(ll, e.outside ? { fcOut: Date.now() } : { fcErr: Date.now() })));
   }
@@ -161,20 +161,23 @@ function wetSky(o, mm){
   return { icon: 'rain', text: cap(w + 'Regen') };
 }
 const PT = { 1: 'rain', 3: 'ice', 5: 'snow', 7: 'mix' };
+/** Kann der Regen dieser Stunde am Boden gefrieren? Gilt auch, wenn der Regen nur möglich ist: Schon ganz wenig macht Wege glatt. */
+export const icy = h => h.type === 'ice' && h.rain >= DRY;
 const num = x => typeof x === 'number' && x > -900 ? x : null;
 
 /* Zusammenfassen: Ein Tag hat vier Teile zu je sechs Stunden (ab 0, 6, 12 und 18 Uhr). */
 const PARTS = ['Nacht', 'Vormittag', 'Nachmittag', 'Abend'];
 const likely = h => h.rain >= DRY && h.prob !== 10, total = (a, f) => a.reduce((s, x) => s + f(x), 0), mean = a => a.length ? total(a, x => x) / a.length : null;
 /** Fasst Stunden zu einer Wetterlage zusammen. least: ab so viel mm gilt es als Regen. share: Anteil heller Stunden, ab dem die Sonne statt des Mondes erscheint.
-    Ergebnis: sure = Regen erwartet, maybe = Regen möglich (dann ist mm die Obergrenze), what = Wort für den Niederschlag, dazu alles aus sky(). */
+    Ergebnis: sure = Regen erwartet, maybe = Regen möglich (dann ist mm die Obergrenze), slick = Regen kann gefrieren, drops = in mindestens einer Stunde ist Regen möglich, what = Wort für den Niederschlag, dazu alles aus sky(). */
 function summary(a, least, share){
-  const wet = a.filter(likely), mm = wet.length ? total(a, h => h.far ? h.mm : likely(h) ? h.rain : 0) : 0, most = Math.max(total(a, h => h.mm), ...a.map(h => h.rain || 0)), light = a.filter(h => h.day), day = light.length >= Math.max(1, share * a.length);
-  const sure = mm >= least, maybe = !sure && most >= Math.min(0.5, 2 * least) && a.some(h => h.rain >= DRY), any = mm ? wet : a.filter(h => h.rain >= DRY);
-  const white = any.length ? total(any, h => h.rain * (h.type === 'snow' ? 1 : h.type === 'mix' ? 0.5 : 0)) / total(any, h => h.rain) : 0, type = wet.some(h => h.type === 'ice') ? 'ice' : white > 0.8 ? 'snow' : white > 0.2 ? 'mix' : 'rain';
-  const tcc = mean((day ? light : a).map(h => h.tcc).filter(x => x != null)), what = { snow: 'Schnee', mix: sure ? 'Regen und Schnee' : 'Regen', ice: 'Gefrierender Regen' }[type] || 'Regen';
-  const o = Object.assign({ sure, maybe, mm: sure ? mm : maybe ? most : 0, type, what, tcc, day, wind: Math.max(...a.map(h => h.wind || 0)), gust: Math.max(...a.map(h => h.gust || 0)) }, sky({ mm: sure ? Math.max(DRY, ...wet.map(h => h.rain)) : 0, type, tcc, day }));
+  const wet = a.filter(likely), mm = wet.length ? total(a, h => h.far ? h.mm : likely(h) ? h.rain : 0) : 0, most = Math.max(total(a, h => h.mm), ...a.map(h => h.rain || 0)), slick = a.some(icy), light = a.filter(h => h.day), day = light.length >= Math.max(1, share * a.length);
+  const sure = mm >= least, maybe = !sure && (wet.length > 0 || slick || most >= Math.min(0.5, 2 * least) && a.some(h => h.rain >= DRY)), any = mm ? wet : a.filter(h => h.rain >= DRY);
+  const white = any.length ? total(any, h => h.rain * (h.type === 'snow' ? 1 : h.type === 'mix' ? 0.5 : 0)) / total(any, h => h.rain) : 0, type = slick && total(any.filter(icy), h => h.rain) > total(any, h => h.rain) / 2 ? 'ice' : white > 0.8 ? 'snow' : white > 0.2 ? 'mix' : 'rain';
+  const tcc = mean((day ? light : a).map(h => h.tcc).filter(x => x != null)), what = { snow: 'Schnee', mix: sure ? 'Regen und Schnee' : 'Regen oder Schnee', ice: 'Gefrierender Regen' }[type] || 'Regen';
+  const o = Object.assign({ sure, maybe, mm: sure ? mm : maybe ? most : 0, type, slick, drops: a.some(h => h.rain >= DRY), what, tcc, day, wind: Math.max(...a.map(h => h.wind || 0)), gust: Math.max(...a.map(h => h.gust || 0)) }, sky({ mm: sure ? Math.max(DRY, ...wet.map(h => h.rain)) : 0, type, tcc, day }));
   if(sure && type === 'mix') o.text = what;
+  if(sure && slick && type !== 'ice') o.text += ', teils gefrierend';
   return o;
 }
 
@@ -213,8 +216,11 @@ export function build(p, c, at){
   if(f) for(let i = 0; i < f.t.length - 1; i++){
     const t = f.t[i], j = i + 1; if(f.t[j] - t !== HOUR) continue;
     const mm = Math.max(0, num(f.tp[j]) || 0), sf = Math.max(0, num(f.sf[j]) || 0), l = local(t);
+    const cold = Math.min(...[f['2t'][i], f['2t'][j]].filter(x => num(x) != null)), ice = f.pt && (f.pt[j] === 3 || f.pt[j] === 12) && cold < 1;     // gefrierender Regen oder Sprühregen, und es ist kalt genug dafür
+    // Ist der Hauptlauf trocken und Niederschlag nur möglich, kennt er keine Art. Dann zählt die Schneefallgrenze: 100 m darüber Schnee, dazwischen beides, darunter Regen (geprüft an 1.232 nassen Stunden); bei Frost gefriert er am Boden.
+    const lim = num((f.snowlmt || [])[j]), over = lim == null || !p.elev ? null : p.elev - lim, dry = over == null ? (cold <= 0 ? 'snow' : 'rain') : over > 100 ? 'snow' : over > -100 ? 'mix' : cold < 0 ? 'ice' : 'rain';
     H.push({ t, date: l.date, hour: l.hour, temp: num(f['2t'][i]), rh: num(f['2r'][i]), wind: Math.hypot(f['10u'][i] || 0, f['10v'][i] || 0), gust: num(f['10fg'][j]),
-      mm, type: sf > mm * 0.7 ? 'snow' : sf > mm * 0.2 ? 'mix' : 'rain', tcc: num(f.tcc[j]), sun: sunShare(f.t[j], p.lat, p.lon, num(f.ssrd[j])), day: sun(t + HOUR / 2, p.lat, p.lon).mu > 0, uv: uvHour(f.t[j], p.lat, p.lon, p.elev, num(f.ssrd[j])) });
+      mm, type: !mm ? dry : sf > mm * 0.7 ? 'snow' : ice ? 'ice' : sf > mm * 0.2 ? 'mix' : 'rain', tcc: num(f.tcc[j]), sun: sunShare(f.t[j], p.lat, p.lon, num(f.ssrd[j])), day: sun(t + HOUR / 2, p.lat, p.lon).mu > 0, uv: uvHour(f.t[j], p.lat, p.lon, p.elev, num(f.ssrd[j])) });
   }
   // Danach, und wenn GeoSphere fehlt, weiter mit dem Deutschen Wetterdienst. Der Unterschied an der Nahtstelle klingt über 12 Stunden aus.
   const w = c.far && c.far.temp && at - c.far.at < OLD ? c.far : null;
@@ -235,17 +241,18 @@ export function build(p, c, at){
   H.forEach((h, i) => { const x = h.day && h.tcc != null && [h, H[i + 1], H[i - 1], H[i + 2], H[i - 2]].find(y => y && y.thin != null); if(x) h.tcc *= x.thin; });
   if(n) for(const h of H) if(!h.far){
     const four = [1, 2, 3, 4].map(k => n.t.indexOf(h.t + k * 15 * MIN)).filter(k => k >= 0);
-    if(four.length === 4 || (four.length && h.t <= at && h.t + HOUR > at)){ h.near = true; h.mm = four.reduce((s, k) => s + Math.max(0, num(n.rr[k]) || 0), 0); const w = four.find(k => n.rr[k] > 0); if(w != null) h.type = PT[n.pt[w]] || h.type; }
+    if(four.length === 4 || (four.length && h.t <= at && h.t + HOUR > at)){ h.near = true; h.mm = four.reduce((s, k) => s + Math.max(0, num(n.rr[k]) || 0), 0); const w = four.filter(k => n.rr[k] > 0); if(w.length) h.type = w.some(k => n.pt[k] === 3) ? 'ice' : PT[n.pt[w[0]]] || h.type; }
   }
   // Menge und Wahrscheinlichkeit: die ersten 3 Stunden aus Radar und Messung, danach aus vielen Rechenläufen
   const e = c.ens;
   for(const h of H) if(!h.far){
     const i = e ? e.t.indexOf(h.t + HOUR) : -1, p10 = i < 0 ? null : num(e.tp_p10[i]), p50 = i < 0 ? null : num(e.tp_p50[i]), p90 = i < 0 ? null : num(e.tp_p90[i]);
-    const soon = h.t < at + HOUR / 2;
-    if(h.near) h.prob = h.mm >= DRY ? (p10 >= DRY ? 90 : 50) : p90 >= DRY && !soon ? 10 : 0;
-    else h.prob = p90 == null ? null : p10 >= DRY ? 90 : p50 >= DRY ? 50 : p90 >= DRY ? 10 : 0;
-    h.rain = h.prob === 0 ? 0 : h.prob === 10 ? p90 : h.near || h.prob == null ? h.mm : p50;      // bei „möglich“: so viel höchstens
-    h.most = Math.max(h.rain, h.prob && !h.near ? p90 || 0 : 0);
+    // Fehlen die Wahrscheinlichkeiten von GeoSphere, warnt in sonst trockenen Stunden wenigstens der Deutsche Wetterdienst vor möglichem Regen
+    const soon = h.t < at + HOUR / 2, k = w && p90 == null && h.mm < DRY ? Math.round((h.t - w.t0) / HOUR) : -1, top = w && w.p[k] ? Math.max(DRY, w.mm[k] || 0) : p90;
+    if(h.near) h.prob = h.mm >= DRY ? (p10 >= DRY ? 90 : 50) : top >= DRY && !soon ? 10 : 0;
+    else h.prob = top == null ? null : p10 >= DRY ? 90 : p50 >= DRY ? 50 : top >= DRY ? 10 : 0;
+    h.rain = h.prob === 0 ? 0 : h.prob === 10 ? top : h.near || h.prob == null ? h.mm : p50;      // bei „möglich“: so viel höchstens
+    h.most = Math.max(h.rain, h.prob && !h.near ? top || 0 : 0);
   }
   out.hours = H.filter(h => h.t > at - HOUR);
   if(f && out.hours.length) out.at = out.at || f.at;
@@ -315,19 +322,24 @@ export function outlook(w, n0 = 12){
   const mmT = x => (x < 10 ? Math.round(x * 10) / 10 : Math.round(x)).toLocaleString('de-AT') + ' mm';
   const T = h.map(x => x.temp).filter(x => x != null).map(x => Math.round(x) || 0), lo = Math.min(...T), hi = Math.max(...T), n = x => String(x).replace('-', '−');
   const temp = T.length ? (lo === hi ? 'Um ' + n(lo) : n(lo) + ' bis ' + n(hi)) + ' Grad' : '';
-  const parts = [];                                      // zusammenhängende Regenzeiten
+  const parts = [], ice = h.findIndex(icy), m = h.findIndex(x => x.prob === 10);      // zusammenhängende Regenzeiten
+  // Steht schon „morgen“ da, gehört „heute“ dazu. some(): Etwas Regen oder Schnee ist möglich
+  const from = (t, said) => (/morgen/.test(said) && next(t) !== 'morgen ' ? 'heute ab ' : 'ab ') + hr(t), slip = said => ice < 0 ? '' : ' Vorsicht, ' + (ice ? from(h[ice].t, said) + ' kann es glatt sein.' : 'es kann glatt sein.');
+  const some = a => (a = a.filter(x => x.prob === 10), 'etwas ' + (a.every(x => x.type === 'snow') ? 'Schnee' : a.some(x => x.type === 'snow' || x.type === 'mix') ? 'Regen oder Schnee' : 'Regen'));
   h.forEach((x, i) => { if(!likely(x)) return; const l = parts[parts.length - 1]; if(l && l[1] === i - 1) l[1] = i; else parts.push([i, i]); });
   if(parts.length){
     const names = { snow: 'Schnee', mix: 'Schneeregen', ice: 'Gefrierender Regen' }, kinds = [...new Set(h.filter(likely).map(x => names[x.type] || 'Regen'))];
-    const name = kinds.length > 1 ? 'Regen oder Schnee' : kinds[0], sum = h.reduce((s, x) => s + (likely(x) ? x.rain : 0), 0);
+    const wet = kinds.filter(k => k !== names.ice), name = !wet.length ? names.ice : (wet.length > 1 ? 'Regen oder Schnee' : wet[0]) + (wet.length < kinds.length ? ', teils gefrierend,' : ''), sum = h.reduce((s, x) => s + (likely(x) ? x.rain : 0), 0);
     const when = ([a, b]) => a === 0 ? (b === h.length - 1 ? 'die nächsten ' + h.length + ' Stunden' : 'bis etwa ' + hr(h[b].t + HOUR)) : b === h.length - 1 ? 'ab ' + hr(h[a].t) : next(h[a].t) === 'morgen ' ? 'morgen von ' + local(h[a].t).hour + ' bis ' + local(h[b].t + HOUR).hour + ' Uhr' : 'von ' + (local(h[a].t).hour || next(h[a].t) || 0) + ' bis ' + hr(h[b].t + HOUR);
     const text = parts.length < 3 ? parts.map(when).join(' und ') : 'mit Pausen ' + (parts[0][0] ? 'ab ' + hr(h[parts[0][0]].t) : 'bis ' + hr(h[parts[parts.length - 1][1]].t + HOUR));
     const count = {}; h.filter(x => !likely(x)).map(skyWord).filter(Boolean).forEach(x => { count[x] = (count[x] || 0) + 1; });
     const rest = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
-    return name + ' ' + text + '. Zusammen etwa ' + mmT(sum) + '.' + (rest && count[rest] >= 2 ? ' Sonst meist ' + rest + ', ' + (lo === hi ? 'um ' + n(lo) : n(lo) + ' bis ' + n(hi)) + ' Grad.' : temp ? ' ' + temp + '.' : '')
-      + (h.some(x => likely(x) && x.type === 'ice') ? ' Vorsicht, es kann glatt sein.' : '');
+    // Schon mindestens zwei Stunden davor oder noch drei Stunden danach ist Regen möglich (helle Balken in der Grafik): Sonst liest man heraus, dass es so lange trocken ist
+    const first = parts[0][0], tail = h.slice(parts[parts.length - 1][1] + 1), more = m >= 0 && first - m >= 2 ? ' Schon ' + (m ? from(h[m].t, text) : 'jetzt') + ' ist ' + some(h.slice(0, first)) + ' möglich.' : tail.filter(x => x.prob === 10).length > 2 ? ' Auch danach ist ' + some(tail) + ' möglich.' : '';
+    return name + ' ' + text + '. Zusammen etwa ' + mmT(sum) + '.' + more + (rest && count[rest] >= 2 ? ' Sonst meist ' + rest + ', ' + (lo === hi ? 'um ' + n(lo) : n(lo) + ' bis ' + n(hi)) + ' Grad.' : temp ? ' ' + temp + '.' : '')
+      + slip(text);
   }
-  const m = h.findIndex(x => x.prob === 10), dry = m >= 0 ? 'Etwas Regen ist ' + (m ? 'ab ' + hr(h[m].t) : 'jetzt') + ' möglich.' : 'Trocken bis ' + end + (temp ? ', ' + (lo === hi ? 'um ' + n(lo) + ' Grad' : temp) : '') + '.';
+  const dry = m >= 0 ? big(some(h)) + ' ist ' + (m ? 'ab ' + hr(h[m].t) : 'jetzt') + ' möglich.' + slip('') : 'Trocken bis ' + end + (temp ? ', ' + (lo === hi ? 'um ' + n(lo) + ' Grad' : temp) : '') + '.';
   const words = h.map(skyWord); if(words.some(x => !x)) return dry;
   // Gemessen geht vor Vorhersage: Was jetzt am Himmel ist, steht am Anfang.
   const seen = w.now && w.now.st && { Sonnig: 'sonnig', 'Leicht bewölkt': h[0].day ? 'teils sonnig' : 'leicht bewölkt', 'Bewölkt': 'bewölkt', 'Bedeckt': 'bewölkt', Klar: 'klar' }[w.now.text];
@@ -350,15 +362,15 @@ export function brief(w){
 /** Ein Tag in zwei bis drei kurzen Sätzen, aus seinen vier Teilen. */
 export function dayText(d){
   const P = d.parts, when = { Nacht: 'in der Nacht', Vormittag: 'am Vormittag', Nachmittag: 'am Nachmittag', Abend: 'am Abend' }, big = s => s[0].toUpperCase() + s.slice(1), n = x => String(Math.round(x) || 0).replace('-', '−');
-  const times = a => a.length === P.length && a.length > 2 ? 'den ganzen Tag' : a.length === 3 && P.indexOf(a[2]) - P.indexOf(a[0]) === 2 ? (a[0].name === 'Nacht' ? 'von der Nacht' : 'vom ' + a[0].name) + ' bis zum ' + a[2].name : a.map(x => when[x.name]).join(a.length > 2 ? ', ' : ' und ');
-  const wet = P.filter(x => x.sure), maybe = P.filter(x => x.maybe), dry = P.filter(x => !x.sure && x.day), light = dry.length ? dry : P.filter(x => !x.sure);
+  const times = a => a.length === P.length && a.length > 2 ? 'den ganzen Tag' : a.length === 3 && P.indexOf(a[2]) - P.indexOf(a[0]) === 2 ? (a[0].name === 'Nacht' ? 'von der Nacht' : 'vom ' + a[0].name) + ' bis zum ' + a[2].name : a.map(x => when[x.name]).join(', ').replace(/, ([^,]*)$/, ' und $1');
+  const wet = P.filter(x => x.sure), maybe = [P.filter(x => x.maybe || x.sure), P.filter(x => x.drops)].find(a => a.length) || [], dry = P.filter(x => !x.sure && x.day), light = dry.length ? dry : P.filter(x => !x.sure);
   const c = mean(light.map(x => x.tcc).filter(x => x != null)), sun = c == null ? '' : c < 20 ? 'meist sonnig' : c < 60 ? 'teils sonnig' : 'meist bewölkt', temp = Math.round(d.min) === Math.round(d.max) ? 'Um ' + n(d.min) + ' Grad.' : n(d.min) + ' bis ' + n(d.max) + ' Grad.';
-  const mm = 'Zusammen etwa ' + Math.max(1, Math.round(d.mm)) + ' mm.', out = [];
+  const mm = 'Zusammen etwa ' + Math.max(1, Math.round(d.mm)) + ' mm.', some = d.what.replace('Gef', 'gef'), out = [];
   if(d.sure){
-    out.push(wet.length ? d.what + ' ' + times(wet) + '.' : 'Etwas ' + d.what + '.', mm);
+    out.push(wet.length ? d.what + ' ' + times(wet) + '.' : 'Etwas ' + some + '.', mm);
     if(sun && wet.length && wet.length < P.length) out.push('Sonst ' + sun + '.');
-    if(d.type === 'ice') out.push('Vorsicht, es kann glatt sein.');
-  } else out.push(sun ? big(sun) + (d.maybe ? '.' : ' und trocken.') : d.maybe ? '' : 'Trocken.', d.maybe ? big(times(maybe.length ? maybe : P)) + ' ist etwas ' + d.what + ' möglich.' : '');
+  } else out.push(sun ? big(sun) + (d.maybe ? '.' : ' und trocken.') : d.maybe ? '' : 'Trocken.', d.maybe ? big(maybe.length ? times(maybe) : 'es') + ' ist etwas ' + some + ' möglich.' : '');
+  if(d.slick){ const t = times(P.filter(x => x.slick)); out.push('Vorsicht, ' + (!t || t === times(d.sure ? wet : maybe) ? 'es kann' : t + ' kann es') + ' glatt sein.'); }
   return out.concat(temp).filter(Boolean).join(' ');
 }
 

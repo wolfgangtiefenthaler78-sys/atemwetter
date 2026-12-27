@@ -85,6 +85,10 @@ test('Beste Zeit: bei Tageslicht, wenig Wind; bei Sturm raten wir ab', () => {
   r = I.fit(day(null, 24, 18)); assert.equal(r.title, 'Morgen passt das Wetter'); assert.ok(r.tomorrow);
   r = I.fit(day(() => ({ wind: 14, gust: 22 }))); assert.equal(r.title, 'Heute besser nicht'); assert.match(r.text, /^Es ist stürmisch\. Bleib dem offenen Wasser fern\./);
   r = I.fit(day(() => ({ wind: 7, gust: 13 }))); assert.equal(r.title, 'Heute nur kurz'); assert.match(r.text, /windig\. Im Wind fühlt es sich an wie −1°\.$/);
+  // Nieselt es vielleicht, heißt es „wahrscheinlich trocken“; Schnee heißt Schnee; bei gefrierendem Regen raten wir ab
+  const wet = (rain, prob, type, when = () => true) => I.fit(day(h => when(h) ? { rain, prob, type } : {})); assert.match(wet(.3, 10, 'rain').text, /Es ist wahrscheinlich trocken und fast windstill\./); assert.ok(wet(.3, 10, 'rain', h => h < 11).from >= 11, 'sicher trocken geht vor');
+  assert.match(wet(.3, 90, 'rain').text, /Es ist nass und/); assert.match(wet(.3, 90, 'snow').text, /Es schneit und ist fast windstill\./); r = wet(.3, 10, 'ice'); assert.equal(r.title, 'Heute besser nicht'); assert.match(r.text, /^Der Regen kann gefrieren, dann sind die Wege glatt\. Bleib dem offenen Wasser fern\./);
+  r = wet(.3, 90, 'ice', h => h < 10); assert.equal(r.level, 'gut'); assert.match(r.text, /Es ist trocken und fast windstill\. Vorsicht, es kann glatt sein\.$/); assert.doesNotMatch(wet(.3, 90, 'ice', h => h > 18).text, /glatt/, 'erst am Abend');
   r = I.fit(day(), true); assert.equal(r.level, 'kurz'); assert.match(r.text, /Die Luft ist heute belastet/); assert.equal(I.fit([]), null); assert.equal(I.fit(day(() => ({ day: false }))), null);
   assert.ok(Math.abs(I.felt(-10, 30 / 3.6) + 19.5) < 0.3, 'Tabelle der Wetterdienste: −10° bei 30 km/h fühlen sich an wie −20°'); assert.equal(I.felt(15, 10), 15);
   for(const s of [I.fit(day()).text, r.text]) s.split(/(?<=[.!?])\s+/).forEach(x => assert.ok(x.split(' ').length <= 16, x));

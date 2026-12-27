@@ -65,8 +65,8 @@ after(async () => { if(chrome) await chrome.close(); if(server){ server.closeAll
 
 /** Neues Fenster. down: Datenbank und GeoSphere sind nicht erreichbar. noApp: Das Programm lässt sich nicht laden. hang: Für diesen Ort kommt nie eine Antwort.
     slow: Die Datenbank antwortet erst nach so vielen Millisekunden. site: Was die veröffentlichte Website liefert (nur die Apps fragen dort nach);
-    null: nicht erreichbar, undefined: keine Antwort. */
-async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false, slow = 0, site = () => null, forecast = () => 'ok', points = () => 'ok', far = true, water = WATER } = {}){
+    null: nicht erreichbar, undefined: keine Antwort. forecast, near, prob: Vorhersage, Kurzfrist und Wahrscheinlichkeiten antworten ('ok'), gar nicht ('hang') oder mit Fehler ('fail'). */
+async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false, slow = 0, site = () => null, forecast = () => 'ok', near = () => 'ok', prob = () => 'ok', points = () => 'ok', far = true, water = WATER } = {}){
   const errors = [], asked = [], maps = [], p = await chrome.page(async (m, e, cmd) => {
     if(m === 'Runtime.exceptionThrown') errors.push(e.exceptionDetails.exception?.description || e.exceptionDetails.text);
     if(m !== 'Fetch.requestPaused') return;
@@ -76,7 +76,7 @@ async function visit({ width = 390, height = 844, down = false, noApp = false, h
     if(hang && u.search.includes('place_id=eq.' + hang)) return;
     if(u.origin === new URL(SITE_URL).origin || u.hostname === 'github.com'){ const b = site(u); if(b === undefined) return; return b === null ? answer('failRequest', { errorReason: 'InternetDisconnected' }) : answer('fulfillRequest', { responseCode: b ? 200 : 204, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from(b).toString('base64') }); }
     if(slow && u.hostname.endsWith('supabase.co')) await new Promise(r => setTimeout(r, slow));
-    const f = u.pathname.includes('nwp-v2') ? forecast(asked.filter(x => x.startsWith('nwp-v2')).length) : 'ok'; if(f === 'hang') return; if(f === 'fail') return answer('failRequest', { errorReason: 'ConnectionReset' });
+    const f = u.pathname.includes('nwp-v2') ? forecast(asked.filter(x => x.startsWith('nwp-v2')).length) : u.pathname.includes('nowcast') ? near() : u.pathname.includes('ensemble') ? prob() : 'ok'; if(f === 'hang') return; if(f === 'fail') return answer('failRequest', { errorReason: 'ConnectionReset' });
     if(outside && u.hostname.includes('geosphere')) return answer('fulfillRequest', { responseCode: 400, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from('{"detail":"Requested point 53.55,10.0 is outside of dataset bounds!"}').toString('base64') });   // so antwortet GeoSphere außerhalb des Wettergebiets
     const many = u.searchParams.getAll('lat_lon').length; if(u.search.includes('bbox=')) maps.push(u.pathname.split('/').pop().split('-')[0]); else if(many > 1){ maps.push(many); if(points() === 'fail') return answer('failRequest', { errorReason: 'ConnectionReset' }); }      // Regenkarte
     if(!down && u.search.includes('netcdf')) return answer('fulfillRequest', { responseCode: 200, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }], body: karte(u).toString('base64') });
@@ -124,6 +124,14 @@ test('Website, Luftaustausch: zeigt den gemessenen Wind, warnt nur bei belastete
 test('Website, Lüftungszeit: wartet auf die genaue Vorhersage, statt mit dem Ersatz eine Zeit zu nennen, die sich gleich ändert', opt, async () => {
   const p = await visit({ forecast: n => n === 1 ? 'hang' : 'ok' }); await p.goto(base); await p.until('document.getElementById("wx-line-d").children.length > 2', 'Tage vom Deutschen Wetterdienst');
   assert.equal(await p.text('inv-best'), 'Beste Lüftungszeit wird geladen …'); await p.until('/lüften/.test(document.getElementById("inv-best").textContent)', 'Lüftungszeit nach dem zweiten Versuch', 9000); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Tagestipp: Sturm und Glätte aus der Vorhersage zählen sofort, auch wenn der Regen der nächsten Stunden noch fehlt', opt, async () => {
+  const was = { ...DAYS[0] }, val = { ...VAL }, late = +new Date().toLocaleTimeString('de-AT', { hour: '2-digit', timeZone: 'Europe/Vienna' }).slice(0, 2) > 20;      // ab 21 Uhr zählt der heutige Tag nicht mehr
+  Object.assign(DAYS[0], { aqi_max: 20, pm25: 3, inversion: { level: 'keine', t2m: 8 }, pollen: {} });
+  try { for(const [o, say] of [[{ '10fg': 20 }, 'Es ist aber stürmisch. Beweg dich heute lieber drinnen.'], [{ pt: 3, '2t': 0 }, 'Der Regen kann aber gefrieren. Geh nur hinaus, wenn es nicht glatt ist.']]){
+    Object.assign(VAL, val, o); const p = await visit({ near: () => 'hang' }); await p.goto(base); await p.until('document.getElementById("wx-line-d").children.length > 2 && /geladen/.test(document.getElementById("inv-best").textContent) && /' + (late ? 'guter Tag' : say.slice(0, 20)) + '/.test(document.getElementById("dtip-text").textContent)', 'Tagestipp');
+    assert.equal(await p.text('dtip-text'), 'Die Luft ist heute gut in Dornbirn. ' + (late ? 'Ein guter Tag für Bewegung im Freien.' : say)); assert.deepEqual(p.errors, []); await p.close(); }
+  } finally { Object.assign(DAYS[0], was); Object.assign(VAL, val); }
 });
 test('Allergie: Arten mit Tageswerten und Arten aus dem Blüh-Kalender sind klar getrennt, der Rest ist zugeklappt', opt, async () => {
   const p = await visit(), names = q => p.eval('[...document.querySelectorAll(' + JSON.stringify(q) + ')].filter(e => e.checkVisibility()).map(e => e.textContent).join(",")'), tap = q => p.eval('document.querySelector(' + JSON.stringify(q) + ').click()');
@@ -214,17 +222,20 @@ test('Aufklappen: Warnzeichen und Werte über dem Richtwert stehen immer sichtba
     for(const v of ['copd', 'as']){ await p.eval('location.hash = "' + (v === 'as' ? 'asthma' : v) + '"'); await p.until('document.getElementById("' + v + '-factors").children.length', v); assert.equal(/Feinstaub PM2,5/.test(await seen(p, '#' + v + '-factors > .row b')), pm25 > 15); assert.match(await seen(p, '#v-' + (v === 'as' ? 'asthma' : v) + ' .inv-stark'), /Notruf 144/); assert.equal(await p.eval('!document.querySelector("details .inv-stark")'), true); }
     assert.deepEqual(p.errors, []); await p.close(); } } finally { DAYS[0].pm25 = dust; }
 });
+// Neue Werte gibt es zu festen Zeiten: Kurzfrist 2 Minuten nach der Viertelstunde, Messung 4 Minuten nach der vollen Zehn (slot() und stSlot() in weather.js).
+// Fällt das mitten in eine Prüfung, holt die App sie beim nächsten Wechsel zu Recht. due() zählt diese Zeitpunkte.
+const due = () => Math.floor((Date.now() - 12e4) / 9e5) + Math.floor((Date.now() - 24e4) / 6e5);
 test('Website, Stromsparen: lädt Wetter und Karte nur, wenn man sie sieht; in Ruhe bewegt sich nichts', opt, async () => {
   const p = await visit(), wx = () => p.asked.filter(x => /nowcast|tawes|nwp|ensemble|weather-days/.test(x)), rest = ms => new Promise(r => setTimeout(r, ms)), tab = v => p.eval('document.querySelector(\'nav.tabs button[data-view="' + v + '"]\').click()');
   await p.goto(base + '#atmen'); await p.until('document.getElementById("ex-name").textContent', 'Übung'); await rest(1200); assert.ok(p.asked.includes('air_days')); assert.deepEqual(wx(), [], 'unter „Atmen“ braucht es kein Wetter');
-  await tab('heute'); await p.until('document.getElementById("wx-line-d").children.length > 2', 'Wetter nach dem Wechsel'); const n = wx().length; assert.equal(n, 5, 'jede Quelle einmal');
+  await tab('heute'); await p.until('document.getElementById("wx-line-d").children.length > 2', 'Wetter nach dem Wechsel'); const n = wx().length, t0 = due(); assert.equal(n, 5, 'jede Quelle einmal');
   await tab('wetter'); await p.until('document.getElementById("wx-dlist").children.length > 5', 'Vorhersage'); await rest(600); assert.deepEqual(p.maps, [], 'Karte liegt noch unter dem Rand');
   // Kurze Bewegung beim Öffnen ist erlaubt, aber jede endet nach höchstens einer Sekunde von selbst, danach steht alles still
   const ends = 'Math.max(0, ...document.getAnimations().map(a => a.effect.getComputedTiming().endTime))'; let moved = 0;
   for(const v of Object.keys(HEAD)){ await tab(v); await rest(120); const ms = await p.eval(ends); moved += ms; assert.ok(ms <= 1000, v + ': Bewegung dauert ' + ms + ' ms'); }
   assert.ok(moved > 0, 'beim Öffnen bewegt sich etwas'); await rest(1300); for(const v of ['heute', 'wetter']){ await tab(v); await rest(1300); assert.equal(await p.eval('document.getAnimations().length + "," + document.querySelectorAll(".play").length'), '0,0', v + ': keine Bewegung in Ruhe'); }
   await p.cmd('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await tab('heute'); await p.eval('document.querySelector("#scale summary").click()'); assert.equal(await p.eval('document.getAnimations().length'), 0, '„Bewegung reduzieren“ am Gerät eingeschaltet'); await p.cmd('Emulation.setEmulatedMedia', { features: [] });
-  assert.equal(wx().length, n, 'Wechseln lädt nichts doppelt'); await tab('wetter'); await p.eval('document.getElementById("wx-map").scrollIntoView()'); await p.until('!document.getElementById("wx-map-box").hidden', 'Karte beim Hinscrollen');
+  const more = wx().length - n; assert.ok(more >= 0 && more <= due() - t0, 'Wechseln lädt nichts doppelt: ' + more + ' mehr'); await tab('wetter'); await p.eval('document.getElementById("wx-map").scrollIntoView()'); await p.until('!document.getElementById("wx-map-box").hidden', 'Karte beim Hinscrollen');
   assert.deepEqual(p.maps.sort(), ['ensemble', 'nowcast']); assert.deepEqual(p.errors, []); await p.close();
 });
 test('Einstieg über einen Link wie „…/#allergie“: vollständige Seite samt Fußzeile', opt, async () => {
@@ -369,6 +380,12 @@ test('Regenkarte in der App-Version: Umkreis lädt nicht → Hinweis und „Noch
   let broken = true; const p = await openMap({ page: 'app.html', points: () => broken ? 'fail' : 'ok' }); await p.tap('out'); await p.until('/lädt gerade nicht/.test(' + p.$('n') + '.textContent)', 'Hinweis'); assert.equal(await p.shown('again'), true);
   await p.wait(1300); broken = false; const before = p.maps.length; assert.ok(p.asked.includes('0_3.webp') && p.asked.includes('1_4.webp'), 'Gelände von der Website; fehlt es, geht die Karte trotzdem'); await p.tap('again'); await p.until($none(p), 'Umkreis geladen'); assert.equal(await p.shown('again'), false);
   assert.deepEqual(p.maps.slice(before).sort(), [95, 97, 97], 'holt nur den fehlenden Teil'); assert.deepEqual(p.errors, []); await p.close();
+});
+test('Regenkarte, wenn die Wahrscheinlichkeiten ausfallen: ehrlicher Hinweis, Radar läuft weiter, keine Uhrzeit doppelt', opt, async () => {
+  for(const width of [320, 390]){ const p = await openMap({ width, prob: () => 'fail' }), end = await p.eval('document.querySelector("#wx-map-x span:last-child").textContent'); assert.match(end, /^\d\d:\d\d Uhr$/);
+    assert.match(await p.text('wx-map-s'), new RegExp('^Die Vorhersage für später lädt gerade nicht\\. Die Karte reicht nur bis ' + end.replace(' Uhr', '') + ' Uhr\\.')); const x = await p.eval('[...document.querySelectorAll("#wx-map-x span")].map(e => { const r = e.getBoundingClientRect(); return [e.textContent, r.left, r.right]; })');
+    assert.ok(x.length > 2 && x.every((a, i) => !i || a[1] >= x[i - 1][2]), JSON.stringify(x)); assert.equal(new Set(x.map(a => parseInt(a[0]))).size >= x.length - 1, true); assert.equal(await p.eval('document.documentElement.scrollWidth <= innerWidth'), true);
+    await p.eval(p.$('r') + '.value = 99; ' + p.$('r') + '.dispatchEvent(new Event("input"))'); assert.equal(await p.text('wx-map-d'), 'aus dem Radar'); assert.match(await p.text('wx-day-t'), /Grad\.|möglich\./); assert.deepEqual(p.errors, []); await p.close(); }
 });
 const $none = p => p.$('n') + '.textContent === ""';
 test('Regenkarte: sechs Farben, Zeitbalken mit dem Regen am Ort, Antippen zeigt den Regen an jeder Stelle', opt, async () => {

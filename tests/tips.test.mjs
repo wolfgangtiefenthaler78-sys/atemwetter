@@ -72,8 +72,8 @@ test('eigener Tipp gilt bis Sonntag', () => {
   const tip = { title: 'x', text: 'y', date: '2026-12-23' };
   assert.equal(manualTipActive(tip, '2026-12-27'), true); assert.equal(manualTipActive(tip, '2026-12-28'), false); assert.equal(manualTipActive({}, '2026-12-27'), false);
 });
-test('Gute Luft, aber Sturm oder Hitze: kein Rat zu Bewegung im Freien', () => {
-  const say = o => dailyTip({ ...good, ...o }, {}, '').text; assert.match(say({ rough: '' }), /guter Tag für Bewegung im Freien/); assert.match(say({ rough: 'storm' }), /stürmisch.*drinnen/); assert.match(say({ rough: 'heat' }), /heiß.*kühler/);
+test('Gute Luft, aber Sturm, Glätte oder Hitze: kein Rat zu Bewegung im Freien', () => {
+  const say = o => dailyTip({ ...good, ...o }, {}, '').text; assert.match(say({ rough: '' }), /guter Tag für Bewegung im Freien/); assert.match(say({ rough: 'storm' }), /stürmisch.*drinnen/); assert.match(say({ rough: 'heat' }), /heiß.*kühler/); assert.match(say({ rough: 'ice' }), /gut\. Der Regen kann aber gefrieren\. Geh nur hinaus, wenn es nicht glatt ist\.$/);
   assert.match(say({ inversion: { level: 'keine', t2m: 9, gust: 22 } }), /stürmisch/, 'Mitteilung: Es gelten die Böen vom Morgen'); assert.match(say({ rough: '', inversion: { level: 'keine', t2m: 9, gust: 22 } }), /guter Tag/, 'die App kennt das Wetter genauer');
 });
 test('Blüh-Kalender im Tagestipp: Schimmelpilze blühen nicht', () => {
