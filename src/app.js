@@ -2,7 +2,7 @@
    Daten: src/data.js · Wetter: src/weather-ui.js · Verwaltung: src/admin.js (wird erst geladen, wenn sie jemand öffnet).
    Stromsparen: kein Zeitgeber. Aufgefrischt wird beim Start und beim Zurückkehren, und nur, was veraltet ist. */
 import { POLLEN_NAMES, pollenLevel, SEASON_GROUPS, SEASON, SEASON_BY, MN, MS, phase } from './pollen.js';
-import { dailyTip, weeklyTip, weekLabel, partnerLine, manualTipActive, viennaToday as todayKey } from './tips.js';
+import { dailyTip, murky, weeklyTip, weekLabel, partnerLine, manualTipActive, viennaToday as todayKey } from './tips.js';
 import { createNotifier, loadSettings, saveSettings, platform as notePlatform } from './notify.js';
 import { initWeather } from './weather-ui.js';
 import { distKm } from './live.js';
@@ -17,7 +17,7 @@ export function startApp(D, native){
 const $ = id => document.getElementById(id);
 const STATE = D.state, PLACES = D.places;
 const LS = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k,v){ try{ v===null?localStorage.removeItem(k):localStorage.setItem(k,v); }catch(e){} } };
-let placeId = D.placeId, autoInfo = '', loading = false, shownDay = '';
+let placeId = D.placeId, autoInfo = '', loading = false, shownDay = '', shownHour = -1;
 const curPlace = () => PLACES.find(p=>p.id===placeId) || PLACES[0];
 const today = () => todayOf(curPlace());                                       // Werte von heute oder null
 const nextDays = () => (curPlace().days || []).filter(d => d.date >= todayKey());  // vergangene Tage werden nie gezeigt
@@ -66,7 +66,9 @@ function renderToday(){
   $('verdict').textContent = b.name;
   $('aqi-dot').style.background = b.color; markVerdict('verdict', b.color);
   $('aqi-val').textContent = t.aqi_max;
-  $('lede').textContent = b.text + ' Die Zahl ist der höchste Wert einer Stunde an diesem Tag.';
+  const v = (t.aqi_hourly || [])[hourNow()];
+  $('lede').textContent = b.text + ' Die Zahl ist der höchste Wert von heute.' + (v == null ? '' : ' Jetzt liegt sie bei ' + v + '.');
+  $('air-stand').textContent = p.updated ? 'Vorhersage, Stand ' + stamp(p.updated) + '. Neue Werte gibt es einmal am Tag, am Morgen.' : '';
   $('scale-bar').innerHTML = BANDS.map(x => '<i'+(x===b?' class="on"':'')+' style="background:'+x.color+'"></i>').join('');
   $('scale-marker').style.left = Math.min(100, t.aqi_max / 120 * 100) + '%';
 
@@ -83,20 +85,7 @@ function renderToday(){
       '<div class="val"><span class="num">'+fmt(v,1)+'</span> <small>'+p.u+'</small></div>')+'</div>';
   }).join('');
 
-  const inv = t.inversion;
-  const box = $('inv-box');
-  box.hidden = !inv || inv.level === 'na';
-  box.className = 'note inv-' + (inv ? inv.level : 'keine');
-  const INV = {
-    stark:'Am Morgen kaum Wind und feuchte Luft, oft mit Nebel. Abgase und Feinstaub bleiben dann am Boden, vor allem in Tälern. Geh besser zu Mittag ins Freie. Oder weiter hinauf, über den Nebel.',
-    leicht:'Am Morgen wenig Wind. Die Luft wird nur wenig ausgetauscht. Lüfte besser zu Mittag als am frühen Morgen.',
-    keine:'Am Morgen genug Wind. Die Luft wird gut ausgetauscht.'};
-  $('h-inv').textContent = inv ? ({stark:'Kaum Luftaustausch',leicht:'Wenig Luftaustausch',keine:'Guter Luftaustausch'})[inv.level] || 'Luftaustausch' : 'Keine Angabe';
-  $('inv-text').textContent = inv ? INV[inv.level] : 'Für heute gibt es keine Wetterdaten.';
-  $('inv-num').textContent = !inv || inv.level==='na' ? '' : (typeof inv.wind==='number' ? '06–10 Uhr · Wind '+fmt(inv.wind,1)+' m/s · Luftfeuchte '+fmt(inv.rh)+' %' : '07:00 Uhr · '+fmt(inv.t2m,1)+' °C');
-
-  const trueb = (inv && (inv.level==='stark' || inv.level==='leicht')) || t.aqi_max > 40;
-  renderHint('heute', trueb ? (inv && inv.level==='stark' ? 'Bei trüber Talluft:' : 'Wenn die Luft draußen schwer wirkt:') : 'Für eine bewusste Pause:');
+  renderAir(true);
   const pol = t.pollen || {}, active = Object.keys(POLLEN_NAMES).filter(k => (pol[k]||0) >= 1);
   $('pollen').innerHTML = t.pollen == null ? '<p class="muted">Für heute gibt es noch keine Pollenwerte. Den Blüh-Kalender und Tipps findest du im Allergie-Check.</p>' : active.length ? active.map(k => {
     const s = pollenLevel(k, pol[k]);
@@ -105,7 +94,39 @@ function renderToday(){
 
   renderSpark(t);
   $('days').innerHTML = nextDays().map(d => { const bb = d.aqi_max == null ? null : band(d.aqi_max), i = d.inversion || {};
-    return '<div class="day"><span class="d">'+(d===t?'Heute':shortDay(d.date))+'</span>'+(bb ? '<span class="q"><span class="dot" style="background:'+bb.color+'"></span>'+bb.name+'</span><span class="muted num" style="font-size:.85rem">Index '+d.aqi_max+(i.level==='stark'?' · kaum Luftaustausch':i.level==='leicht'?' · wenig Luftaustausch':'')+'</span>' : '<span class="muted">keine Angabe</span>')+'</div>'; }).join('');
+    return '<div class="day"><span class="d">'+(d===t?'Heute':shortDay(d.date))+'</span>'+(bb ? '<span class="q"><span class="dot" style="background:'+bb.color+'"></span>'+bb.name+'</span><span class="muted num" style="font-size:.85rem">Index '+d.aqi_max+(d !== t && i.level==='stark' ? ' · am Morgen kaum Luftaustausch' : '')+'</span>' : '<span class="muted">keine Angabe</span>')+'</div>'; }).join('');
+}
+
+/* ---------- Luftaustausch ---------- */
+// Stand jetzt: gemessener Wind und die Temperatur im Tal und am Hang (weather.js). Nur wenn das fehlt, gilt am Morgen die Vorhersage für 6 bis 10 Uhr.
+const airNow = () => { const t = today(), a = WX.air(), i = t && t.inversion; return a !== null ? a : i && hourNow() <= 10 ? { ...i, plan: true } : null; };   // undefined: wird noch geladen
+/** Bleibt gerade belastete Luft am Boden? Bei sauberer Luft ist wenig Wind kein Grund zur Vorsicht. */
+const stuck = () => { const a = airNow(); return !!a && a.level === 'stark' && murky(today()); };
+const stuckTip = () => 'Kaum Wind. Abgase und Feinstaub bleiben am Boden. ' + (hourNow() < 11 ? 'Besser zu Mittag hinausgehen.' : 'Große Straßen besser meiden.');
+const stamp = x => { const d = new Date(x), l = todayKey(d); return (l === todayKey() ? 'heute' : shortDay(l)) + ', ' + d.toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit' }) + ' Uhr'; };
+let hintLead = '';
+function renderAir(all){
+  const a = airNow(), t = today(), bad = murky(t), clean = !!t && !bad && t.aqi_max <= 40, box = $('inv-box'), kmh = x => Math.round(x * 3.6), grad = x => fmt(x).replace('-', '−') + '°';
+  box.hidden = a === null; if(!t) return;
+  const lead = stuck() ? 'Bei trüber Luft im Tal:' : t.aqi_max > 40 ? 'Wenn die Luft draußen schwer wirkt:' : 'Für eine bewusste Pause:';
+  if(all || lead !== hintLead) renderHint('heute', hintLead = lead);
+  if(!a){ box.className = 'note wait'; $('inv-when').textContent = 'Wind und Luft'; $('h-inv').textContent = 'Luftaustausch'; $('inv-text').textContent = 'Die Messwerte werden geladen …'; $('inv-num').textContent = ''; return; }
+  const pollen = Object.keys(POLLEN_NAMES).some(k => pollenLevel(k, (t.pollen || {})[k] || 0).i >= 2);
+  box.className = 'note inv-' + (a.level === 'stark' && !bad ? 'ruhig' : a.level);
+  $('inv-when').textContent = 'Wind und Luft · ' + (a.plan ? 'Vorhersage für 6 bis 10 Uhr' : 'jetzt');
+  $('h-inv').textContent = { stark: 'Kaum Luftaustausch', leicht: 'Wenig Luftaustausch', keine: 'Guter Luftaustausch' }[a.level];
+  const blow = Math.max(a.wind, (a.gust || 0) / 2.2), wind = a.far && blow < 3 ? 'Hier weht wenig Wind, in ' + a.far.name + ' bläst es kräftiger.' : blow < 1.5 ? 'Es weht kaum Wind.' : blow < 3 ? 'Es weht leichter Wind.' : 'Es weht spürbar Wind.', warm = a.high != null && a.high >= a.low;
+  $('inv-text').textContent = wind + ' ' + (a.level === 'keine' ? (blow < 1.5 ? 'Die Luft mischt sich trotzdem gut.' : 'Die Luft wird gut ausgetauscht.') + (clean && !pollen ? ' Ein guter Moment zum Lüften.' : '')
+    : (a.level === 'stark' ? (warm ? 'Oben am Hang ist es wärmer als im Tal. Darum bleibt die Luft unten liegen.' : 'Die Luft bleibt am Boden liegen.') : 'Die Luft wird nur langsam ausgetauscht.')
+      + (!bad ? (clean ? ' Sie ist heute trotzdem sauber.' : '') : a.level === 'stark' ? ' Abgase und Feinstaub sammeln sich. ' + (hourNow() < 11 ? 'Geh besser zu Mittag ins Freie.' : 'Große Straßen besser meiden.') : ' Lüfte besser kurz und kräftig.'));
+  $('inv-num').textContent = ['Wind ' + kmh(a.wind) + ' km/h', a.gust != null && kmh(a.gust) > kmh(a.wind) && 'Böen bis ' + kmh(a.gust) + ' km/h', a.far && 'Böen in ' + a.far.name + ' ' + kmh(a.far.gust) + ' km/h', a.high != null && 'im Tal ' + grad(a.low) + ', am Hang (' + a.at + ') ' + grad(a.high)].filter(Boolean).join(' · ').replace(/ (?=km|\d)/g, '\u00a0');
+}
+/** Neue Wetterwerte sind da: Karte „Luftaustausch“ und Tageshinweise nur dann neu zeichnen, wenn sich etwas ändert. */
+let wasStuck = false;
+function onAir(){
+  if(view === 'heute') renderAir();
+  const s = stuck(); if(s === wasStuck) return;
+  wasStuck = s; ['copd', 'asthma'].forEach(v => stale.add(v)); if(view !== 'heute') paint(); else renderDailyTip();
 }
 
 function renderSpark(t){
@@ -305,7 +326,7 @@ function renderCopd(){
   else if(t.pm25 == null) add(0,'Feinstaub','keine Angabe',NO_VAL);
   else add(0,'Feinstaub',pmVal(t)+' PM2,5','Unter dem WHO-Richtwert.');
   if(t.no2 > 25) add(1,'Stickstoffdioxid',fmt(t.no2,1)+' µg/m³','Kommt vor allem von Autos. Wege abseits großer Straßen wählen.');
-  if(inv.level==='stark') add(1,'Kaum Luftaustausch','am Morgen','Kaum Wind. Am Morgen bleibt schlechte Luft am Boden. Besser zu Mittag hinausgehen.');
+  if(stuck()) add(1,'Kaum Luftaustausch','jetzt',stuckTip());
   if(typeof inv.t2m === 'number'){
     if(inv.t2m < -5) add(2,'Kalte Luft',fmt(inv.t2m,1)+' °C früh','Eisige Luft ist für viele anstrengend. Schal locker vor Mund und Nase. Durch die Nase atmen, langsam gehen.');
     else if(inv.t2m < 2) add(1,'Kühle Luft',fmt(inv.t2m,1)+' °C früh','Bei kalter Luft hilft vielen ein Schal vor Mund und Nase. Langsam starten.');
@@ -347,7 +368,7 @@ function renderAsthma(){
     if(inv.t2m < -5) add(2,'Kalte Luft',fmt(inv.t2m,1)+' °C früh','Kalte, trockene Luft kann die Atemwege eng machen. Schal vor Mund und Nase. Ruhig aufwärmen, langsam gehen.');
     else if(inv.t2m < 2) add(1,'Kühle Luft',fmt(inv.t2m,1)+' °C früh','Vor Bewegung draußen gut aufwärmen. Durch die Nase atmen.');
   }
-  if(inv.level==='stark') add(1,'Kaum Luftaustausch','am Morgen','Kaum Wind. Am Morgen bleibt schlechte Luft am Boden. Besser zu Mittag hinausgehen.');
+  if(stuck()) add(1,'Kaum Luftaustausch','jetzt',stuckTip());
   showCheck('as', F, [
     ['Ruhiger Tag','Die Luft macht es heute leicht. Ein guter Tag für Bewegung im Freien. Das Notfallspray trotzdem mitnehmen.'],
     ['Achtsam','Heute gibt es ein paar Auslöser. Bewegung bleibt wichtig: lieber kürzer und gut aufgewärmt.'],
@@ -422,10 +443,14 @@ const VIEWS = {
   allergie: () => renderAllergy(), copd: () => renderCopd(), asthma: () => renderAsthma(),
   atmen: () => { renderEx(); if(!running) renderHint('atmen', 'Lust auf eine längere Atempause?'); } };
 const TITLES = { heute:'Luft, Pollen und Wetter heute', wetter:'Wetter und Regenradar', allergie:'Pollen-Check bei Allergie', atmen:'Geführte Atemübungen', copd:'Tageshinweise bei COPD', asthma:'Tageshinweise bei Asthma' };
-const WX = initWeather({ place: curPlace, go: v => go(v) });
+const WX = initWeather({ place: curPlace, go: v => go(v), onAir: () => onAir() });
 let view = '';
 const stale = new Set(Object.keys(VIEWS));
 const paint = () => { if(stale.delete(view)) VIEWS[view](); };
+// Stromsparen: Wetter und Wind lädt nur, wer sie gerade sieht. In den anderen Ansichten merkt sich die App das und holt es beim Wechsel nach.
+const LIVE = ['heute', 'wetter', 'copd', 'asthma'];
+let due = false;
+function weather(){ due = !LIVE.includes(view); if(!due) WX.update(); }
 function show(v){
   if(!Object.keys(VIEWS).includes(v)) v = 'heute';
   if(v === view) return;
@@ -433,6 +458,7 @@ function show(v){
   view = v; document.title = 'Atemwetter – ' + TITLES[v];
   Object.keys(VIEWS).forEach(k => { $('v-'+k).hidden = k !== v; });
   document.querySelectorAll('nav.tabs button').forEach(b => { if(b.dataset.view === v) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+  if(due) weather();
   paint(); WX.setOpen(v === 'wetter');
 }
 /** Wechselt die Ansicht und beginnt oben. */
@@ -517,7 +543,8 @@ let dtipSet = loadSettings();
 const notifier = createNotifier({ push, pushKey: () => STATE.pushKey || '', place: curPlace, serverPlaceId: () => curPlace().nearId || curPlace().id, days: nextDays, prefs: tipPrefs });
 let noteTimer = null;
 const refreshNotes = () => { if(!dtipSet.on) return; clearTimeout(noteTimer); noteTimer = setTimeout(() => { if(today()) notifier.refresh(dtipSet); }, 1200); };
-const currentTip = () => dailyTip(today(), tipPrefs(), curPlace().name);
+// Der Hinweis „kaum Luftaustausch“ stammt aus der Vorhersage vom Morgen: Er entfällt, sobald der gemessene Wind etwas anderes zeigt, und ab Mittag
+const currentTip = () => { const t = today(), i = t && t.inversion; return dailyTip(i && i.level === 'stark' && (hourNow() >= 12 || !stuck()) ? { ...t, inversion: { ...i, level: 'leicht' } } : t, tipPrefs(), curPlace().name); };
 function renderDailyTip(){
   if(!today()){ $('hint-dtip').hidden = true; return; }
   const t = currentTip();
@@ -578,8 +605,8 @@ $('dtip-pop-off').addEventListener('click', async () => { $('dtip-pop').hidden =
 
 /* ---------- Ort wählen ---------- */
 function renderAll(){
-  shownDay = todayKey(); Object.keys(VIEWS).forEach(v => stale.add(v));
-  renderHead(); paint(); if(!$('picker').hidden) renderPlaces(); WX.update(); refreshNotes();
+  shownDay = todayKey(); shownHour = hourNow(); Object.keys(VIEWS).forEach(v => stale.add(v));
+  renderHead(); paint(); if(!$('picker').hidden) renderPlaces(); weather(); refreshNotes();
 }
 let turn = 0;   // zählt Ortswechsel: Antworten zu einer früheren Auswahl werden verworfen
 /** Wechselt den Ort. Fehlen seine Werte, werden sie zuerst geladen; klappt das nicht, bleibt der bisherige Ort. */
@@ -720,15 +747,28 @@ function applyBase(){
   Object.assign(STATE, stateNow());
   renderAll();
 }
-async function refresh(){
+/** Beim Öffnen, beim Zurückkehren und je Viertelstunde (timer). Geladen wird nur, was veraltet ist. */
+async function refresh(timer){
   if(document.visibilityState === 'hidden') return;
+  const texts = !timer || shownHour !== hourNow();         // Orte und Partner-Texte ändern sich selten: bei offener App genügt einmal je Stunde
   if(shownDay && shownDay !== todayKey()) renderAll();     // seit gestern offen: sofort auf den neuen Tag umstellen
-  else WX.update();
-  const [base] = await Promise.all([loadBase(), fill()]);
+  else {
+    if(shownHour !== hourNow()){ shownHour = hourNow(); if(view === 'heute') renderToday(); else stale.add('heute'); }   // „Jetzt“ gilt für die laufende Stunde
+    weather();
+  }
+  const [base] = await Promise.all([texts && loadBase(), fill()]);
   if(base) applyBase();
   maybePopup();
 }
-document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') return; if(running) keepAwake(); refresh(); });
+// Solange die App zu sehen ist, sieht sie einmal je Viertelstunde nach neuen Werten: So oft gibt es neue Messungen und Regendaten.
+// Stromsparen: Im Hintergrund und im Datensparmodus des Handys ruht der Wecker, und während einer Atemübung lädt nichts nach.
+let wake = null;
+function watch(){
+  clearTimeout(wake); if(document.visibilityState === 'hidden' || (navigator.connection && navigator.connection.saveData)) return;
+  const quarter = 15 * 6e4, next = quarter - (Date.now() - 2.5 * 6e4) % quarter + Math.random() * 3e4;       // 2,5 bis 3 Minuten nach der vollen Viertelstunde, siehe slot() in weather.js
+  wake = setTimeout(() => { if(running) due = true; else refresh(true); watch(); }, next);
+}
+document.addEventListener('visibilitychange', () => { watch(); if(document.visibilityState === 'hidden') return; if(running) keepAwake(); refresh(); });
 
 /* ---------- Verwaltung ---------- */
 // Eigener Programmteil, der nur bei Bedarf geladen wird. In der Android- und iPhone-App öffnet sich dafür die Website.
@@ -761,10 +801,10 @@ function initAdmin(){
 /* ---------- Start ---------- */
 if(LS.get('aw-auto') === '1'){ const g = savedGps(); if(g) putGps(g); }        // letzter Standort von heute: sofort zeigen, ohne Umweg über einen anderen Ort
 window.__AW = { curPlace };
-loading = !today(); shownDay = todayKey();
+loading = !today(); shownDay = todayKey(); shownHour = hourNow();
 $('foot-version').textContent = 'Version ' + __VERSION_NAME__;                 // scripts/version.mjs, gleiche Nummer für Website und Apps
 renderHead(); show(location.hash.slice(1)); refreshNotes();
 // In den installierten Apps und am Home-Bildschirm die Hinweise „Fürs iPhone“ / „Android-App“ ausblenden
 if(native || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true){ $('foot-iphone').hidden = true; $('foot-android').hidden = true; }
-initGeo(); initAdmin(); refresh();
+initGeo(); initAdmin(); refresh(); watch();
 }

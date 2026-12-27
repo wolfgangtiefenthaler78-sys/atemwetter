@@ -112,7 +112,7 @@
     <section class="block" aria-labelledby="h-stoffe" data-day>
       <h2 id="h-stoffe">Was heute in der Luft ist</h2>
       <div class="rows" id="pollutants"></div>
-      <p class="muted" style="font-size:.85rem">Der Balken zeigt, wie nah der Wert am Richtwert der Weltgesundheitsorganisation (WHO) liegt. Rot heißt: Der Richtwert ist überschritten.</p>
+      <p class="muted" style="font-size:.85rem"><span id="air-stand"></span> Der Balken zeigt, wie nah der Wert am Richtwert der Weltgesundheitsorganisation (WHO) liegt. Rot heißt: Der Richtwert ist überschritten.</p>
     </section>
 
     <section class="block" aria-labelledby="h-verlauf" data-day>
@@ -123,7 +123,7 @@
     </div>
     <div class="col">
     <section class="note" id="inv-box" aria-labelledby="h-inv" data-day>
-      <div class="eyebrow">Talwetter</div>
+      <div class="eyebrow" id="inv-when">Wind und Luft</div>
       <h2 id="h-inv">Luftaustausch</h2>
       <p id="inv-text"></p>
       <p class="muted num" id="inv-num" style="font-size:.85rem"></p>

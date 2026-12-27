@@ -19,7 +19,7 @@ Persönlicher Tagestipp, Wetterkarte mit fünf Tagen, Partner-Box), Wetter (jetz
 | Datenzugriff für Besucher: Abruf per REST ohne Zusatzbibliothek, nur der gewählte Ort (rund 2 KB), Speicher auf dem Gerät (`aw-cache-v2`) | `src/data.js`, Abfragen in `src/queries.js`. Beim ersten Besuch startet schon die Seite dieselben Abfragen (`PRE` in `vite.config.js`), `data.js` übernimmt sie |
 | Verwaltung (Login, Speichern, Partner-Codes) | `src/admin.js`, `src/admin.html`; eigener Programmteil mit `supabase-js`, lädt nur dort. Die Apps öffnen dafür die Website (`#verwalten`) |
 | Live-Daten für den genauen Standort und als Ersatz, wenn die Datenbank fehlt | `src/live.js`; Abruf mit Bremse (höchstens 4 pro Sekunde, für Luft, Wetter und Karte gemeinsam) in `src/geo.js` (Kopie in `supabase/functions/daily-air/`). GeoSphere antwortet zeitweise erst nach 10–40 s: Nach 3 s ohne Antwort fragt `getData()` dasselbe ein zweites Mal, die schnellere Antwort gilt |
-| Rechnung Luftindex und Luftaustausch (gemeinsam für App und Edge Function `daily-air`) | `src/air.js` (Kopie in `supabase/functions/daily-air/`); `scripts/fetch_air.py` rechnet gleich, `tests/air.test.mjs` vergleicht beide |
+| Rechnung Luftindex und Luftaustausch (`exchange()`, gemeinsam für App und Edge Function `daily-air`) | `src/air.js` (Kopie in `supabase/functions/daily-air/`); `scripts/fetch_air.py` rechnet gleich, `tests/air.test.mjs` vergleicht beide |
 | Wetter: Abruf, Zwischenspeicher, UV-Index, Auswertung (alles je Stunde: `hours`, `span(i)` für die Grafik, `days` mit vier Teilen für die Sätze), Sätze (`outlook`, `brief`, `dayText`), ohne Bildschirmzugriff | `src/weather.js` |
 | Tage nach den 2,5 Tagen von GeoSphere (Deutscher Wetterdienst, `MOSMIX_L`, stündlich, rund 10 Tage) | Edge Function `supabase/functions/weather-days` (`mosmix.js` = Datei lesen, passende Punkte mischen; `stations.js` = Vorhersagepunkte, erzeugt von `scripts/make_mosmix.mjs`), Abruf `…/functions/v1/weather-days?ort=dornbirn`, ohne Tabelle und ohne Zeitgeber; App: `farHours()` in `src/data.js`, Übergang in `build()` |
 | Messstationen (Nummer, Name, Lage) | `src/stations.js` |
@@ -49,6 +49,8 @@ Persönlicher Tagestipp, Wetterkarte mit fünf Tagen, Partner-Box), Wetter (jetz
 - `air_days` – je Ort und Tag: `aqi_max`, `pm25`, `pm10`, `no2`, `o3_max`, `inversion`, `aqi_hourly`, `pollen`, `pollen_hourly`.
   Schreiben die Edge Function `daily-air` (Luft) und die GitHub-Action (Luft + Pollen), beide mit service_role. Alte Tage löscht `cleanup_air_days()`.
   Fehlt ein Wert, bleibt er leer (`null`) und wird nie als „0“ oder „gut“ gezeigt; fehlende Teile überschreiben vorhandene nicht.
+- Wie aktuell: Luft einmal am Tag (das Modell von GeoSphere rechnet nur um 0 Uhr UTC), Pollen einmal am Tag, Kurzfrist und Regenradar jede Viertelstunde, Messstationen alle 10 min, Wettervorhersage alle 3 h, DWD alle 6 h.
+  Die App sieht nach: Tageswerte jede Stunde, vor dem Morgenlauf (Stand noch von gestern) alle 10 min. Kommt der Rechenlauf verspätet, schreibt `daily-air` den Stand des alten Laufs in `updated_at`; dann fragt der Zeitgeber in der nächsten Stunde noch einmal.
 - Die App gibt nie Werte eines anderen Tages als „heute“ aus (`todayOf()` in `src/data.js`): zuerst Speicher am Gerät, dann Datenbank, dann GeoSphere direkt, sonst ehrlicher Hinweis.
 - `content` – genau eine Zeile `id='main'`: `tip`, `partner`, `app_link`, `store_url`. Schreibt das Dashboard (Admins).
   Ein eigener Tipp (`tip.title/text`, `tip.date`) gilt bis Sonntag der Woche, in der er gespeichert wurde; danach automatisch.
@@ -111,9 +113,14 @@ Knöpfe mindestens 44 px hoch. Nach Änderungen auch mit großer Handy-Schrift (
 **Kopf klein halten** (Wunsch von Wolfgang): Name und Ort in einer Zeile, darunter die sechs Ansichten. Am Handy beginnt der Inhalt bei rund 140 px (früher 240).
 Kein Schieber: Er würde Ansichten verstecken. Beim Laden halten Platzhalter (`.wait`) die Höhe frei, damit nichts springt.
 
-**Stromsparen** (Wunsch von Wolfgang): keine Dauer-Zeitgeber oder Animationen außerhalb der Atemübung; Live-Verbindungen nur, solange die App sichtbar ist (derzeit keine: Beim Zurückkehren in die App frischt sie alte Werte auf);
-Standort automatisch nur sparsam (WLAN/Mobilfunk, bis 2 h alt), GPS nur auf Knopfdruck; Daten auf dem Gerät zwischenspeichern statt neu laden;
-Bildschirm-Sperre (`wakeLock`) nur während der Übung.
+**Stromsparen ist Grundbedingung** (Vorgabe von Wolfgang, 27.12.2026: „darf nicht zum Energieräuber werden“, gilt für jede künftige Änderung): Vor jeder Veröffentlichung prüfen, ob etwas Neues unnötig rechnet, lädt oder sich bewegt; Zweifel → weglassen.
+- Keine Dauer-Zeitgeber oder Animationen außerhalb der Atemübung. Einzige Ausnahme, weil alle Werte immer aktuell sein sollen: Solange die App zu sehen ist, sieht sie einmal je Viertelstunde nach neuen Werten (`watch()` in `src/app.js`).
+  Der Wecker ruht im Hintergrund, während einer Übung und im Datensparmodus des Handys. Live-Verbindungen nur, solange die App sichtbar ist (derzeit keine).
+- Nur laden, was man gerade sieht: Wetter und Wind nur unter Heute, Wetter, COPD und Asthma (`LIVE`, sonst merkt sich `due` das Nachholen); die Karte (rund 480 KB) erst, wenn ein Stück davon im Bild ist.
+- Nur laden, was veraltet ist, und mehrere Abfragen in einem Moment bündeln (jedes Aufwachen des Funkteils kostet mehr als ein paar KB). Orte und Partner-Texte bei offener App höchstens stündlich.
+- Standort automatisch nur sparsam (WLAN/Mobilfunk, bis 2 h alt), GPS nur auf Knopfdruck. Mitteilungen in den Apps plant das Handy selbst, dafür läuft nichts im Hintergrund.
+- Bildschirm-Sperre (`wakeLock`) nur während der Übung.
+- Richtwerte, gemessen am 27.12.2026: in Ruhe 0 Abfragen und unter 0,1 % Rechenzeit; eine Stunde offen rund 25 KB. Der Test „Website, Stromsparen“ in `tests/browser.test.mjs` sichert das ab.
 
 ## Inhaltliche Regeln
 - **Einfache Sprache** für alle Texte, die Nutzer sehen – auch automatische (Tagestipp, Tipp der Woche, Mitteilungen, Hinweise):
@@ -149,7 +156,11 @@ Bildschirm-Sperre (`wakeLock`) nur während der Übung.
   Kleine Zahl zwischen zwei Tagen = tiefster Wert der Nacht dazwischen. Tropfen im Symbol: nach der Regenmenge (1 bis 3).
   Der Satz (`outlook()`) sagt, wie das Wetter wird (sonnig, bewölkt, Regen von … bis …), nie nur „kein Regen“.
   5 Tage auf „Heute“. Bis zum Ende der GeoSphere-Vorhersage gelten deren Stunden, danach der DWD; der Unterschied in der Temperatur klingt über 12 Stunden aus. Regen gilt je Tag ab 0,5 mm als sicher, darunter „möglich“.
-  Kein Zeitgeber: Kurzfrist höchstens einmal je Viertelstunde (2 min nach der vollen Viertelstunde, davor ist der Dienst langsam), Vorhersage alle 2 h, Karte nur im Arbeitsspeicher.
+  Kurzfrist höchstens einmal je Viertelstunde (2 min nach der vollen Viertelstunde, davor ist der Dienst langsam), Vorhersage alle 2 h, Karte nur im Arbeitsspeicher.
   Grenze des Dienstes: 5 Abfragen/Sekunde und 240/Stunde je IP-Adresse. Außerhalb des Gebiets kommt Fehler 400 → 30 Tage gemerkt, ehrlicher Hinweis in der App.
+- Luftaustausch: Die Karte auf „Heute“ zeigt den Stand **jetzt** (`airNow()` in `src/weather.js`): Wind und Böen am Ort (Station bis 5 km, Kurzfrist), Temperatur im Tal gegen die nächste Station am Hang (250 bis 1000 m höher, bis 25 km)
+  und Böen im Nachbarort, wenn im Ort selbst keine Station steht. Alles in einer Abfrage. Die Vorhersage für 6 bis 10 Uhr (`inversion` in `air_days`) gilt nur für Mitteilungen, kommende Tage und als Ersatz am Morgen.
+  Anlass: Am 27.12.2026 stand für Götzis „Kaum Luftaustausch“ mit rotem Rand, obwohl es den ganzen Morgen windig war. Die alte Regel (Wind unter 1,5 m/s, Feuchte ab 88 %) hielt feuchtes Regenwetter für Nebelluft: In Dornbirn war die Luft an rund einem Drittel der 56 „kaum“-Morgen gut gemischt.
+  Gewarnt wird (roter Rand, COPD, Asthma, Tagestipp, Tipp der Woche, „Bei trüber Luft im Tal“) nur, wenn zugleich ein WHO-Tagesrichtwert für Feinstaub oder Stickstoffdioxid überschritten ist (`murky()` in `src/tips.js`).
 - UV-Index: rechnet das Gerät selbst (Sonnenstand, übliche Ozonmenge, Seehöhe, vorhergesagte Sonnenstrahlung), weil GeoSphere keinen liefert und Open-Meteo nur nicht gewerblich
   kostenlos ist. Bei klarem Himmel gegen ein Jahr Copernicus-Werte geprüft: im Monatsmittel höchstens 0,8 daneben (Februar bis Mai eher zu hoch, sonst unter 0,5). Immer als berechnet kennzeichnen.

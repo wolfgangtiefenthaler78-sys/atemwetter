@@ -120,11 +120,20 @@ def features(dataset, params, pts, start):
 def local(ts):
     return datetime.datetime.fromisoformat(ts).astimezone(TZ)
 
+def exchange(wind, gust, rh, rain):
+    """Luftaustausch wie exchange() in src/air.js, hier immer ohne den Temperaturunterschied zwischen Hang und Tal."""
+    if wind >= 3 or (gust or 0) >= 8: return "keine"
+    n = 2 if wind < 1.5 and rh >= 88 else 1 if wind < 2.5 else 0
+    if n and ((gust or 0) >= 5 or (rain or 0) >= 0.1): n -= 1
+    return ("keine", "leicht", "stark")[n]
+
 def build(place, chem, nwp, ctimes, wtimes):
     pid, name, region, lat, lon, elev = place
     P = chem["properties"]["parameters"]; W = nwp["properties"]["parameters"] if nwp else {}
     W = {"u10m": W.get("10u") or W.get("u10m"), "v10m": W.get("10v") or W.get("v10m"),
-         "rh2m": W.get("2r") or W.get("rh2m"), "t2m": W.get("2t") or W.get("t2m")}
+         "rh2m": W.get("2r") or W.get("rh2m"), "t2m": W.get("2t") or W.get("t2m"),
+         "gust": W.get("10fg") or {"data": []}, "rain": W.get("tp") or {"data": []}}
+    def nth(k, i): xs = W[k]["data"]; return xs[i] if i < len(xs) else None
     hours = {}
     for i, ts in enumerate(ctimes):
         t = local(ts); hours.setdefault(t.date().isoformat(), {})[t.hour] = {
@@ -133,7 +142,8 @@ def build(place, chem, nwp, ctimes, wtimes):
     for i, ts in enumerate(wtimes if nwp else []):
         t = local(ts); u, v = W["u10m"]["data"][i], W["v10m"]["data"][i]
         met.setdefault(t.date().isoformat(), {})[t.hour] = {"wind": None if u is None or v is None else math.hypot(u, v),
-                                                              "rh": W["rh2m"]["data"][i], "t2m": W["t2m"]["data"][i]}
+                                                              "rh": W["rh2m"]["data"][i], "t2m": W["t2m"]["data"][i],
+                                                              "gust": nth("gust", i), "rain": nth("rain", i)}
     days = []
     for d in sorted(hours)[:3]:
         hh = hours[d]
@@ -151,8 +161,9 @@ def build(place, chem, nwp, ctimes, wtimes):
         if len(morning) >= 4:
             wind = avg([x["wind"] for x in morning]); rh = avg([x["rh"] for x in morning])
             t7 = (m.get(7) or morning[0])["t2m"]
-            level = "stark" if (wind < 1.5 and rh >= 88) else ("leicht" if wind < 2.5 else "keine")
-            inv = {"level": level, "wind": rnd(wind, 1), "rh": rnd(rh), "t2m": t7}
+            gusts = [x["gust"] for x in morning if x["gust"] is not None]; rain = [x["rain"] for x in morning if x["rain"] is not None]
+            gust = max(gusts) if gusts else None
+            inv = {"level": exchange(wind, gust, rh, avg(rain) if rain else None), "wind": rnd(wind, 1), "gust": rnd(gust, 1) if gust is not None else None, "rh": rnd(rh), "t2m": t7}
         o3 = known("o3")
         days.append({"date": d, "aqi_max": max(valid) if valid else None,
                      "pm25": mean("pm25"), "pm10": mean("pm10"), "no2": mean("no2"), "o3_max": rnd(max(o3), 1) if o3 else None,
@@ -172,7 +183,7 @@ def main(path):
         if missing:   # außerhalb des 3-km-Gebiets: europaweites 9-km-Modell
             wide = iter(features("chem-v2-1h-9km", "pm25surf,pm10surf,no2surf,o3surf", missing, start))
             chem = [c if c is not None else next(wide) for c in chem]
-        nwp = features("nwp-v2-1h-1km", "2t,2r,10u,10v", batch, start)
+        nwp = features("nwp-v2-1h-1km", "2t,2r,10u,10v,10fg,tp", batch, start)
         for p, c, w in zip(batch, chem, nwp):
             if c is None:
                 print("übersprungen (keine Luftdaten):", p[1]); continue

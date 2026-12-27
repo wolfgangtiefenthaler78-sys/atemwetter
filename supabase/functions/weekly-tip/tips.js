@@ -10,6 +10,9 @@ const fmt = (n, d = 0) => Number(n).toLocaleString('de-AT', { minimumFractionDig
 const hh = h => String(h).padStart(2, '0') + ':00 Uhr';
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' und ' + a[a.length - 1];
 
+/** Liegt etwas in der Luft, das sich bei wenig Wind am Boden sammelt? Maßstab sind die Tages-Richtwerte der WHO. Saubere Luft ist auch ohne Wind kein Grund zur Vorsicht. */
+export const murky = d => !!d && (d.pm25 > 15 || d.pm10 > 45 || d.no2 > 25);
+
 /** Übung, die zum Profil passt. */
 export function exerciseFor(profile){
   const p = profile || {};
@@ -18,7 +21,7 @@ export function exerciseFor(profile){
 
 /**
  * Persönlicher Tagestipp.
- * @param day   Tageswerte eines Ortes: {date, aqi_max, pm25, no2, o3_max, inversion:{level,t2m}, pollen:{}, pollen_hourly:{}}
+ * @param day   Tageswerte eines Ortes: {date, aqi_max, pm25, pm10, no2, o3_max, inversion:{level,t2m}, pollen:{}, pollen_hourly:{}}
  * @param prefs {profile:{allergy,asthma,copd}, allergens:[Katalog-IDs]}
  * @returns {title, text, level (1 ruhig, 2 achtsam, 3 Vorsicht), why (Hauptgrund: air, ozone, pollen, cold, good), ex:{id,name}}
  */
@@ -51,7 +54,7 @@ export function dailyTip(day, prefs, placeName){
   if(day.aqi_max > 60) add(sens ? 9 : 7, 'Belastete Luft', 'Die Luft ist heute schlecht (Index ' + day.aqi_max + '). Draußen nur kurz anstrengen.' + (sens ? ' Notfallspray mitnehmen.' : ''), 'air');
   else if(day.aqi_max > 40) add(sens ? 6 : 4, 'Mäßige Luft', 'Die Luft ist heute nur mäßig (Index ' + day.aqi_max + '). Längere Wege lieber abseits großer Straßen.', 'air');
   if(day.o3_max > 120) add(sens ? 7 : 4, 'Viel Ozon', 'Am Nachmittag viel Ozon (bis ' + fmt(day.o3_max) + ' µg/m³). Sport draußen besser am Vormittag.', 'ozone');
-  if(inv.level === 'stark') add(sens ? 6 : 4, 'Wenig Luftaustausch', 'Am Morgen kaum Wind. Schlechte Luft bleibt dann am Boden. Spaziergang und Lüften besser zu Mittag.', 'air');
+  if(inv.level === 'stark' && murky(day)) add(sens ? 6 : 4, 'Wenig Luftaustausch', 'Am Morgen kaum Wind. Schlechte Luft bleibt dann am Boden. Spaziergang und Lüften besser zu Mittag.', 'air');
   if(typeof inv.t2m === 'number'){
     if(inv.t2m < -5) add(sens ? 8 : 3, 'Eisige Luft', 'Früh ' + fmt(inv.t2m, 1) + ' °C. Schal locker vor Mund und Nase. Durch die Nase atmen und langsam starten.', 'cold');
     else if(inv.t2m < 2 && sens) add(4, 'Kalte Luft', 'Früh ' + fmt(inv.t2m, 1) + ' °C. Vor Bewegung draußen gut aufwärmen. Durch die Nase atmen.', 'cold');
@@ -93,7 +96,7 @@ const WINTER = [
 ];
 
 /** Heutiges Datum in Österreich als "JJJJ-MM-TT". */
-export const viennaToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
+export const viennaToday = (d = new Date()) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
 
 /** Montag und Sonntag einer ISO-Woche ("2026-W52") als "JJJJ-MM-TT". */
 export function weekRange(week){
@@ -125,7 +128,7 @@ export function weeklyTip(days, placeName, week, today){
 }
 
 function topicTip(days, placeName, week, m){
-  const inv = days.filter(d => d.inversion && d.inversion.level === 'stark').length;
+  const inv = days.filter(d => d.inversion && d.inversion.level === 'stark' && murky(d)).length;
   const bad = days.filter(d => d.aqi_max > 40).length;
   const cold = days.some(d => d.inversion && typeof d.inversion.t2m === 'number' && d.inversion.t2m < 0);
   const ozone = days.some(d => d.o3_max > 100);

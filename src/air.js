@@ -5,7 +5,7 @@
 const TZ = 'Europe/Vienna';
 // EEA-Bänder (Revision 2024, Stundenwerte), Obergrenzen je Kategorie in µg/m³
 export const BANDS = { pm25: [5, 15, 50, 90, 140, 800], pm10: [15, 45, 120, 195, 270, 1200], no2: [10, 25, 60, 100, 150, 1000], o3: [60, 100, 120, 160, 180, 800] };
-export const CHEM = 'pm25surf,pm10surf,no2surf,o3surf', NWP = '2t,2r,10u,10v';
+export const CHEM = 'pm25surf,pm10surf,no2surf,o3surf', NWP = '2t,2r,10u,10v,10fg,tp';
 
 // Datum, Stunde und Uhrzeit in Wiener Zeit. Ein Formatierer für alles, jeder Zeitpunkt nur einmal (spart Rechenzeit am Handy und am Server).
 const FMT = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -40,20 +40,33 @@ const mean = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 const r1 = x => x == null ? null : Math.round(x * 10) / 10;
 const known = xs => xs.filter(x => x != null);
 
-/** Stunden des Wettermodells nach Tag ordnen: {Datum: {Stunde: {wind, rh, t2m}}} */
+/** Stunden des Wettermodells nach Tag ordnen: {Datum: {Stunde: {wind, rh, t2m, gust, rain}}}. Böen und Regen gelten für die Stunde davor und können fehlen. */
 export function weatherHours(nwp, into = {}){
   if(!nwp) return into;
-  const N = nwp.P, u = N['10u'].data, v = N['10v'].data, rh = N['2r'].data, t2 = N['2t'].data;
+  const N = nwp.P, u = N['10u'].data, v = N['10v'].data, rh = N['2r'].data, t2 = N['2t'].data, fg = (N['10fg'] || {}).data || [], tp = (N.tp || {}).data || [];
   nwp.t.forEach((ts, i) => { const t = local(ts), day = into[t.date] = into[t.date] || {};
-    if(!day[t.hour]) day[t.hour] = { wind: u[i] == null || v[i] == null ? null : Math.hypot(u[i], v[i]), rh: rh[i], t2m: t2[i] }; });
+    if(!day[t.hour]) day[t.hour] = { wind: u[i] == null || v[i] == null ? null : Math.hypot(u[i], v[i]), rh: rh[i], t2m: t2[i], gust: fg[i] ?? null, rain: tp[i] ?? null }; });
   return into;
 }
-/** Luftaustausch am Morgen (6 bis 10 Uhr) aus Wind und Feuchte. Braucht mindestens 4 der 5 Stunden, sonst keine Angabe. */
+/**
+ * Wie gut wird die Luft ausgetauscht? „stark“ = kaum, „leicht“ = wenig, „keine“ = gut (Namen wie in der Datenbank).
+ * Am sichersten zeigt es der Temperaturunterschied zwischen Hang und Tal (grad, in Grad je 100 Höhenmeter): Ist es oben wärmer, bleibt die Luft im Tal liegen.
+ * Ohne ihn zählen Wind und Feuchte. Das allein irrt öfter: An 73 Morgen im Rheintal (Okt. bis Dez. 2026) war die Luft in Dornbirn in jedem dritten Fall von „kaum“ gut gemischt.
+ * Kräftiger Wind, Böen und (ohne Hangwert) Regen mischen die Luft. Wind und Böen in m/s, Regen in mm pro Stunde.
+ */
+export function exchange({ wind, gust, rh, rain, grad }){
+  if(wind >= 3 || gust >= 8) return 'keine';
+  const slope = grad != null, windy = gust >= 5;
+  let n = slope ? (grad >= 0 ? 2 : grad > -0.4 ? 1 : 0) : wind < 1.5 && rh >= 88 ? 2 : wind < 2.5 ? 1 : 0;
+  if(n && (windy || (slope ? wind >= 1.8 : rain >= 0.1))) n--;
+  return ['keine', 'leicht', 'stark'][n];
+}
+/** Luftaustausch am Morgen (6 bis 10 Uhr) aus der Vorhersage. Braucht mindestens 4 der 5 Stunden, sonst keine Angabe. */
 export function morningAir(day){
   const m = [6, 7, 8, 9, 10].map(h => (day || {})[h]).filter(x => x && x.wind != null && x.rh != null);
   if(m.length < 4) return null;
-  const wind = mean(m.map(x => x.wind)), rh = mean(m.map(x => x.rh));
-  return { level: wind < 1.5 && rh >= 88 ? 'stark' : wind < 2.5 ? 'leicht' : 'keine', wind: r1(wind), rh: Math.round(rh), t2m: (day[7] || m[0]).t2m };
+  const wind = mean(m.map(x => x.wind)), rh = mean(m.map(x => x.rh)), gusts = known(m.map(x => x.gust)), gust = gusts.length ? Math.max(...gusts) : null, rain = mean(known(m.map(x => x.rain)));
+  return { level: exchange({ wind, gust, rh, rain }), wind: r1(wind), gust: r1(gust), rh: Math.round(rh), t2m: (day[7] || m[0]).t2m };
 }
 
 /**

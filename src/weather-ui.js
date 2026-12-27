@@ -1,5 +1,5 @@
 /* Atemwetter – Ansicht „Wetter“ und die Wetterzeile auf „Heute“.
-   Stromsparen: kein Zeitgeber. Geladen wird beim Öffnen, Ortswechsel und Zurückkehren, und nur, was veraltet ist (siehe weather.js).
+   Stromsparen: Geladen wird beim Öffnen, Ortswechsel, Zurückkehren und einmal je Viertelstunde (watch() in app.js), und nur, was veraltet ist (siehe weather.js).
    Die Regenkarte (src/radar-ui.js) ist ein eigener Programmteil und lädt erst, wenn man zu ihr kommt. */
 import { load, onPart, cached, build, outlook, brief, dayText, uvBand, local, station, FULL } from './weather.js';
 import { pic } from './weather-icons.js';
@@ -16,9 +16,9 @@ const dayCol = (d, i, last, on) => '<button type="button" data-d="' + d.date + '
   '<b>' + (i ? short(d.date) : 'Heute') + '</b><span class="sky">' + pic(d) + '</span><span class="hi">' + deg(d.max) + '</span><span class="lo">' + (last || d.night == null ? '' : deg(d.night)) + '</span></button>';
 const strip = (D, on) => D.map((d, i) => dayCol(d, i, i === D.length - 1, on && i === on.i)).join('');
 
-/** @param ctx { place(): gewählter Ort, go(Ansicht): Ansicht öffnen } */
-export function initWeather({ place, go }){
-  let w = null, busy = false, failed = false, open = false, seen = false, map = null, pick = null, S = [];   // pick: angetippter Tag, null = heute; S: Stunden der Grafik
+/** @param ctx { place(): gewählter Ort, go(Ansicht): Ansicht öffnen, onAir(): Luftaustausch neu zeichnen } */
+export function initWeather({ place, go, onAir }){
+  let w = null, wKey = '', busy = false, failed = false, open = false, seen = false, map = null, pick = null, S = [];   // pick: angetippter Tag, null = heute; S: Stunden der Grafik
   const wide = matchMedia('(min-width:600px)');         // neun Tage nebeneinander, am Handy sieben
   const keyOf = p => p.lat.toFixed(2) + ',' + p.lon.toFixed(2);
 
@@ -35,7 +35,7 @@ export function initWeather({ place, go }){
   onPart(() => { if(busy) draw(place()); });
 
   function draw(p){
-    const c = cached(p); w = build(p, c);
+    const c = cached(p); w = build(p, c); wKey = keyOf(p);
     const now = w.now, uv = w.uv, line = $('wx-line');
     // Zeile auf „Heute“
     const wait = busy && !now && !w.outFc;              // Platz freihalten, damit beim Eintreffen nichts springt
@@ -46,6 +46,7 @@ export function initWeather({ place, go }){
       $('wx-line-s').textContent = soon ? 'Die Vorhersage wird geladen …' : (brief(w) || 'Die Vorhersage ist gerade nicht erreichbar.') + (uv.rest >= 3 ? ' UV-Index: ' + uv.max + ' (' + uvBand(uv.max).name + ').' : ''); }
     else if(d0 && !wait){ $('wx-line-ic').innerHTML = pic(d0); $('wx-line-t').textContent = d0.text; $('wx-line-s').textContent = dayText(d0); }   // Orte außerhalb des Gebiets von GeoSphere
     $('wx-line-d').hidden = !w.days.length; $('wx-line-d').innerHTML = strip(w.days.slice(0, 5));
+    onAir();
     if(!open) return;
     // Jetzt
     $('wx-eyebrow').textContent = p.name + (w.at ? ' · Stand ' + hm(w.at) + ' Uhr' : '');
@@ -73,11 +74,12 @@ export function initWeather({ place, go }){
   function drawDays(soon){
     const D = w.days.slice(0, wide.matches ? 9 : 7), i = Math.max(0, D.findIndex(d => d.date === pick)), d = D[i];
     $('wx-days').hidden = !d && !soon; $('wx-days').classList.toggle('wait', soon); if(!d && !soon) return;
-    S = d ? w.span(i) : []; const c = drawChart(S), first = S[0];
+    const old = S[$('wx-ch').dataset.k];                 // beim Auffrischen bleibt die angetippte Stunde stehen
+    S = d ? w.span(i) : []; const c = drawChart(S), first = S[0], keep = old ? S.findIndex(h => h.t === old.t) : -1;
     $('wx-day-h').textContent = i ? long(d.date) : 'Heute' + (first && first.hour ? ' ab ' + first.hour + '\u00a0Uhr' : '');
     for(const [id, k] of [['wx-prev', i - 1], ['wx-next', i + 1]]){ const x = D[k]; $(id).setAttribute('aria-disabled', !x); $(id).dataset.d = x ? x.date : ''; $(id).setAttribute('aria-label', x ? (k ? long(x.date) : 'Heute') : 'Kein weiterer Tag'); }
     $('wx-ch').innerHTML = c.html; $('wx-ch').hidden = !c.html && !soon; $('wx-ch-h').innerHTML = c.times;
-    $('wx-ch').setAttribute('aria-valuemax', Math.max(0, (c.n || 1) - 1)); mark(null);
+    $('wx-ch').setAttribute('aria-valuemax', Math.max(0, (c.n || 1) - 1)); mark(keep < 0 ? null : keep);
     $('wx-ch-k').innerHTML = (c.wet ? '<span><i></i>Regen erwartet</span>' : '') + (c.maybe ? '<span><i class="m"></i>möglich</span>' : '');
     if(d && S.some(h => h.type === 'snow' && h.rain > 0) && c.wet) $('wx-ch-k').firstChild.lastChild.textContent = 'Regen oder Schnee erwartet';
     $('wx-dlist').innerHTML = strip(D, { i });
@@ -134,10 +136,16 @@ export function initWeather({ place, go }){
   box.addEventListener('pointermove', e => { if(e.pointerType === 'mouse' || e.buttons) spot(e); });
   box.addEventListener('pointerleave', e => { if(e.pointerType === 'mouse') mark(null); });
   box.addEventListener('keydown', e => { const n = Math.min(24, S.length - 1), k = +box.dataset.k, to = { ArrowRight: box.dataset.k ? k + 1 : 0, ArrowUp: box.dataset.k ? k + 1 : 0, ArrowLeft: k - 1, ArrowDown: k - 1, Home: 0, End: n - 1 }[e.key]; if(to == null || n < 3) return; e.preventDefault(); mark(Math.max(0, Math.min(n - 1, to))); });
-  // Karte erst laden, wenn sie ins Bild kommt. Im Datensparmodus des Handys nur auf Knopfdruck.
+  // Karte (rund 480 KB) erst laden, wenn wirklich ein Stück davon zu sehen ist. Im Datensparmodus des Handys nur auf Knopfdruck.
   const save = navigator.connection && navigator.connection.saveData;
   if(save || !('IntersectionObserver' in window)) $('wx-map-go').hidden = false;
-  else new IntersectionObserver(e => { const was = seen; seen = e[e.length - 1].isIntersecting; if(seen && !was && open) loadMap(); }, { rootMargin: '120px' }).observe($('wx-map'));
+  else new IntersectionObserver(e => { const was = seen; seen = e[e.length - 1].isIntersecting; if(seen && !was && open) loadMap(); }, { rootMargin: '0px 0px -60px 0px' }).observe($('wx-map'));
 
-  return { update: () => update(), setOpen(v){ if(v === open) return; open = v; if(v) update(); else if(map) map.stop(); } };   // Auffrischen beim Zurückkehren: src/app.js
+  /** Luftaustausch jetzt (siehe build() in weather.js). undefined: Messwerte kommen noch, null: keine Angabe. */
+  function air(){
+    const a = wKey === keyOf(place()) ? w.air : null;
+    return a && (a.live || w.outNow || !busy) ? a : busy ? undefined : null;
+  }
+
+  return { air, update: () => update(), setOpen(v){ if(v === open) return; open = v; if(v) update(); else if(map) map.stop(); } };   // Auffrischen beim Zurückkehren: src/app.js
 }

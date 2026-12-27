@@ -22,14 +22,14 @@ function database(secrets = {}, old = []){
 /** Welche der beiden aufgezeichneten Reihen ein Ort bekommt: So fällt auf, wenn Werte beim falschen Ort landen. */
 const pick = lat => Math.round(lat * 1000) % 2;
 /** delay(Datensatz, Nummer) = Wartezeit in ms, Infinity = keine Antwort, Zahl unter 0 = Fehler 503 */
-async function morning(delay, db = database(), key = 'schluessel-test'){
+async function morning(delay, db = database(), key = 'schluessel-test', run = null){
   const log = [], t0 = clock(); let handler; globalThis.fakeDb = db; globalThis.Deno = { env: { get: () => 'x' }, serve: h => { handler = h; } };
   globalThis.fetch = (url, { signal }) => new Promise((ok, no) => {
     const u = new URL(url), set = u.pathname.split('/').pop(), pts = u.searchParams.getAll('lat_lon').map(x => x.split(',').map(Number)); log.push({ at: clock(), set, n: pts.length });
     const ms = delay(set, log.filter(x => x.set === set).length), stop = () => no(new DOMException('abgebrochen', 'AbortError')); if(signal.aborted) return stop(); signal.addEventListener('abort', stop);
     if(ms === Infinity) return; const raw = set.startsWith('chem') ? RAW.chem : RAW.nwp, out = set === 'chem-v2-1h-3km' && pts.find(p => p[0] < 46.0);
     setTimeout(() => ms < 0 ? ok(new Response('', { status: 503 })) : out ? ok(new Response('{"detail":"Requested point ' + out + ' is outside of dataset bounds!"}', { status: 400 }))
-      : ok(new Response(JSON.stringify({ timestamps: raw.timestamps, features: pts.map(p => raw.features[pick(p[0])]) }))), Math.abs(ms));
+      : ok(new Response(JSON.stringify({ reference_time: run || undefined, timestamps: raw.timestamps, features: pts.map(p => raw.features[pick(p[0])]) }))), Math.abs(ms));
   });
   await import('../supabase/functions/daily-air/index.ts?neu=' + Math.random()); const r = await handler(new Request('https://x.test', { method: 'POST', headers: { 'x-cron-key': key } }));
   return { status: r.status, log, days: db.days, result: db.sec.daily_air_result || '', seconds: (clock() - t0) / 1000 };
@@ -49,6 +49,10 @@ test('Morgenlauf daily-air', async t => {
     quiet(t); const date = want(PLACES[0])[0].date, old = { place_id: PLACES[0].id, date, inversion: { level: 'stark' }, aqi_max: 99 }, r = await morning(set => set.startsWith('nwp') ? Infinity : 1000, database({}, [old]));
     assert.ok(r.seconds < 130, Math.round(r.seconds) + ' s, Supabase beendet nach 150 s'); assert.equal(r.days.size, PLACES.length * 3); assert.match(r.result, / ok .*"ohneWetter":[1-9]/);
     const d = r.days.get(PLACES[0].id + date); assert.equal(d.aqi_max, want(PLACES[0])[0].aqi_max); assert.deepEqual(d.inversion, { level: 'stark' }); assert.ok(!('inversion' in r.days.get(PLACES[1].id + date)));
+  });
+  await t.test('neuer Rechenlauf verspätet: Werte stehen da, aber mit dem Stand von gestern, damit noch einmal gefragt wird', async () => {
+    const old = new Date(Date.now() - 30 * 3600e3).toISOString(), r = await morning(() => 300, database(), 'schluessel-test', old), [d] = r.days.values(); assert.equal(d.updated_at, old); assert.ok(r.result.includes('"lauf":"' + old));
+    const [n] = (await morning(() => 300, database(), 'schluessel-test', new Date().toISOString())).days.values(); assert.ok(Date.now() - Date.parse(n.updated_at) < 3600e3);
   });
   await t.test('Luftwerte nicht erreichbar: nichts wird geschrieben, der Grund ist vermerkt', async t => {
     quiet(t); const r = await morning(set => set.startsWith('chem') ? -500 : 500); assert.equal(r.days.size, 0); assert.match(r.result, / Fehler .*503/); assert.ok(r.seconds < 150, Math.round(r.seconds) + ' s');

@@ -20,7 +20,7 @@ const PLACES = JSON.parse(readFileSync('public/snapshot.json', 'utf8')).places, 
 const pollen = { alder: 0, birch: 12, grass: 80, mugwort: 0, ragweed: 0 }, h24 = f => Array.from({ length: 24 }, (_, h) => f(h));
 const DAYS = [0, 1, 2].map(n => ({ date: day(n), aqi_max: 47 + n, pm25: 16.4, pm10: 21.3, no2: 11.2, o3_max: 71.5, inversion: { level: 'stark', wind: 0.9, rh: 93, t2m: -1.4 }, aqi_hourly: h24(h => 30 + h % 18), pollen,
   pollen_hourly: { grass: h24(h => h * 3), birch: h24(() => 10) }, updated_at: new Date().toISOString() }));
-const VAL = { rr: .1, pt: 1, t2m: 4, ff: 2, fx: 5, rh2m: 80, '2t': 4, '2r': 80, '10u': 1, '10v': 1, '10fg': 5, tp: .4, sf: 0, tcc: 70, ssrd: 90, tp_p10: 0, tp_p50: .3, tp_p90: 1.2, TL: 3.8, RF: 82, FF: 1.4, FFX: 3.1, RR: 0, RRM: 0, SO: 0, pm25surf: 9, pm10surf: 14, no2surf: 8, o3surf: 60 };
+const VAL = { rr: .1, pt: 1, t2m: 4, ff: 2, fx: 5, rh2m: 80, '2t': 4, '2r': 80, '10u': 1, '10v': 1, '10fg': 5, tp: .4, sf: 0, tcc: 70, ssrd: 90, tp_p10: 0, tp_p50: .3, tp_p90: 1.2, TL: 3.8, hill: -1, RF: 82, FF: 1.4, FFX: 3.1, RR: 0, RRM: 0, SO: 0, pm25surf: 9, pm10surf: 14, no2surf: 8, o3surf: 60 };
 // Spätere Tage je Stunde (Edge Function weather-days): ab dem vierten Tag nachts −12, zu Mittag 3 Grad, Schnee von 8 bis 18 Uhr und danach vielleicht noch etwas
 const FAR = (() => { const t0 = Math.floor(Date.now() / HOUR) * HOUR - 3 * HOUR, H = Array.from({ length: 245 }, (_, i) => new Date(t0 + i * HOUR)).map(d => ({ n: Math.round((Date.parse(d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' })) - Date.parse(day(0))) / DAY), h: +d.toLocaleTimeString('de-AT', { hour: '2-digit', timeZone: 'Europe/Vienna' }).slice(0, 2) })), f = g => H.map(g);
   const wet = x => x.n < 3 ? 0 : x.h >= 8 && x.h < 18 ? 50 : x.h >= 18 && x.h < 21 ? 10 : 0;
@@ -37,6 +37,7 @@ function geosphere(u){
   const station = u.pathname.includes('station'), now = station || u.pathname.includes('nowcast'), step = station ? HOUR / 6 : now ? HOUR / 4 : HOUR, n = station ? 1 : now ? 13 : 61;   // Messwerte alle 10 Minuten
   const from = u.searchParams.get('start'), t0 = now ? Math.floor(Date.now() / step) * step : from ? Date.parse(from + 'Z') : Date.parse(day(0) + 'T00:00:00Z') - HOUR, ts = Array.from({ length: n }, (_, i) => new Date(t0 + i * step).toISOString().slice(0, 16) + '+00:00');
   const P = {}; for(const k of u.searchParams.get('parameters').split(',')) P[k] = { data: ts.map(() => VAL[k]) };
+  if(station) return { timestamps: ts, features: u.searchParams.get('station_ids').split(',').map((id, i) => ({ properties: { station: id, parameters: { ...P, TL: { data: [i ? VAL.TL + VAL.hill : VAL.TL] } } } })) };      // zuerst die Station im Tal, dann die am Hang
   return { reference_time: ts[0], timestamps: ts, features: (u.searchParams.getAll('lat_lon').length ? u.searchParams.getAll('lat_lon') : [0]).map(() => ({ properties: { parameters: P } })) };
 }
 
@@ -100,6 +101,26 @@ for(const [name, width, height] of [['Handy', 390, 844], ['kleines Handy', 320, 
   assert.equal(await p.text('tip-title'), 'Tipp zum Testen'); assert.match(await p.text('p-name'), /^Partner-Angebot · MAYOKA/); assert.match(await p.eval('document.title'), /^Atemwetter – /);
   for(const t of ['places', 'content', 'air_days', 'weekly_tips']) assert.equal(p.asked.filter(x => x === t).length, 1, t + ' nur einmal abfragen (früher Abruf in vite.config.js und src/data.js müssen gleich fragen)');
   await views(p, name); assert.match(await p.text('wx-src'), /^Gemessen um \d\d:\d\d Uhr, Station Dornbirn$/); await p.close();
+});
+test('Website, Luftaustausch: zeigt den gemessenen Wind, warnt nur bei belasteter Luft', opt, async () => {
+  const was = { ...VAL }, dust = DAYS[0].pm25, see = async (o, pm25) => { Object.assign(VAL, was, o); DAYS[0].pm25 = pm25; const p = await visit(); await p.goto(base); await p.until('/km/.test(document.getElementById("inv-num").textContent)', 'Wind in der Karte Luftaustausch'); await p.until('document.getElementById("wx-line-d").children.length > 2', 'Vorhersage');
+    const r = { title: await p.text('h-inv'), when: await p.text('inv-when'), text: await p.text('inv-text'), num: await p.text('inv-num'), warn: await p.eval('document.getElementById("inv-box").classList.contains("inv-stark")') };
+    await p.eval('document.querySelector(\'nav.tabs button[data-view="copd"]\').click()'); r.copd = await p.eval('/Kaum Luftaustausch/.test(document.getElementById("v-copd").textContent)'); assert.deepEqual(p.errors, []); await p.close(); return r; };
+  try {
+    const [calm, windy] = [{ ff: .5, fx: 1.5, FF: .4, FFX: 1.2, hill: 2 }, { ff: 3.4, fx: 8, FF: 3, FFX: 8.3 }];
+    let r = await see(calm, 22); assert.equal(r.title, 'Kaum Luftaustausch'); assert.match(r.when, /jetzt$/); assert.ok(r.warn && r.copd); assert.match(r.text, /Am Hang|am Hang/); assert.match(r.num, /^Wind 2 km\/h · Böen bis 5 km\/h · im Tal 4°, am Hang \(.+\) 6°$/);
+    r = await see(calm, 3); assert.equal(r.title, 'Kaum Luftaustausch'); assert.ok(!r.warn && !r.copd, 'saubere Luft: keine Warnung');
+    r = await see(windy, 22); assert.equal(r.title, 'Guter Luftaustausch', 'die Vorhersage vom Morgen sagt „kaum“, gemessen weht Wind'); assert.ok(!r.warn && !r.copd); assert.match(r.num, /Böen bis 30 km\/h/);
+  } finally { Object.assign(VAL, was); DAYS[0].pm25 = dust; }
+});
+test('Website, Stromsparen: lädt Wetter und Karte nur, wenn man sie sieht; in Ruhe bewegt sich nichts', opt, async () => {
+  const p = await visit(), wx = () => p.asked.filter(x => /nowcast|tawes|nwp|ensemble|weather-days/.test(x)), rest = ms => new Promise(r => setTimeout(r, ms)), tab = v => p.eval('document.querySelector(\'nav.tabs button[data-view="' + v + '"]\').click()');
+  await p.goto(base + '#atmen'); await p.until('document.getElementById("ex-name").textContent', 'Übung'); await rest(1200); assert.ok(p.asked.includes('air_days')); assert.deepEqual(wx(), [], 'unter „Atmen“ braucht es kein Wetter');
+  await tab('heute'); await p.until('document.getElementById("wx-line-d").children.length > 2', 'Wetter nach dem Wechsel'); const n = wx().length; assert.equal(n, 5, 'jede Quelle einmal');
+  await tab('wetter'); await p.until('document.getElementById("wx-dlist").children.length > 5', 'Vorhersage'); await rest(600); assert.deepEqual(p.maps, [], 'Karte liegt noch unter dem Rand');
+  for(const v of Object.keys(HEAD)){ await tab(v); await rest(120); assert.equal(await p.eval('document.getAnimations().filter(a => a.playState === "running").length'), 0, v + ': keine Bewegung in Ruhe'); }
+  assert.equal(wx().length, n, 'Wechseln lädt nichts doppelt'); await tab('wetter'); await p.eval('document.getElementById("wx-map").scrollIntoView()'); await p.until('!document.getElementById("wx-map-box").hidden', 'Karte beim Hinscrollen');
+  assert.deepEqual(p.maps.sort(), ['ensemble', 'nowcast']); assert.deepEqual(p.errors, []); await p.close();
 });
 test('Einstieg über einen Link wie „…/#allergie“: vollständige Seite samt Fußzeile', opt, async () => {
   const p = await visit(); await p.goto(base + '#allergie'); await p.until('document.getElementById("al-table").rows.length > 1', 'Pollentabelle');

@@ -106,6 +106,7 @@ p{margin:0}
 .note{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;gap:8px}
 /* Farbstreifen nur noch als Warnung (rot), sonst ruhig */
 .note.inv-stark{border-left:5px solid var(--q6)}
+.note.wait{min-height:10.5rem}
 .days{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .day{border:1px solid var(--line);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
 .day .d{font-weight:700}

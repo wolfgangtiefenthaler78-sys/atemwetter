@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.localStorage = { getItem: () => null, setItem(){}, removeItem(){} };
-const { uvClear, sunShare, build, outlook, brief, dayText, sky, uvBand, station, UV } = await import('../src/weather.js');
+const { uvClear, sunShare, build, outlook, brief, dayText, sky, uvBand, station, slope, beside, UV } = await import('../src/weather.js');
 
 const DO = { id: 'dornbirn', name: 'Dornbirn', lat: 47.4125, lon: 9.7417, elev: 437 }, H = 3600e3;
 /** Nachgestellte Vorhersage: rain(h) in mm, cloud(h) in Prozent, je Stunde ab Mitternacht */
@@ -56,6 +56,19 @@ test('Tage: vier Teile, Regen nur mit Teil des Tages, möglicher Regen heißt �
 test('Startseite: ein kurzer Satz, möglicher Regen bleibt stehen', () => {
   const w = build(DO, data(JAN, h => h >= 13 && h <= 16 ? 2 : 0, () => 100), at8); assert.match(brief(w), /^Regen von 12 bis 16 Uhr\.$/);
   const d = data(JAN, () => 0, () => 5); d.ens.tp_p90 = d.fc.t.map((_, i) => i > 14 ? 1 : 0); assert.match(brief(build(DO, d, at8)), /onn.*möglich\.$/); assert.equal(brief(build(DO, {}, at8)), '');
+});
+test('Luftaustausch jetzt: Messung vor Kurzfrist vor Vorhersage, Station nur in der Nähe', () => {
+  const now = (o, p = DO) => { const d = data(JAN, () => 0, () => 100); return build(p, { ...d, ...o }, at8).air; }, st = (o, up) => ({ t: at8 - 5 * 60000, name: 'Dornbirn', elev: 407, km: 2.5, TL: 5, RF: 95, FF: 1, FFX: 3, RR: 0, up, ...o });
+  const near = (ff, fx) => { const t = Array.from({ length: 13 }, (_, i) => JAN + 8 * H + i * H / 4), a = x => t.map(() => x); return { ref: t[0], at: t[0], t, rr: a(0), pt: a(255), t2m: a(4), ff: a(ff), fx: a(fx), rh2m: a(90) }; }, hill = TL => ({ name: 'Fraxern', elev: 807, TL });
+  assert.deepEqual([now({}).level, now({}).live], ['leicht', false], 'nur Vorhersage'); assert.equal(build(DO, {}, at8).air, null, 'ohne Werte keine Angabe');
+  let a = now({ st: st({ FF: 2, FFX: 8.4 }) }); assert.equal(a.level, 'keine', 'Böen bis 30 km/h'); assert.equal(a.live, true); assert.equal(a.gust, 8.4);
+  a = now({ st: st({}, hill(7)) }); assert.equal(a.level, 'stark'); assert.deepEqual([a.low, a.high, a.at], [5, 7, 'Fraxern']); assert.equal(now({ st: st({}, hill(1)) }).level, 'keine', 'am Hang viel kälter');
+  a = now({ now: near(3.4, 6), st: st({ km: 7.1, FF: .5 }, hill(4)) }); assert.equal(a.level, 'keine', 'Station zu weit weg: Es gilt der Wind am Ort'); assert.equal(a.wind, 3.4); assert.equal(a.low, 4);
+  assert.equal(now({ now: near(1, 2), st: st({ t: at8 - 2 * H }, hill(9)) }).high, null, 'alte Messwerte zählen nicht');
+  const GO = { name: 'Götzis', lat: 47.3333, lon: 9.6333, elev: 448 }, calm = { now: near(1.2, 3.5), st: { ...st({ km: 7.1, FF: .5 }, hill(3)), side: { name: 'Dornbirn', FFX: 8 } } };
+  assert.equal(beside(GO).name, 'Dornbirn'); assert.equal(beside(DO), null, 'im Ort selbst wird gemessen'); a = now(calm, GO); assert.deepEqual([a.level, a.far.name, a.gust], ['keine', 'Dornbirn', 3.5]);
+  a = now({ ...calm, st: { ...calm.st, up: hill(9) } }, GO); assert.equal(a.level, 'leicht', 'Böen nebenan senken nur um eine Stufe'); calm.st.side.FFX = 2; assert.equal(now(calm, GO).level, 'leicht'); assert.equal(now(calm, GO).far, null);
+  const s = slope(DO); assert.ok(s.elev - DO.elev >= 250 && s.elev - DO.elev <= 1000 && s.km < 25, s.name); assert.equal(slope({ lat: 53.5, lon: 10, elev: 10 }), null);
 });
 test('Wetterlage in Worten', () => {
   assert.equal(sky({ mm: 0, tcc: 5, day: true }).text, 'Sonnig'); assert.equal(sky({ mm: 0, tcc: 5, day: false }).text, 'Klar'); assert.equal(sky({ mm: 5, type: 'snow' }).text, 'Schneefall'); assert.equal(sky({ mm: .3 }).text, 'Leichter Regen');

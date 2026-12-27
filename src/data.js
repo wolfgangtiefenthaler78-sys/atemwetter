@@ -11,7 +11,7 @@ import { fetchDays } from './live.js';
 import { CACHE_KEY as KEY, Q } from './queries.js';
 
 const KEEP = 8, MIN = 60000, HOUR = 60 * MIN;
-const TTL = { places: 24 * HOUR, state: 10 * MIN, days: 2 * HOUR, live: 3 * HOUR };
+const TTL = { places: 24 * HOUR, state: 10 * MIN, days: HOUR, early: 10 * MIN, live: 3 * HOUR };
 const START_MS = 3000, REST_MS = 8000;                    // erster Start: höchstens so lange auf die Datenbank warten; Abbruch einer Abfrage
 export const enabled = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
 const age = at => { const a = Date.now() - at; return a < 0 ? Infinity : a; };          // liegt der Zeitpunkt in der Zukunft, wurde die Uhr verstellt: als alt werten
@@ -96,7 +96,8 @@ const snapshot = () => snap || (snap = fetch(new URL('snapshot.json', document.b
 
 /* ---------- Tageswerte eines Ortes ---------- */
 const busy = {};
-const fresh = e => !!todayOf(e) && age(e.at) < TTL.days;
+// Stammen die Werte noch von gestern (vor dem Morgenlauf gegen 5:45 Uhr), wird alle 10 Minuten nachgesehen, sonst jede Stunde
+const fresh = e => !!todayOf(e) && age(e.at) < (e.updated && viennaToday(new Date(e.updated)) === viennaToday() ? TTL.days : TTL.early);
 /** Holt Tage und Wochentipp eines Ortes aus der Datenbank. Gleichzeitige Aufrufe teilen sich einen Abruf. */
 function rows(p){
   return busy[p] || (busy[p] = getRows(p).then(r => { up(); return r; }, e => { down(); throw e; }).finally(() => { delete busy[p]; }));

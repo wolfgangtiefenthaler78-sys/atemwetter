@@ -7,7 +7,7 @@
 // schon gestern mitgeliefert hat (app_secrets.pollen_ahead), setzt die Funktion ein, solange er noch leer ist.
 // Schutz: Aufruf nur mit dem Kopf „x-cron-key“ (app_secrets.cron_key).
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { CHEM, daysFrom, NWP, todayAt, weatherHours } from "./air.js";
+import { CHEM, daysFrom, local, NWP, todayAt, weatherHours } from "./air.js";
 import { getData, HUB } from "./geo.js";
 
 const BASE = HUB + "timeseries/forecast/";
@@ -19,7 +19,7 @@ const WAIT_MET = 90000, WAIT_ALL = 130000;
 const SLOW = 8000;                                                               // Pakete brauchen normal 2 bis 5 s: erst danach ein zweites Mal fragen
 type Place = { id: string; name: string; lat: number; lon: number };
 // deno-lint-ignore no-explicit-any
-type Series = { t: string[]; P: any } | null;
+type Series = { t: string[]; P: any; ref: string } | null;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -40,7 +40,7 @@ async function features(set: string, params: string, pts: Place[], start: string
   const one = async (batch: Place[]) => {
     const j = await get(`${BASE}${set}?parameters=${params}&${batch.map((p) => `lat_lon=${p.lat},${p.lon}`).join("&")}&output_format=geojson&start=${start}`, until);
     // deno-lint-ignore no-explicit-any
-    return j.features.map((f: any) => ({ t: j.timestamps, P: f.properties.parameters })) as Series[];
+    return j.features.map((f: any) => ({ t: j.timestamps, P: f.properties.parameters, ref: j.reference_time })) as Series[];
   };
   const outside = (e: unknown) => { if ((e as { outside?: boolean }).outside) return null; throw e; };
   try { return await one(pts); }
@@ -93,12 +93,16 @@ async function run(sb: ReturnType<typeof createClient>) {
     ...packs.map(([batch], i) => async () => { met[i] = await weather(batch, start, t0 + WAIT_MET); }),
   ];
   await Promise.all(Array.from({ length: LANES }, async () => { for (let job; (job = todo.shift());) await job(); }));
+  // Das Luftmodell rechnet einmal am Tag. Käme der neue Lauf verspätet, stammen die Werte noch von gestern: Dann steht auch der Stand von gestern dabei,
+  // und trigger_daily_data() fragt in der nächsten Stunde noch einmal.
+  const runs = chem.flat().filter((c) => c?.ref).map((c) => c!.ref).sort(), late = runs.length > 0 && local(runs[0]).date < local(updated).date;
+  const stand = late ? new Date(runs[0]).toISOString() : updated;
   const rows: Record<string, unknown>[] = [];
   let ok = 0, skipped = 0, noMet = 0;
   packs.forEach(([batch], i) => batch.forEach((p, k) => {
     if (!chem[i][k]) { skipped++; return; }
     ok++; if (inBox(p) && !met[i][k]) noMet++;
-    for (const d of daysFrom(chem[i][k], weatherHours(met[i][k]))) rows.push({ place_id: p.id, ...d, updated_at: updated });
+    for (const d of daysFrom(chem[i][k], weatherHours(met[i][k]))) rows.push({ place_id: p.id, ...d, updated_at: stand });
   }));
   // Fehlt der Luftaustausch, bleibt die Spalte ganz weg: So überschreibt eine Lücke nie einen vorhandenen Wert
   const full = rows.filter((r) => r.inversion), bare = rows.filter((r) => !r.inversion).map(({ inversion: _, ...r }) => r);
@@ -110,7 +114,7 @@ async function run(sb: ReturnType<typeof createClient>) {
   }
   await sb.rpc("cleanup_air_days", { keep_days: 7 });
   const pollen = await addPollen(sb).catch((e) => String(e).slice(0, 80));   // Pollen sind Beiwerk: Ein Fehler hier darf die Luftwerte nicht aufhalten
-  return { ok, skipped, rows: rows.length, ohneWetter: noMet, pollen, sekunden: Math.round((Date.now() - t0) / 1000) };
+  return { ok, skipped, rows: rows.length, ohneWetter: noMet, lauf: runs[0] ?? null, pollen, sekunden: Math.round((Date.now() - t0) / 1000) };
 }
 
 Deno.serve(async (req: Request) => {

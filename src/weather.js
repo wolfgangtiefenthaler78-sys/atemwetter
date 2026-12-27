@@ -5,11 +5,11 @@
    - Vorhersage „nwp-v2-1h-1km“: stündlich für rund 2,5 Tage (bis ca. 51,5° N)
    - Wahrscheinlichkeit „ensemble-v2-1h-1km“: Regen aus vielen Rechenläufen; 10 %, 50 % und 90 % der Läufe liegen unter p10, p50, p90
    - die Tage danach: stündlich für rund 10 Tage vom Deutschen Wetterdienst, über unseren Server (supabase/functions/weather-days), 1,5 KB
-   Stromsparen: kein Zeitgeber. Neu geladen wird nur bei sichtbarer App und erst, wenn es neue Werte geben kann
+   Stromsparen: Neu geladen wird nur bei sichtbarer App und erst, wenn es neue Werte geben kann
    (Kurzfrist je Viertelstunde einmal, Vorhersage alle 2 Stunden); dazwischen gilt der Stand auf dem Gerät. */
 import { STATIONS } from './stations.js';
 import { HUB, getData } from './geo.js';
-import { local } from './air.js';
+import { local, exchange } from './air.js';
 import { enabled, farHours } from './data.js';
 export { local };
 
@@ -19,6 +19,7 @@ const MIN = 60000, HOUR = 3600000, KEY = 'aw-wx2';
 const FC_MS = 2 * HOUR, FAR_MS = 3 * HOUR, RETRY_MS = 2 * MIN, KEEP = 4;
 export const DRY = 0.1;                      // mm pro Stunde: darunter gilt es als trocken
 export const FULL = 21;                      // reicht die Vorhersage bis zu dieser Stunde, gilt ein Tag als ganz
+const NEAR = 5;                              // bis zu dieser Entfernung in km gilt der Wind einer Station auch im Ort
 const DAYS = 9, OLD = 48 * HOUR, FADE = 12;   // so viele Tage; so alt darf die Vorhersage für die späteren Tage sein; Übergang in Stunden
 
 /* ---------- Sonne und UV-Index ---------- */
@@ -54,15 +55,20 @@ export function sunShare(t, lat, lon, ssrd){
 }
 
 /* ---------- Laden und Merken ---------- */
-/** Nächste Messstation: höchstens 12 km entfernt und auf ähnlicher Seehöhe, sonst passen die Werte nicht zum Ort. */
-export function station(p){
-  let best = null, bd = 12;
+function nearest(p, km, fits){
+  let best = null, bd = km;
   for(const s of STATIONS){
     const d = Math.hypot((s[2] - p.lat) * 111.2, (s[3] - p.lon) * 111.2 * Math.cos(rad(p.lat)));
-    if(d < bd && Math.abs(s[4] - (p.elev || s[4])) <= 150){ bd = d; best = s; }
+    if(d < bd && fits(s[4], s[0])){ bd = d; best = s; }
   }
-  return best && { id: best[0], name: best[1] };
+  return best && { id: best[0], name: best[1], elev: best[4], km: bd };
 }
+/** Nächste Messstation: höchstens 12 km entfernt und auf ähnlicher Seehöhe, sonst passen die Werte nicht zum Ort. */
+export const station = p => nearest(p, 12, h => Math.abs(h - (p.elev || h)) <= 150);
+/** Zweite Station im Tal, wenn im Ort selbst keine steht (Götzis: Feldkirch 7 km, Dornbirn 13 km): Bläst es dort, ist die Luft meist auch hier gemischt. */
+export const beside = p => { const s = station(p); return p.elev && !(s && s.km <= NEAR) ? nearest(p, 15, (h, id) => Math.abs(h - p.elev) <= 150 && !(s && s.id === id)) : null; };
+/** Nächste Messstation am Hang darüber (250 bis 1000 m höher): Der Vergleich der Temperatur zeigt, ob die Luft im Tal liegen bleibt. */
+export const slope = p => p.elev ? nearest(p, 25, h => h - p.elev >= 250 && h - p.elev <= 1000) : null;
 let mem = null;                                           // einmal lesen, dann aus dem Arbeitsspeicher
 const store = {
   all(){ if(!mem){ try { mem = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ mem = {}; } } return mem; },
@@ -118,10 +124,13 @@ async function refresh(p, ll){
   const far = p.id === 'gps' ? p.farId : p.id;            // am genauen Standort gelten die späteren Tage des nächsten Ortes (höchstens 40 km entfernt)
   if(enabled && far && !(c.far && c.far.id === far && c.far.temp && young(c.far.got, FAR_MS)) && again('far')) jobs.push(farHours(far)
     .then(r => store.set(ll, { far: Object.assign(r, { id: far, got: Date.now() }), farErr: 0 }), () => store.set(ll, { farErr: Date.now() })));
-  const s = station(p);
-  if(s && !(c.st && c.st.id === s.id && c.st.slot === stSlot()) && again('st')) jobs.push(getData(ST + '?parameters=TL,RF,FF,FFX,RR,RRM,SO&station_ids=' + s.id + '&output_format=geojson').then(d => {
-    const P = d.features[0].properties.parameters, o = { id: s.id, name: s.name, t: Date.parse(d.timestamps[0]), slot: stSlot() };
-    for(const k in P) o[k] = P[k].data[0];
+  const s = station(p), up = slope(p), side = beside(p), ids = [s, up, side].filter(Boolean).map(x => x.id).join(',');     // Tal, Hang und Nachbarort in einer Abfrage
+  if(ids && !(c.st && c.st.ids === ids && c.st.slot === stSlot()) && again('st')) jobs.push(getData(ST + '?parameters=TL,RF,FF,FFX,RR,RRM,SO&station_ids=' + ids + '&output_format=geojson').then(d => {
+    const P = x => (d.features.find(f => x && f.properties.station === x.id) || { properties: { parameters: {} } }).properties.parameters;
+    const o = Object.assign({ ids, slot: stSlot(), t: Date.parse(d.timestamps[0]) }, s), a = P(s), b = P(up), g = P(side);
+    for(const k in a) o[k] = a[k].data[0];
+    if(up && b.TL) o.up = { name: up.name, elev: up.elev, TL: b.TL.data[0] };
+    if(side && g.FFX) o.side = { name: side.name, FFX: g.FFX.data[0] };
     store.set(ll, { st: o, stErr: 0 });
   }).catch(() => store.set(ll, { stErr: Date.now() })));
   await Promise.all(jobs.map(j => j.then(() => notify())));
@@ -166,6 +175,23 @@ function summary(a, least, share){
 
 /** Vier Stunden der Grafik als Symbol. */
 export const block = a => summary(a, DRY, 0.5);
+
+/** Luftaustausch jetzt: Wind und Böen am Ort aus Messung und Kurzfrist (jetzt und in 15 Minuten), dazu die Temperatur im Tal und am Hang.
+    Eine Station gilt dafür nur bis 5 km: Der Wind ist schon im Nachbarort oft ganz anders. Fehlt beides, gelten die weitere Station oder die Vorhersage.
+    Böen im Nachbarort zählen mit, aber nur eine Stufe: Ab 8 m/s war die Luft nebenan in 55 bis 72 von 100 Stunden gut gemischt, sonst in rund 40 (Feldkirch und Dornbirn, Okt. bis Dez. 2026). */
+function airNow(p, m, q, H, { up, side }, at){
+  const st = m && { wind: num(m.FF), gust: num(m.FFX), rh: num(m.RF), rain: (num(m.RR) || 0) * 6, temp: m.TL, elev: m.elev }, near = !!m && m.km <= NEAR;
+  const vals = (a, k) => a.map(x => x[k]).filter(x => x != null), max = a => a.length ? Math.max(...a) : null, soon = q.length >= 3 ? q.slice(0, 2) : [];
+  const fc = soon.length ? [{ wind: mean(vals(soon, 'wind')), gust: max(vals(soon, 'gust')), rh: mean(vals(soon, 'rh')), rain: mean(vals(soon, 'mm')) }] : [];
+  let a = near ? [st, ...fc] : fc, live = true;
+  if(!vals(a, 'wind').length && st) a = [st];
+  if(!vals(a, 'wind').length){ live = false; a = H.filter(h => h.t > at - HOUR).slice(0, 2).map(h => ({ wind: h.wind, gust: h.gust, rh: h.rh, rain: h.mm })); }
+  const wind = mean(vals(a, 'wind')); if(wind == null) return null;
+  const low = near ? st : soon.length && soon[0].temp != null ? { temp: soon[0].temp, elev: p.elev } : st, high = up && num(up.TL) != null && low && low.elev && up.elev - low.elev >= 200 ? up : null;
+  const o = { wind, gust: max(vals(a, 'gust')), rh: mean(vals(a, 'rh')), rain: mean(vals(a, 'rain')), grad: high ? (high.TL - low.temp) / (high.elev - low.elev) * 100 : null };
+  const far = side && num(side.FFX) >= 5 && num(side.FFX) > (o.gust || 0) ? side : null;
+  return Object.assign(o, { level: exchange(far ? { ...o, gust: Math.max(o.gust || 0, Math.min(far.FFX, 7.9)) } : o), far: far && { name: far.name, gust: far.FFX }, live, low: high && low.temp, high: high && high.TL, at: high && high.name });
+}
 
 /** Baut aus den gespeicherten Werten alles, was die Oberfläche zeigt. */
 export function build(p, c, at){
@@ -231,6 +257,8 @@ export function build(p, c, at){
     }
     Object.assign(out.now, { tcc: o.tcc, day: o.day, type: o.type }, sky(o));
   }
+
+  out.air = airNow(p, m, q, H, c.st && at - c.st.t < 40 * MIN ? c.st : {}, at);
 
   // Tage: Temperatur vom ganzen Tag, Himmel und Regen von heute nur für die Stunden, die noch kommen
   const by = {}, low = (a, b) => { const T = H.filter(h => h.t >= a && h.t < b && h.temp != null).map(h => h.temp); return T.length >= 12 ? Math.min(...T) : null; }; H.forEach(h => (by[h.date] = by[h.date] || []).push(h));

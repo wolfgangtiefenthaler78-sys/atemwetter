@@ -19,7 +19,7 @@ Deno.serve(async (req: Request) => {
   const week = isoWeek(new Date(today + "T12:00:00"));
   const [pl, dy] = await Promise.all([
     sb.from("places").select("id,name").eq("active", true),
-    sb.from("air_days").select("place_id,date,aqi_max,o3_max,inversion").gte("date", today).order("date"),
+    sb.from("air_days").select("place_id,date,aqi_max,pm25,pm10,no2,o3_max,inversion").gte("date", today).order("date"),
   ]);
   if (pl.error || dy.error) return json({ error: String((pl.error || dy.error)?.message) }, 500);
 
