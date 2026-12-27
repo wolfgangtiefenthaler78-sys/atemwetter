@@ -180,7 +180,7 @@ footer.foot{font-size:.82rem;color:var(--muted);display:flex;flex-direction:colu
 /* Einschlaf-Atmung: schwarzer Bildschirm ohne Zahlen, nur ein schwacher Kreis */
 .night,.night body{overflow:hidden}
 .night #breath{position:fixed;inset:0;z-index:40;background:#000;color:#8a7f73;justify-content:center;gap:40px;padding:24px;outline:0}
-.night #breath :is(label,select,#count,#remain){display:none} .night .orb-ring{stroke:#2a2521} .night .orb{background:#3a2c20} .night #start{background:none;border:1px solid #4a423a;color:#a89c8f}
+.night #breath :is(label,select,#count,#remain,#ex-fit){display:none} .night .orb-ring{stroke:#2a2521} .night .orb{background:#3a2c20} .night #start{background:none;border:1px solid #4a423a;color:#a89c8f}
 .orb-box{width:min(62vw,250px);aspect-ratio:1;max-width:100%;position:relative;display:grid;place-items:center}
 /* Ring: So viel der Übung ist geschafft. Er wächst mit dem Sekunden-Takt, ohne eigene Bewegung */
 .orb-ring{position:absolute;inset:-8px;transform:rotate(-90deg);fill:none;stroke:var(--line);stroke-width:1.6} #ex-ring{stroke:var(--accent);stroke-width:2.2;stroke-dasharray:0 100}
@@ -327,7 +327,7 @@ table.codes td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-alig
 }
 @media (max-width:359px){.brand b{font-size:1.25rem}.brand{column-gap:8px}.place-btn{font-size:1rem;gap:6px;padding-right:12px}nav.tabs button{font-size:.72rem;letter-spacing:-.02em}nav.tabs,nav.tabs > div{gap:0}}
 /* Eisbad: Einstellen mit großen Knöpfen, während des Bads eine Uhr, die man auch vom Wasser aus lesen kann */
-.ice-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:26px} .ice-step{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(max-content,4.6rem) 44px;align-items:center;gap:6px;padding:10px 0;border-bottom:1px solid var(--line);font-weight:700} .ice-step small{display:block;font-weight:400;font-size:min(.85rem,15px);color:var(--muted)}
+.ice-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:26px} .ice-step{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(max-content,min(4.6rem,16vw)) 44px;align-items:center;gap:6px;padding:10px 0;border-bottom:1px solid var(--line);font-weight:700} .ice-step small{display:block;font-weight:400;font-size:min(.85rem,15px);color:var(--muted)}
 .ice-step b,.wx-uv > b,.wt summary .num{font-family:var(--font-display);font-weight:700} .ice-step b{text-align:center;font-size:1.5rem} .ice-step button{height:44px;border-radius:50%;border:1px solid var(--accent);background:none;color:var(--accent);font-size:1.5rem;line-height:1;cursor:pointer} .ice-step button:disabled{opacity:.35}
 #ice-go{min-height:56px;font-size:1.1rem} .ice-over{font-weight:700;color:var(--err)}
 /* Eigene Angaben im Eisbad: eine Frage, danach eine Zeile mit den passenden Hinweisen. Rot nur bei Asthma und COPD */

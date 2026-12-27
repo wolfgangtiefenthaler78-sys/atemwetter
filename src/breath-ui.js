@@ -1,6 +1,6 @@
 /* Atemwetter – Ansicht „Atmen“: Auswahl, Kreis, Taktgeber, Einschlaf-Modus. Texte, Takt und Belege: src/breath.js.
    Eigener Programmteil, geladen beim ersten Öffnen. Stromsparen: Zeitgeber, Bewegung und wacher Bildschirm nur, solange eine Übung läuft. */
-import { EX, GOALS, exById, fitText, goalOf, plan, timesOf, tuned } from './breath.js';
+import { EX, GOALS, exById, goalOf, plan, timesOf, tuned } from './breath.js';
 import { exerciseFor } from './tips.js';
 
 /** @param ctx { go, goRow, calm, profile, hint } aus app.js */
@@ -27,19 +27,20 @@ function render(){
   if(!running) hint();
   $('ex-view').innerHTML = goal.view ? goRow('go', goal.view, { asthma: 'Asthma', copd: 'COPD', allergie: 'Allergie' }[goal.view], goal.more) : '';
 }
-/** Atemzeiten einstellen: nur bei Übungen mit geprüftem Rahmen und nicht, während die Übung läuft. */
+/** Atemzeiten einstellen, jede Übung mit ihrem eigenen Rahmen. Nicht, während die Übung läuft. */
 function fit(){
-  const f = cur.fit; $('ex-fit').hidden = !f || running; if(!f) return;
-  const t = timesOf(cur), std = timesOf(exById(cur.id)), mine = String(t) !== String(std);
-  $('ex-fit-s').textContent = (mine ? 'Deine Zeiten: ' : 'Empfohlen: ') + t.map((n, i) => n+' '+f.word[i]).join(', ');
+  const { set, tell } = cur.fit, t = timesOf(cur), std = timesOf(exById(cur.id)), mine = String(t) !== String(std);
+  $('ex-fit-s').textContent = (mine ? 'Deine Zeiten: ' : 'Empfohlen: ') + t.map((n, i) => n+' '+set[i].word).join(', ');
   if($('ex-times').dataset.k !== cur.id){ $('ex-times').dataset.k = cur.id;
-    $('ex-times').innerHTML = f.name.map((n, i) => '<div class="ice-step" role="group" aria-label="'+n+'"><span>'+n+'<small>'+f.range[i].join(' bis ')+' Sekunden</small></span><button type="button" data-i="'+i+'" data-d="-1" aria-label="'+n+' kürzer">−</button><b class="num" aria-live="polite"></b><button type="button" data-i="'+i+'" data-d="1" aria-label="'+n+' länger">+</button></div>').join(''); }
+    $('ex-times').innerHTML = set.map(({ name: n, min, max, unit }, i) => '<div class="ice-step" role="group" aria-label="'+n+'"><span>'+n+'<small>'+min+' bis '+max+' '+unit+'</small></span><button type="button" data-i="'+i+'" data-d="-1" aria-label="'+n+' kürzer">−</button><b class="num" aria-live="polite"></b><button type="button" data-i="'+i+'" data-d="1" aria-label="'+n+' länger">+</button></div>').join(''); }
   $('ex-times').querySelectorAll('b').forEach((b, i) => { b.textContent = t[i]; });
-  $('ex-times').querySelectorAll('button').forEach(b => { b.disabled = t[b.dataset.i] === f.range[b.dataset.i][b.dataset.d < 0 ? 0 : 1]; });
-  $('ex-fit-t').textContent = fitText(cur)+' '+f.why; $('ex-std').hidden = !mine;
+  $('ex-times').querySelectorAll('button').forEach(b => { b.disabled = turn(b)[b.dataset.i] === t[b.dataset.i]; });      // am Rand des Rahmens, oder das Ausatmen wäre zu kurz
+  $('ex-fit-t').textContent = tell(cur); $('ex-std').hidden = !mine;
 }
+/** Die Zeiten nach einem Tipp auf Plus oder Minus. */
+function turn(b){ const t = timesOf(cur); t[b.dataset.i] += Number(b.dataset.d); return timesOf(tuned(exById(cur.id), t)); }
 function setTimes(t){ if(t) own[cur.id] = t; else delete own[cur.id]; try { localStorage.setItem(KEY, JSON.stringify(own)); } catch(e){} cur = tuned(exById(cur.id), t); render(); }
-$('ex-times').addEventListener('click', e => { const b = e.target.closest('button'); if(!b || running) return; const t = timesOf(cur); t[b.dataset.i] += Number(b.dataset.d); setTimes(t); });
+$('ex-times').addEventListener('click', e => { const b = e.target.closest('button'); if(!b || running) return; setTimes(turn(b)); });
 $('ex-std').addEventListener('click', () => { setTimes(null); $('ex-fit').querySelector('summary').focus({ preventScroll: true }); });
 function pick(id){ chosen = true; load(id); }
 function load(id){ if(running) stopBreath(); cur = exById(id) || EX[0]; cur = tuned(cur, own[cur.id]); $('dur').value = String(cur.dur || 180); $('ex-more').open = $('ex-fit').open = false; $('phase').textContent = 'Bereit'; $('remain').textContent = ''; }
@@ -59,7 +60,7 @@ function stopBreath(done){
   if(wakeLock){ wakeLock.release().catch(()=>{}); wakeLock = null; }
   $('start').textContent = isNight() ? 'Schließen' : 'Starten'; $('count').textContent = ''; orb(.55, '600ms'); round(done && !isNight() ? 100 : 0);
   $('phase').textContent = !done ? 'Bereit' : isNight() ? 'Gute Nacht' : 'Fertig'; $('remain').textContent = done && !isNight() ? 'Gut gemacht. Atme jetzt einfach normal weiter.' : '';
-  $('ex-fit').hidden = !cur || !cur.fit; hint();
+  $('ex-fit').hidden = false; hint();
 }
 function runPhase(i){
   if(!running) return;
