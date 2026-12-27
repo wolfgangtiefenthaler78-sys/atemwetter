@@ -260,7 +260,7 @@
       <button class="btn ghost small" id="ex-fail" type="button" hidden>Übungen nicht geladen. Nochmals versuchen</button>
     </section>
     <div class="ex-grid">
-    <section class="howto ex-a"><h2 id="ex-name"></h2><p id="ex-desc"></p></section>
+    <section class="howto ex-a"><h2 id="ex-name"></h2><p id="ex-desc"></p><ul class="ex-gain" id="ex-gain" aria-label="Wofür das gut sein kann" hidden></ul></section>
     <section class="breath ex-b" id="breath" aria-label="Übung">
       <div class="orb-box"><div class="orb" id="orb"></div><svg class="orb-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49"/><circle id="ex-ring" cx="50" cy="50" r="49" pathLength="100"/></svg><div class="orb-text"><b id="phase" aria-live="polite">Bereit</b><span id="count" aria-hidden="true"></span></div></div>
       <div class="controls">
@@ -269,6 +269,7 @@
         <button class="btn" id="start" type="button">Starten</button>
       </div>
       <p class="muted num" id="remain" aria-hidden="true"></p>
+      <details class="fold" id="ex-fit" hidden><summary><span>Atemzeiten anpassen<small id="ex-fit-s"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div id="ex-times"></div><p id="ex-fit-t" aria-live="polite"></p><button class="btn ghost small" id="ex-std" type="button" hidden>Empfohlene Zeiten</button></details>
     </section>
     <section class="howto ex-c"><h3>So geht es</h3><ol id="ex-steps"></ol><p id="ex-warn"></p>
       <details class="fold" id="ex-more"><summary><span>Was die Forschung sagt<small id="ex-level"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p id="ex-ev"></p><p id="ex-src" class="src"></p></details>
@@ -361,7 +362,7 @@
       <h2 id="h-as-ex">Übungen für dich</h2>
       <div class="go-list" id="as-ex">
         <button class="go-row" type="button" data-ex="bauch"><span><b>Bauchatmung</b><small>Die Grundübung für jeden Tag</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-        <button class="go-row" type="button" data-ex="nase"><span><b>Ruhige Nasenatmung</b><small>Leise und klein atmen, an ruhigen Tagen</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button class="go-row" type="button" data-ex="nase"><span><b>Ruhige Nasenatmung</b><small>Leise und sanft atmen, an ruhigen Tagen</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
       </div>
     </section>
 

@@ -14,7 +14,7 @@ export const long = s => s < 60 ? s + ' Sekunden' : s === 60 ? '1 Minute' : s % 
 
 /** Was gerade geschieht. s: Sekunden seit dem Hineingehen, dur: gewählte Dauer. */
 export function stage(s, dur){
-  if(s < 0) return ['Gleich geht es los', 'Geh jetzt langsam hinein, Schritt für Schritt.'];
+  if(s < 0) return ['Gleich geht es los', 'Geh langsam hinein, zuerst nur mit den Füßen. Dann Stück für Stück tiefer.'];
   if(s >= dur) return ['Geh jetzt heraus', 'Komm langsam aus dem Wasser und halte dich fest.'];
   if(s < 40) return ['Kälteschock', 'Lang ausatmen. Der Schock lässt gleich nach.'];
   if(s < 180) return ['Der Atem wird ruhiger', 'Ruhig weiteratmen. Lass den Kopf über Wasser.'];
@@ -86,16 +86,21 @@ export const USE = [
 export const HABIT = [
   'Beginne daheim: 30 Sekunden kalt duschen.',
   'Dann Wasser mit rund 15°, höchstens 3 Minuten.',
+  'Stell dich zuerst nur mit den Füßen hinein. Geh dann Stück für Stück tiefer: Unterschenkel, Knie, Oberschenkel, Hüfte, Bauch.',
+  'Warte jedes Mal, bis du ruhig atmest. Du musst nicht ganz hinein. Auch nur die Füße sind ein guter Anfang.',
   'Nach vier bis sechs Bädern ist der Kälteschock deutlich schwächer. Erst dann wird es kälter.',
   'Geh nur, wenn du dich sicher fühlst. Angst bremst die Gewöhnung.'];
+export const HABIT_FACTS = [
+  ['Stück für Stück ist sanfter', 'Im Versuch gingen Menschen auf zwei Arten ins kalte Wasser. Einmal gleich bis zum Hals, einmal zuerst 30 Sekunden nur bis zur Hüfte. Mit der Pause atmeten sie im ersten Schreck rund ein Drittel weniger heftig.', 'Versuch', ['Hayward 1989', '', '2604671']]];
 export const HABIT_SRC = [TIPTON, ['Barwood 2024', '10.1016/j.jtherbio.2023.103775'], ['Barwood 2017', '10.1016/j.physbeh.2017.02.026']];
 export const WARM = [
   'Nasses ausziehen, abtrocknen, trocken anziehen. Haube und Handschuhe zuerst bereitlegen.',
   'Aus dem Wind gehen. Ein winddichter Umhang wärmt besser als ein Handtuch.',
   'Warm trinken und zittern lassen: Zittern wärmt.',
   'Nicht gleich loslaufen. Bei Bewegung sank die Körpertemperatur im Versuch noch weiter.',
-  'Eine Stunde lang nicht allein sein und nicht Auto fahren.'];
-export const WARM_SRC = [['Read 2024', '10.1136/bmjsem-2024-001934'], ['Giesbrecht 1998', '', '9451529']];
+  'Bleib eine Stunde lang nicht allein.',
+  'Fahr nicht gleich Auto. Warte eine Stunde und so lange, bis du nicht mehr zitterst. Kalte Hände sind langsam und ungeschickt.'];
+export const WARM_SRC = [['Read 2024', '10.1136/bmjsem-2024-001934'], ['Giesbrecht 1998', '', '9451529'], ['Cheung 2003', '', '14503680']];
 export const SAFE_SRC = [['Tipton 2017', '10.1113/EP086283'], ['Shattock 2012', '10.1113/jphysiol.2012.229864'], ['Lindholm 2009', '10.1152/japplphysiol.90991.2008'], ['Hårdstedt 2020', '10.1016/j.chest.2020.04.028'], ['Leuci 2026', '10.1152/japplphysiol.00578.2026']];
 export const CARE_FACTS = [
   ['Asthma und COPD', 'Kalte Luft kann die Atemwege in wenigen Minuten verengen. Das kann schon geschehen, wenn nur die Haut oder die Nase kalt wird. In einem Versuch fuhren 14 Menschen mit COPD bei −20° Rad. Sie hatten mehr Atemnot als im warmen Raum.', 'Übersicht und Versuch', ['Koskela 2007', '10.3402/ijch.v66i2.18237'], ['Koskela 1998', '10.1378/chest.113.6.1560']],

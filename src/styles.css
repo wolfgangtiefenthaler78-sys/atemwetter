@@ -170,9 +170,13 @@ footer.foot{font-size:.82rem;color:var(--muted);display:flex;flex-direction:colu
 /* Wofür üben? Vier gleich breite Felder in einer Zeile; passt das bei großer Schrift nicht, zwei Reihen zu zwei */
 .seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(clamp(23%,(17em - 100%)*999,40%),1fr));gap:3px;padding:3px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .seg button{min-height:44px;padding:6px 4px;border:0;border-radius:11px;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer} .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+@media(max-width:340px){#ex-goals button{padding-inline:2px;font-size:.9rem}}      /* „Summen“ passt so auch am schmalsten Handy */
 .ex-grid{display:flex;flex-direction:column;gap:16px} .ex-c{gap:10px} .ex-c h3{font-size:1.05rem;margin:0} .ex-grid p{margin:0} #ex-warn{font-weight:700} .ex-c .fold{margin-top:6px} .fold[open] + .go-list,.howto .fold + .go-list{border-top:0;margin-top:-10px}
 .breath{display:flex;flex-direction:column;align-items:center;gap:12px;padding-block:4px}
 .breath #remain:empty{display:none}
+/* Wofür die Übung gut sein kann: ein Wort, ein Satz. Darunter beim Kreis: eigene Atemzeiten */
+.ex-gain{list-style:none;margin:10px 0 0;padding:0;border-top:1px solid var(--line)} .ex-gain li{display:grid;grid-template-columns:minmax(6.6rem,auto) minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:.95rem;line-height:1.4}
+#ex-ev{white-space:pre-line} #ex-fit{width:100%;border-bottom:1px solid var(--line)} #ex-fit[open]{padding-bottom:14px} #ex-fit > p{margin:10px 0;font-size:.95rem}
 /* Einschlaf-Atmung: schwarzer Bildschirm ohne Zahlen, nur ein schwacher Kreis */
 .night,.night body{overflow:hidden}
 .night #breath{position:fixed;inset:0;z-index:40;background:#000;color:#8a7f73;justify-content:center;gap:40px;padding:24px;outline:0}

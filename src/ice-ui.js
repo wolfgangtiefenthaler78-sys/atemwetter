@@ -1,6 +1,6 @@
 /* Atemwetter – Ansicht „Eisbad“: passt es heute, Gewässer in der Nähe, Zeitgeber, Sicherheit, Einzelheiten zum Aufklappen. Rechnung, Texte und Belege: src/ice.js.
    Eigener Programmteil, geladen beim ersten Öffnen. Stromsparen: Zeitgeber, Ton und wacher Bildschirm nur, solange ein Bad läuft; Messwerte höchstens alle 30 Minuten. */
-import { BODY, CARE, CARE_FACTS, clock, deg, DOSE, fit, HABIT, HABIT_SRC, LEVELS, limit, long, PREP, SAFE_SRC, stage, STEPS, USE, WARM, WARM_SRC } from './ice.js';
+import { BODY, CARE, CARE_FACTS, clock, deg, DOSE, fit, HABIT, HABIT_FACTS, HABIT_SRC, LEVELS, limit, long, PREP, SAFE_SRC, stage, STEPS, USE, WARM, WARM_SRC } from './ice.js';
 
 const OVER = 600, KEY = 'aw-ice', OPEN = 3;                               // OPEN: so viele Gewässer stehen offen da, die übrigen sind zugeklappt
 // Quellen der Messwerte (Aufbau: supabase/functions/water/water.js)
@@ -40,14 +40,14 @@ $('v-eis').innerHTML = '<section class="hero"><div class="eyebrow" id="ice-date"
   + '<div class="ice-run" id="ice-run" hidden><b class="eyebrow" id="ice-stage" aria-live="assertive"></b><span class="num" id="ice-clock"></span><div class="meter" id="ice-bar" aria-hidden="true"><span></span></div><p id="ice-say"></p></div>'
   + '<button class="btn" id="ice-go" type="button"></button><p class="small muted" id="ice-tip">Lege das Handy trocken in Sichtweite und schalte den Ton ein. Nach dem Start hast du ' + PREP + ' Sekunden zum Hineingehen.</p></section></div>'
   + '<section class="note inv-stark" id="ice-safe" aria-labelledby="h-ice-safe"><h2 id="h-ice-safe">Sicher ins kalte Wasser</h2>'
-  + bullets(['<b>Nie allein.</b> Jemand schaut vom Ufer aus zu.', '<b>Langsam hinein, nie springen.</b> Der Kopf bleibt über Wasser.', '<b>Kein Alkohol</b> davor.', '<b>Nicht absichtlich schnell atmen</b> und nicht die Luft anhalten. Du könntest ohnmächtig werden.', '<b>Bleib am Rand,</b> wo du stehen kannst. Meide Strömung, Eis und Gewitter.'])
+  + bullets(['<b>Nie allein.</b> Jemand schaut vom Ufer aus zu.', '<b>Langsam hinein, nie springen.</b> Zuerst nur die Füße. Der Kopf bleibt über Wasser.', '<b>Kein Alkohol</b> davor.', '<b>Nicht absichtlich schnell atmen</b> und nicht die Luft anhalten. Du könntest ohnmächtig werden.', '<b>Bleib am Rand,</b> wo du stehen kannst. Meide Strömung, Eis und Gewitter.'])
   + '<p><b>Frag zuerst deine Ärztin oder deinen Arzt bei:</b></p>' + bullets(['Herzkrankheit, hohem Blutdruck oder schlechter Durchblutung,', 'Asthma oder COPD,', 'Epilepsie, Kälte-Allergie oder in der Schwangerschaft.'])
   + '<p><b>Sofort heraus und Notruf 144 (Deutschland: 112)</b> bei Brustschmerz, starker Atemnot, blutigem Husten oder Verwirrtheit.</p></section></div>'
   + '<div class="ice-folds">' + fold('ice-dose', 'Welche Dauer was bewirkt', 'Von 30 Sekunden bis 1 Stunde', '<p>Welche Dauer am besten ist, weiß die Forschung nicht. Länger ist nicht besser. Das wurde untersucht:</p>' + facts(DOSE))
   + fold('ice-body', 'Was im Körper geschieht', 'Vom ersten Moment bis nach dem Bad', facts(BODY))
   + fold('ice-use', 'Was es bringt und was nicht', 'Stress, Schlaf, Abwehrkräfte, Abnehmen', facts(USE))
-  + fold('ice-habit', 'So gewöhnst du dich daran', 'In vier Schritten', bullets(HABIT) + src(HABIT_SRC, 'Versuche mit 13 bis 16 Menschen und eine Übersicht'))
-  + fold('ice-warm', 'Danach richtig aufwärmen', 'Dir kann noch kälter werden', bullets(WARM) + src(WARM_SRC, 'Versuche mit 15 und 6 Menschen'))
+  + fold('ice-habit', 'So gewöhnst du dich daran', 'Zuerst nur mit den Füßen', bullets(HABIT) + src(HABIT_SRC, 'Versuche mit 13 bis 16 Menschen und eine Übersicht') + facts(HABIT_FACTS))
+  + fold('ice-warm', 'Danach richtig aufwärmen', 'Dir kann noch kälter werden. Nicht gleich Auto fahren', bullets(WARM) + src(WARM_SRC, 'Versuche mit 15, 6 und 26 Menschen'))
   + fold('ice-src', 'Woher die Sicherheitsregeln kommen', 'Unfälle im kalten Wasser, Asthma, COPD, Kälte-Allergie', '<p>Die Regeln stützen sich auf Übersichten zu Unfällen im kalten Wasser. Beim Schwimmen im Freien hatten 166 von 17.904 Menschen Atemprobleme.</p>' + src(SAFE_SRC) + facts(CARE_FACTS)) + '</div>'
   + '<div class="go-list">' + goRow('ex', 'ruhig', 'Vorher zur Ruhe kommen', 'Ruhige Atmung, 3 Minuten, noch an Land') + '</div>'
   + '<p class="muted small">Eisbaden ist kein Heilmittel und ersetzt keine ärztliche Behandlung. Die Höchstdauer ist ein vorsichtiger Richtwert von Atemwetter.</p><div class="hint" id="hint-eis" hidden></div>';

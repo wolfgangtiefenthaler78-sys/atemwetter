@@ -1,6 +1,6 @@
 // Atemübungen (src/breath.js): Aufbau, Takt, Belege, feste Zeilen in den Ansichten
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { EX, GOALS, exById, goalOf, plan, roundOf } from '../src/breath.js';
+import { EX, GOALS, exById, fitText, goalOf, plan, roundOf, timesOf, tuned } from '../src/breath.js';
 import { exerciseFor } from '../src/tips.js';
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
@@ -16,6 +16,17 @@ test('Atemübungen: jede gehört zu genau einem Ziel, hat Anleitung, Takt und ge
 test('Atemübungen: enden immer nach einer ganzen Runde und nahe an der gewählten Dauer', () => {
   for(const e of EX) for(const s of [60, 180, 300, 600]){ const d = plan(e, s), r = roundOf(e); assert.equal(d % r, 0); assert.ok(d >= r && Math.abs(d - s) <= Math.max(r / 2, r - s), e.id + ' ' + s); }
   assert.ok(roundOf(exById('schleim')) < 90, 'auch die längste Runde bleibt überschaubar');
+});
+test('Atemübungen: Einschlaf-Atmung doppelt so lang aus wie ein, „Ha“ statt Fachwort, sanft statt klein', () => {
+  const [a, b] = exById('schlaf').phases; assert.equal(b[1], 2 * a[1]); assert.ok(exById('schlaf').steps.some(s => s.startsWith(a[1] + ' Sekunden')) && exById('schlaf').steps.some(s => s.startsWith(b[1] + ' Sekunden')), 'Anleitung nennt denselben Takt');
+  assert.doesNotMatch(JSON.stringify(EX), /Huff/); assert.doesNotMatch(exById('nase').use + exById('nase').desc, /klein/); assert.match(exById('seufzer').steps.join(' '), /Ton/);
+});
+test('Summen: Vorgabe im besten Bereich der Studie, eigene Zeiten nur im geprüften Rahmen, Anleitung und Takt immer gleich', () => {
+  const e = exById('summen'), [a, b] = e.fit.range; assert.deepEqual(timesOf(e), [4, 8]); assert.equal(roundOf(e), 12); assert.ok(e.gain.length >= 2 && e.gain.every(([w, s]) => w && s.length < 110), 'Nutzen kurz');
+  for(let i = a[0]; i <= a[1]; i++) for(let o = b[0]; o <= b[1]; o++){ const t = tuned(e, [i, o]); assert.deepEqual(timesOf(t), [i, o]); assert.ok(o >= i && roundOf(t) >= 8 && roundOf(t) <= 14, 'geprüft sind 8 bis 14 Sekunden');
+    assert.ok(t.steps[1].startsWith(i + ' Sekunden') && t.steps[2].startsWith(o + ' Sekunden')); assert.match(fitText(t), roundOf(t) >= 12 ? /beste/ : /kürzer als empfohlen/); assert.equal(plan(t, 60) % roundOf(t), 0); }
+  for(const [own, want] of [[null, [4, 8]], [undefined, [4, 8]], ['x', [4, 8]], [[], [4, 8]], [[1, 99], [3, 9]], [['a', 6], [4, 6]]]) assert.deepEqual(timesOf(tuned(e, own)), want, JSON.stringify(own));
+  assert.deepEqual(timesOf(e), [4, 8], 'Vorgabe bleibt unverändert'); assert.equal(tuned(exById('box'), [9, 9]), exById('box'), 'Übungen ohne geprüften Rahmen bleiben fest');
 });
 test('Atemübungen: Beim Ausatmen mit Lungenkrankheit kein langes Luftanhalten, Warnungen stehen sichtbar', () => {
   for(const id of ['lippen', 'gehen', 'bauch', 'nase']) assert.ok(!exById(id).phases.some(p => /Halten/.test(p[0])), id);

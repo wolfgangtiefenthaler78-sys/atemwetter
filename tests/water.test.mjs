@@ -95,6 +95,7 @@ test('Beste Zeit: bei Tageslicht, wenig Wind; bei Sturm raten wir ab', () => {
 });
 test('Belege: jede Aussage nennt Studienart und Quelle, auch was nicht belegt ist', () => {
   for(const [h, t, kind, ...s] of [...I.BODY, ...I.DOSE, ...I.USE]){ assert.ok(h && t && kind && s.length, h); s.forEach(x => assert.match(x[1], /^10\.\d{4,}\/\S+$/, h)); }
-  [...I.HABIT_SRC, ...I.WARM_SRC, ...I.SAFE_SRC].forEach(x => assert.ok(/^10\.\d{4,}\//.test(x[1]) || /^\d{7,8}$/.test(x[2]), x[0]));
+  [...I.HABIT_SRC, ...I.WARM_SRC, ...I.SAFE_SRC, ...I.HABIT_FACTS.flatMap(f => f.slice(3))].forEach(x => assert.ok(/^10\.\d{4,}\//.test(x[1]) || /^\d{7,8}$/.test(x[2]), x[0]));
+  assert.match(I.HABIT.join(' '), /Füßen.*Unterschenkel.*Bauch/); assert.match(I.WARM.join(' '), /nicht gleich Auto/);
   assert.equal(I.USE.filter(x => /nicht belegt|nicht untersucht/.test(x[0])).length, 4); assert.doesNotMatch(JSON.stringify([I.BODY, I.DOSE, I.USE, I.HABIT, I.WARM]), /heilt|garantiert|gesund machen|stärkt das Immun/i);
 });

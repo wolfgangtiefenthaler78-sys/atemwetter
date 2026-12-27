@@ -1,6 +1,6 @@
 /* Atemwetter – Ansicht „Atmen“: Auswahl, Kreis, Taktgeber, Einschlaf-Modus. Texte, Takt und Belege: src/breath.js.
    Eigener Programmteil, geladen beim ersten Öffnen. Stromsparen: Zeitgeber, Bewegung und wacher Bildschirm nur, solange eine Übung läuft. */
-import { EX, GOALS, exById, goalOf, plan } from './breath.js';
+import { EX, GOALS, exById, fitText, goalOf, plan, timesOf, tuned } from './breath.js';
 import { exerciseFor } from './tips.js';
 
 /** @param ctx { go, goRow, calm, profile, hint } aus app.js */
@@ -8,6 +8,8 @@ export function initBreath({ goRow, calm, profile, hint }){
 const $ = id => document.getElementById(id);
 // Vorgewählt ist, was zu den Angaben beim Tagestipp passt
 let cur = null, chosen = false, timer = null, tick = null, endAt = 0, total = 1, running = false;
+const KEY = 'aw-breath';      // eigene Atemzeiten je Übung, nur auf dem Gerät
+let own = {}; try { own = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){}
 const ring = (box, list, on, attr) => { if(box.dataset.k !== list.map(x => x.id).join()){ box.dataset.k = list.map(x => x.id).join(); box.innerHTML = list.map(x => '<button class="'+attr+'" type="button" data-id="'+x.id+'">'+(x.short || x.name)+'</button>').join(''); }
   box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === on))); };
 
@@ -17,14 +19,30 @@ function render(){
   ring($('ex-goals'), GOALS, goal.id, 'seg-b'); ring($('ex-chips'), goal.ex.map(exById), cur.id, 'chip'); $('ex-chips').hidden = goal.ex.length < 2;
   $('ex-name').textContent = cur.name; $('ex-desc').textContent = cur.desc;
   $('ex-steps').innerHTML = cur.steps.map(s=>'<li>'+s+'</li>').join('');
+  $('ex-gain').hidden = !cur.gain; $('ex-gain').innerHTML = (cur.gain || []).map(([a, b]) => '<li><b>'+a+'</b><span>'+b+'</span></li>').join('');
+  fit();
   $('ex-warn').hidden = !cur.warn; $('ex-warn').textContent = cur.warn || '';
   $('ex-level').textContent = cur.level; $('ex-ev').textContent = cur.ev;
   $('ex-src').innerHTML = (cur.src.length > 1 ? 'Quellen: ' : 'Quelle: ')+cur.src.map(s=>s[0]+', <a target="_blank" rel="noopener" href="https://doi.org/'+s[1]+'">doi.org/'+s[1]+'</a>').join('; ');
   if(!running) hint();
   $('ex-view').innerHTML = goal.view ? goRow('go', goal.view, { asthma: 'Asthma', copd: 'COPD', allergie: 'Allergie' }[goal.view], goal.more) : '';
 }
+/** Atemzeiten einstellen: nur bei Übungen mit geprüftem Rahmen und nicht, während die Übung läuft. */
+function fit(){
+  const f = cur.fit; $('ex-fit').hidden = !f || running; if(!f) return;
+  const t = timesOf(cur), std = timesOf(exById(cur.id)), mine = String(t) !== String(std);
+  $('ex-fit-s').textContent = (mine ? 'Deine Zeiten: ' : 'Empfohlen: ') + t.map((n, i) => n+' '+f.word[i]).join(', ');
+  if($('ex-times').dataset.k !== cur.id){ $('ex-times').dataset.k = cur.id;
+    $('ex-times').innerHTML = f.name.map((n, i) => '<div class="ice-step" role="group" aria-label="'+n+'"><span>'+n+'<small>'+f.range[i].join(' bis ')+' Sekunden</small></span><button type="button" data-i="'+i+'" data-d="-1" aria-label="'+n+' kürzer">−</button><b class="num" aria-live="polite"></b><button type="button" data-i="'+i+'" data-d="1" aria-label="'+n+' länger">+</button></div>').join(''); }
+  $('ex-times').querySelectorAll('b').forEach((b, i) => { b.textContent = t[i]; });
+  $('ex-times').querySelectorAll('button').forEach(b => { b.disabled = t[b.dataset.i] === f.range[b.dataset.i][b.dataset.d < 0 ? 0 : 1]; });
+  $('ex-fit-t').textContent = fitText(cur)+' '+f.why; $('ex-std').hidden = !mine;
+}
+function setTimes(t){ if(t) own[cur.id] = t; else delete own[cur.id]; try { localStorage.setItem(KEY, JSON.stringify(own)); } catch(e){} cur = tuned(exById(cur.id), t); render(); }
+$('ex-times').addEventListener('click', e => { const b = e.target.closest('button'); if(!b || running) return; const t = timesOf(cur); t[b.dataset.i] += Number(b.dataset.d); setTimes(t); });
+$('ex-std').addEventListener('click', () => { setTimes(null); $('ex-fit').querySelector('summary').focus({ preventScroll: true }); });
 function pick(id){ chosen = true; load(id); }
-function load(id){ if(running) stopBreath(); cur = exById(id) || EX[0]; $('dur').value = String(cur.dur || 180); $('ex-more').open = false; $('phase').textContent = 'Bereit'; $('remain').textContent = ''; }
+function load(id){ if(running) stopBreath(); cur = exById(id) || EX[0]; cur = tuned(cur, own[cur.id]); $('dur').value = String(cur.dur || 180); $('ex-more').open = $('ex-fit').open = false; $('phase').textContent = 'Bereit'; $('remain').textContent = ''; }
 $('ex-goals').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; pick(GOALS.find(g => g.id === b.dataset.id).ex[0]); render(); });
 $('ex-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if(!b) return; pick(b.dataset.id); render(); });
 
@@ -41,7 +59,7 @@ function stopBreath(done){
   if(wakeLock){ wakeLock.release().catch(()=>{}); wakeLock = null; }
   $('start').textContent = isNight() ? 'Schließen' : 'Starten'; $('count').textContent = ''; orb(.55, '600ms'); round(done && !isNight() ? 100 : 0);
   $('phase').textContent = !done ? 'Bereit' : isNight() ? 'Gute Nacht' : 'Fertig'; $('remain').textContent = done && !isNight() ? 'Gut gemacht. Atme jetzt einfach normal weiter.' : '';
-  hint();
+  $('ex-fit').hidden = !cur || !cur.fit; hint();
 }
 function runPhase(i){
   if(!running) return;
@@ -56,7 +74,7 @@ function runPhase(i){
 }
 $('start').addEventListener('click', ()=>{
   if(running || isNight()) return stopBreath();
-  running = true; $('hint-atmen').hidden = true; total = plan(cur, Number($('dur').value)); endAt = Date.now() + total*1000; $('start').textContent = 'Beenden';
+  running = true; $('hint-atmen').hidden = $('ex-fit').hidden = true; total = plan(cur, Number($('dur').value)); endAt = Date.now() + total*1000; $('start').textContent = 'Beenden';
   night(!!cur.night); keepAwake(); runPhase(0);
 });
 return { render, pick, awake: keepAwake, running: () => running, stop(){ if(running || isNight()) stopBreath(); } };

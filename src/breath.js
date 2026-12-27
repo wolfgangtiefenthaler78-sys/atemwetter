@@ -1,21 +1,23 @@
 /* Atemwetter – Atemübungen: Texte, Takt, Belege und Gruppen (ohne Bildschirmzugriff).
    Reihenfolge der Gruppen und Übungen = Reihenfolge am Bildschirm. Aufgenommen wird nur, wozu es Studien an Menschen gibt.
    Alle Quellen sind über PubMed geprüft. „ev“ nennt immer auch, was nicht gewirkt hat oder nicht untersucht ist.
-   phases: [Wort im Kreis, Sekunden, Größe des Kreises]. dur: Dauer in Sekunden, die zu Beginn eingestellt ist. */
+   phases: [Wort im Kreis, Sekunden, Größe des Kreises]. dur: Dauer in Sekunden, die zu Beginn eingestellt ist.
+   gain: wofür die Übung gut sein kann, sichtbar und kurz. fit: einstellbare Atemzeiten; die Vorgabe steht in phases,
+   der Rahmen (range) ist nur, was in einer Studie geprüft wurde; step = Zeile der Anleitung, die dieselbe Zahl nennt. */
 const COCHRANE = 'Eine Cochrane-Übersicht ist eine besonders sorgfältige Zusammenfassung vieler Studien. ';
 
 export const GOALS = [
   { id: 'ruhe', name: 'Ruhe', ex: ['ruhig', 'seufzer', 'box', 'schlaf'] },
   { id: 'asthma', name: 'Asthma', ex: ['bauch', 'nase'], view: 'asthma', more: 'Tageshinweise und Warnzeichen bei Asthma' },
   { id: 'copd', name: 'COPD', ex: ['lippen', 'gehen', 'schleim'], view: 'copd', more: 'Tageshinweise und Warnzeichen bei COPD' },
-  { id: 'nase', name: 'Nase', ex: ['summen'], view: 'allergie', more: 'Pollen-Check bei Allergie' }];
+  { id: 'nase', name: 'Summen', ex: ['summen'], view: 'allergie', more: 'Pollen-Check bei Allergie' }];
 
 const quiet = (word, n, a, b) => Array.from({ length: n }, () => [[word[0], a, .8], [word[1], b, .55]]).flat();
 
 export const EX = [
   { id: 'ruhig', name: 'Ruhige Atmung', short: 'Ruhig', use: 'Für eine Pause zwischendurch',
     desc: 'Langsam atmen, etwa 6 Atemzüge pro Minute. Das Ausatmen dauert länger als das Einatmen.',
-    steps: ['Aufrecht und bequem sitzen. Schultern locker.', '4 Sekunden ruhig durch die Nase einatmen.', '6 Sekunden langsam ausatmen.', 'Nicht tiefer atmen als angenehm, nur langsamer.'],
+    steps: ['Aufrecht und bequem sitzen. Schultern locker.', '4 Sekunden ruhig durch die Nase einatmen.', '6 Sekunden langsam ausatmen, durch die Nase oder den Mund.', 'Nicht tiefer atmen als angenehm, nur langsamer.'],
     phases: [['Einatmen', 4, 1], ['Ausatmen', 6, .55]],
     level: 'Übersicht kleiner Studien · Gesunde',
     ev: 'Forschende haben 15 kleine Studien mit gesunden Menschen zusammengefasst. Wer langsamer als 10-mal pro Minute atmete, fühlte sich entspannter. Auch der Herzschlag passte sich besser an. Das ist ein Zeichen für Entspannung. Eine neuere Studie mit 400 Personen hat genauer verglichen. Eine Gruppe atmete langsam, die andere in normalem Tempo. Nach 4 Wochen war der Stress in beiden Gruppen gleich stark gesunken. Vielleicht hilft also schon die tägliche Pause. Über Krankheiten sagen diese Studien nichts.',
@@ -23,7 +25,7 @@ export const EX = [
 
   { id: 'seufzer', name: 'Seufzer-Atmung', short: 'Seufzer', use: 'Wenn du angespannt bist', dur: 300,
     desc: 'Zweimal hintereinander einatmen, dann ganz lange ausatmen. Wie ein tiefer Seufzer.',
-    steps: ['Bequem sitzen oder liegen.', '3 Sekunden durch die Nase einatmen.', 'Gleich noch einen kleinen Zug Luft dazu.', '6 Sekunden langsam durch den Mund ausatmen.'],
+    steps: ['Bequem sitzen oder liegen.', '3 Sekunden durch die Nase einatmen.', 'Gleich noch einen kleinen Zug Luft dazu.', '6 Sekunden langsam durch den Mund ausatmen. Dabei darf ein Ton entstehen, wie beim Seufzen.'],
     phases: [['Einatmen', 3, .85], ['Noch etwas', 1, 1], ['Lange aus', 6, .55]],
     level: 'Studie mit Zufalls-Gruppen · Gesunde',
     ev: 'Eine Studie aus Stanford hat 108 gesunde Erwachsene untersucht. Der Zufall teilte sie in 4 Gruppen. Diese Atmung übten 30 Personen, 1 Monat lang 5 Minuten am Tag. Ihre Stimmung wurde besser als mit einer stillen Meditation. Sie atmeten danach auch in Ruhe etwas langsamer. Die Anspannung sank in allen Gruppen ähnlich. Beim Schlaf war kein Effekt zu sehen. Das ist erst eine einzelne, eher kleine Studie. Die Sekunden in der App sind unser Vorschlag.',
@@ -31,7 +33,7 @@ export const EX = [
 
   { id: 'box', name: 'Box-Atmung', short: 'Box', use: 'Vor einer stressigen Situation',
     desc: 'Vier gleich lange Teile wie die Seiten einer Box: einatmen, halten, ausatmen, halten. Auch „Navy-SEAL-Atmung“ genannt.',
-    steps: ['4 Sekunden einatmen.', '4 Sekunden die Luft locker halten.', '4 Sekunden ausatmen.', '4 Sekunden ohne Luft locker warten. Dann von vorn.'],
+    steps: ['4 Sekunden durch die Nase einatmen.', '4 Sekunden die Luft locker halten.', '4 Sekunden ausatmen.', '4 Sekunden ohne Luft locker warten. Dann von vorn.'],
     warn: 'Mit einer Lungen- oder Herzkrankheit: das Halten weglassen.',
     phases: [['Einatmen', 4, 1], ['Halten', 4, 1], ['Ausatmen', 4, .55], ['Halten', 4, .55]],
     level: 'Erfahrungsbericht und Studie · Gesunde',
@@ -39,23 +41,23 @@ export const EX = [
     src: [['Balban et al. 2023, Cell Reports Medicine', '10.1016/j.xcrm.2022.100895']] },
 
   { id: 'schlaf', name: 'Einschlaf-Atmung', short: 'Schlaf', use: 'Abends im Bett', dur: 600, night: true,
-    desc: 'Ruhige Bauchatmung im Liegen. Der Bildschirm wird dabei dunkel und schaltet sich danach von selbst ab.',
-    steps: ['Hinlegen und das Licht ausmachen. Das Handy neben dich legen.', 'Eine Hand auf den Bauch legen.', '4 Sekunden durch die Nase in den Bauch atmen.', '6 Sekunden langsam ausatmen.', 'Schweifen die Gedanken ab? Einfach zum Atem zurückkehren.'],
-    phases: [['Einatmen', 4, 1], ['Ausatmen', 6, .55]],
+    desc: 'Ruhige Bauchatmung im Liegen. Du atmest doppelt so lange aus wie ein. Der Bildschirm wird dabei dunkel und schaltet sich danach von selbst ab.',
+    steps: ['Hinlegen und das Licht ausmachen. Das Handy neben dich legen.', 'Eine Hand auf den Bauch legen.', '3 Sekunden durch die Nase in den Bauch atmen.', '6 Sekunden langsam ausatmen, durch die Nase oder den Mund.', 'Schweifen die Gedanken ab? Einfach zum Atem zurückkehren.'],
+    phases: [['Einatmen', 3, 1], ['Ausatmen', 6, .55]],
     level: 'Studie mit Vergleich · Gesunde',
-    ev: 'Eine Studie hat 217 gesunde Menschen vor dem Schlafen untersucht. Sie testeten an 4 Abenden verschiedene Methoden in zufälliger Reihenfolge. Mit Bauchatmung schliefen sie schneller ein als mit einem eintönigen Geräusch. Bei den Männern allein war der Unterschied nicht klar. Eine ältere, sehr kleine Studie hat 14 Menschen mit schlechtem Schlaf untersucht. Sie atmeten vor dem Zubettgehen 20 Minuten langsam. Danach schliefen sie schneller ein und wachten seltener auf. Schläfst du seit Wochen schlecht? Dann lass dich ärztlich beraten.',
-    src: [['Shumov et al. 2026, Zhurnal Nevrologii i Psikhiatrii', '10.17116/jnevro202612605223'], ['Tsai et al. 2015, Psychophysiology', '10.1111/psyp.12333']] },
+    ev: 'Eine Studie hat 217 gesunde Menschen vor dem Schlafen untersucht. Sie testeten an 4 Abenden verschiedene Methoden in zufälliger Reihenfolge. Mit Bauchatmung schliefen sie schneller ein als mit einem eintönigen Geräusch. Bei den Männern allein war der Unterschied nicht klar. Eine ältere, sehr kleine Studie hat 14 Menschen mit schlechtem Schlaf untersucht. Sie atmeten vor dem Zubettgehen 20 Minuten langsam. Danach schliefen sie schneller ein und wachten seltener auf. Hilft es, länger aus- als einzuatmen? In einem Versuch mit 30 Menschen entspannte langes Ausatmen mehr als langes Einatmen. Eine Studie mit 100 Menschen über 12 Wochen verglich es mit gleich langem Atmen. Dort war kein klarer Unterschied zu sehen. Beim Einschlafen wurde das nicht geprüft. Die Sekunden in der App sind unser Vorschlag. Schläfst du seit Wochen schlecht? Dann lass dich ärztlich beraten.',
+    src: [['Shumov et al. 2026, Zhurnal Nevrologii i Psikhiatrii', '10.17116/jnevro202612605223'], ['Tsai et al. 2015, Psychophysiology', '10.1111/psyp.12333'], ['Van Diest et al. 2014, Applied Psychophysiology and Biofeedback', '10.1007/s10484-014-9253-x'], ['Birdee et al. 2023, Complementary Therapies in Medicine', '10.1016/j.ctim.2023.102937']] },
 
   { id: 'bauch', name: 'Bauchatmung', short: 'Bauchatmung', use: 'Die Grundübung für jeden Tag',
     desc: 'Du atmest in den Bauch statt in die Brust. Eine Hand liegt auf dem Bauch, eine auf der Brust.',
-    steps: ['Eine Hand auf den Bauch, eine auf die Brust legen.', '3 Sekunden durch die Nase einatmen. Die Hand am Bauch hebt sich. Die Hand auf der Brust bleibt fast ruhig.', '4 Sekunden entspannt ausatmen.', 'Mit der Zeit darf das Ausatmen länger werden.'],
+    steps: ['Eine Hand auf den Bauch, eine auf die Brust legen.', '3 Sekunden durch die Nase einatmen. Die Hand am Bauch hebt sich. Die Hand auf der Brust bleibt fast ruhig.', '4 Sekunden entspannt ausatmen, durch die Nase oder den Mund.', 'Mit der Zeit darf das Ausatmen länger werden.'],
     phases: [['Einatmen', 3, 1], ['Ausatmen', 4, .55]],
     level: 'Cochrane-Übersicht · Asthma',
     ev: COCHRANE + 'Diese hier fasst 22 Studien mit 2.880 Erwachsenen mit Asthma zusammen. Meist ging es um Atemübungen aus dem Yoga. Nach 3 Monaten war die Lebensqualität besser. Dieses Ergebnis ist mittelmäßig sicher. Bei den Asthma-Beschwerden und der Lungenfunktion war das Ergebnis nicht klar. Zur Bauchatmung allein gab es nur 1 Studie.',
     src: [['Santino et al. 2020, Cochrane Database of Systematic Reviews', '10.1002/14651858.CD001277.pub4']] },
 
-  { id: 'nase', name: 'Ruhige Nasenatmung', short: 'Nasenatmung', use: 'Leise und klein atmen, an ruhigen Tagen',
-    desc: 'Leise, klein und langsam durch die Nase atmen. Übe das an guten Tagen, nicht bei einem Anfall.',
+  { id: 'nase', name: 'Ruhige Nasenatmung', short: 'Nasenatmung', use: 'Leise und sanft atmen, an ruhigen Tagen',
+    desc: 'Leise, sanft und langsam durch die Nase atmen. Übe das an guten Tagen, nicht bei einem Anfall.',
     steps: ['Aufrecht sitzen. Schultern und Bauch locker lassen.', '3 Sekunden durch die Nase einatmen. So leise, dass du es kaum hörst.', '4 Sekunden durch die Nase ausatmen.', '1 Sekunde Pause. Dann kommt der nächste Atemzug von selbst.'],
     phases: [['Einatmen', 3, .85], ['Ausatmen', 4, .55], ['Pause', 1, .55]],
     level: 'Studie mit Zufalls-Gruppen · Asthma',
@@ -80,25 +82,41 @@ export const EX = [
     src: [['Faager et al. 2008, Clinical Rehabilitation', '10.1177/0269215508088986'], ['Parisien-La Salle et al. 2019, Journal of Cardiopulmonary Rehabilitation and Prevention', '10.1097/HCR.0000000000000387']] },
 
   { id: 'schleim', name: 'Schleim lösen', short: 'Schleim lösen', use: 'Wenn Schleim festsitzt',
-    desc: 'Ruhig atmen, dreimal tief atmen, dann den Schleim mit einem „Huff“ nach oben bringen.',
-    steps: ['Aufrecht sitzen. Ein Taschentuch bereitlegen.', 'Dreimal ruhig in den Bauch atmen.', 'Dreimal tief einatmen, kurz halten, locker ausatmen. Dann wieder ruhig atmen.', 'Zweimal „Huff“: mit offenem Mund kräftig aushauchen. So, als wolltest du eine Brille anhauchen.', 'Kommt Schleim hoch? Abhusten und ruhig weiteratmen.'],
+    desc: 'Ruhig atmen, dreimal tief atmen, dann den Schleim mit einem „Ha“ nach oben bringen.',
+    steps: ['Aufrecht sitzen. Ein Taschentuch bereitlegen.', 'Dreimal ruhig durch die Nase in den Bauch atmen.', 'Dreimal tief durch die Nase einatmen, kurz halten, locker ausatmen. Dann wieder ruhig atmen.', 'Zweimal „Ha“: mit offenem Mund kräftig aushauchen. So, als wolltest du eine Brille anhauchen.', 'Kommt Schleim hoch? Abhusten und ruhig weiteratmen.'],
     warn: 'Bei Blut im Schleim, Schmerzen oder pfeifendem Atem: aufhören und ärztlich abklären. Lass dir die Technik am besten einmal in der Physiotherapie zeigen.',
-    phases: [...quiet(['Ruhig ein', 'Ruhig aus'], 3, 3, 4), ...Array.from({ length: 3 }, () => [['Tief ein', 4, 1], ['Halten', 2, 1], ['Locker aus', 4, .55]]).flat(), ...quiet(['Ruhig ein', 'Ruhig aus'], 2, 3, 4), ['Einatmen', 3, .8], ['Huff!', 2, .55], ['Einatmen', 3, .8], ['Huff!', 2, .55], ['Abhusten', 8, .6]],
+    phases: [...quiet(['Ruhig ein', 'Ruhig aus'], 3, 3, 4), ...Array.from({ length: 3 }, () => [['Tief ein', 4, 1], ['Halten', 2, 1], ['Locker aus', 4, .55]]).flat(), ...quiet(['Ruhig ein', 'Ruhig aus'], 2, 3, 4), ['Einatmen', 3, .8], ['Haaa!', 2, .55], ['Einatmen', 3, .8], ['Haaa!', 2, .55], ['Abhusten', 8, .6]],
     level: 'Cochrane-Übersicht · COPD',
     ev: COCHRANE + 'Diese hier fasst 28 kleine Studien mit 907 Menschen mit COPD zusammen. Geprüft wurden verschiedene Techniken zum Schleimlösen. Sie waren sicher und brachten kleine Vorteile. Bei einer starken Verschlechterung im Spital brauchten weniger Menschen ein Gerät zum Atmen. Auf lange Sicht gab es nicht klar weniger Verschlechterungen. Eine zweite Übersicht mit 24 Studien hat genau diese Technik geprüft. Dabei ging es um verschiedene Lungenkrankheiten. In der ersten Stunde kam damit etwas mehr Schleim heraus. Viele Studien sind klein und nicht sehr zuverlässig.',
     src: [['Osadnik et al. 2012, Cochrane Database of Systematic Reviews', '10.1002/14651858.CD008328.pub2'], ['Lewis et al. 2012, Respiratory Medicine', '10.1016/j.rmed.2011.10.014']] },
 
   { id: 'summen', name: 'Summ-Atmung', short: 'Summen', use: 'Für Nase und Nebenhöhlen', dur: 60,
-    desc: 'Durch die Nase einatmen und beim Ausatmen mit geschlossenem Mund summen. Das bewegt die Luft in den Nebenhöhlen.',
-    steps: ['Bequem sitzen. Wer mag, schließt die Augen.', '4 Sekunden durch die Nase einatmen.', '8 Sekunden mit geschlossenem Mund summen, wie eine Biene.', '5-mal wiederholen. In der Studie übte man zweimal am Tag.'],
+    desc: 'Durch die Nase einatmen und beim Ausatmen mit geschlossenem Mund summen.',
+    steps: ['Bequem sitzen. Wer mag, schließt die Augen.', '4 Sekunden durch die Nase einatmen.', '8 Sekunden mit geschlossenem Mund summen, wie eine Biene.', 'Etwa 5-mal wiederholen. In der Studie übte man zweimal am Tag.'],
     warn: 'Bei Fieber, Ohrenschmerzen oder starken Schmerzen im Gesicht: nicht üben und ärztlich abklären.',
     phases: [['Einatmen', 4, 1], ['Summen', 8, .55]],
-    level: 'Kleine Studie · Nebenhöhlen',
-    ev: 'Eine Studie aus Indien hat 60 Menschen mit lange entzündeten Nebenhöhlen untersucht. Alle bekamen die übliche Behandlung mit Nasenspray und Nasenspülung. Die Hälfte übte zusätzlich zweimal am Tag das Summen. Nach 1 und 4 Wochen gab es keinen klaren Unterschied. Nach 12 Wochen hatten die Summenden etwas weniger Beschwerden. Die Studie ist klein und lief nur in einem Spital. Eine Mess-Studie mit 10 Gesunden zeigt, was dabei passiert. Beim Summen kommt viel mehr Luft aus den Nebenhöhlen als beim stillen Ausatmen. Zu Heuschnupfen haben wir keine Studie gefunden.',
-    src: [['Abishek et al. 2019, International Journal of Yoga', '10.4103/ijoy.IJOY_32_18'], ['Weitzberg und Lundberg 2002, American Journal of Respiratory and Critical Care Medicine', '10.1164/rccm.200202-138BC']] }];
+    level: 'Kleine Studien · Nebenhöhlen, Ruhe, Asthma',
+    gain: [['Nebenhöhlen', 'Summen lüftet sie. Das hilft vielleicht bei langer Entzündung.'], ['Ruhe', 'Entspannt etwa gleich gut wie langsames Atmen.'], ['Asthma', 'Kinder hatten mit Medikamenten und Summen weniger Beschwerden.']],
+    fit: { step: [1, 2], name: ['Einatmen', 'Summen'], word: ['ein', 'summen'], range: [[3, 5], [5, 9]], best: 12,
+      yes: 'In der Studie war das der beste Bereich.', less: 'Das ist kürzer als empfohlen. Es passt gut für den Anfang.', why: 'Einstellbar ist, was in der Studie geprüft wurde. Wird dir die Luft knapp? Dann stell kürzere Zeiten ein.' },
+    ev: 'Nebenhöhlen: Eine Studie aus Indien hat 60 Menschen mit lange entzündeten Nebenhöhlen untersucht. Alle bekamen die übliche Behandlung mit Nasenspray und Nasenspülung. Die Hälfte übte zusätzlich zweimal am Tag das Summen. Nach 1 und 4 Wochen gab es keinen klaren Unterschied. Nach 12 Wochen hatten die Summenden etwas weniger Beschwerden. Eine Mess-Studie mit 10 Gesunden zeigt, was dabei passiert. Beim Summen kommt viel mehr Luft aus den Nebenhöhlen als beim stillen Ausatmen. Zu Heuschnupfen haben wir keine Studie gefunden.\n\n'
+      + 'Atemzeiten: Eine Studie hat 4 Atemlängen beim Summen verglichen. 118 Menschen summten je 90 Sekunden lang. Der Herzschlag passte sich bei 12 und 14 Sekunden je Atemzug am besten an. Das ist ein Zeichen für Entspannung. Darum schlagen wir 4 Sekunden ein und 8 Sekunden Summen vor.\n\n'
+      + 'Ruhe: In einem Versuch mit 16 Gesunden wirkte Summen etwa gleich wie langsames Atmen. Ein zweiter mit 24 Gesunden kam zum Schluss: Es liegt am langen Ausatmen, nicht am Ton. Beim Gefühl von Stress und Angst war dort kein Unterschied zu sehen.\n\n'
+      + 'Asthma: Eine Studie hat 110 Kinder und Jugendliche mit Asthma untersucht. Die Hälfte summte und sang „Om“, zusätzlich zu den Medikamenten. Nach 12 Wochen hatten 68 von 100 ihr Asthma gut im Griff. Ohne Üben waren es 39 von 100. Die Lungenfunktion blieb gleich. Alle wussten, wer übt. Das macht das Ergebnis unsicherer.\n\n'
+      + 'Kein Nutzen: Gedächtnis und Reaktion wurden durch Summen nicht besser.',
+    src: [['Abishek et al. 2019, International Journal of Yoga', '10.4103/ijoy.IJOY_32_18'], ['Weitzberg und Lundberg 2002, American Journal of Respiratory and Critical Care Medicine', '10.1164/rccm.200202-138BC'], ['Trivedi et al. 2023, International Journal of Yoga', '10.4103/ijoy.ijoy_113_23'], ['Woo und Kim 2025, Physiology & Behavior', '10.1016/j.physbeh.2025.114972'], ['Kim et al. 2026, Applied Psychophysiology and Biofeedback', '10.1007/s10484-026-09772-y'], ['Yadav et al. 2024, Journal of Asthma', '10.1080/02770903.2023.2267113'], ['Francis et al. 2024, PLOS ONE', '10.1371/journal.pone.0301268']] }];
 
 export const exById = id => EX.find(e => e.id === id);
 export const goalOf = id => GOALS.find(g => g.ex.includes(id));
+/** Eigene Atemzeiten einsetzen: im Takt und in der Anleitung. Alles außerhalb des Rahmens wird auf den Rand gesetzt, Unbrauchbares auf die Vorgabe. */
+export function tuned(e, own){
+  if(!e.fit) return e;
+  const t = e.fit.range.map(([lo, hi], i) => { const n = Array.isArray(own) ? Math.round(own[i]) : NaN; return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : e.phases[i][1]; });
+  return { ...e, phases: e.phases.map(([w, , z], i) => [w, t[i], z]), steps: e.steps.map((s, i) => { const k = e.fit.step.indexOf(i); return k < 0 ? s : s.replace(/^\d+/, t[k]); }) };
+}
+export const timesOf = e => e.phases.map(p => p[1]);
+/** Ein Satz dazu, wie die eingestellten Zeiten zur Studie passen. */
+export const fitText = e => roundOf(e) + ' Sekunden je Atemzug. ' + (roundOf(e) >= e.fit.best ? e.fit.yes : e.fit.less);
 /** Dauer einer Runde in Sekunden. */
 export const roundOf = e => e.phases.reduce((s, p) => s + p[1], 0);
 /** Ganze Runden, die am besten zur gewünschten Dauer passen, mindestens eine. So endet jede Übung nach dem Ausatmen und die Restzeit stimmt. */
