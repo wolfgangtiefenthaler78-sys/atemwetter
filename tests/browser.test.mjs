@@ -46,10 +46,11 @@ function geosphere(u){
 /* ---------- Server und Browser ---------- */
 const TYPE = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', webmanifest: 'application/manifest+json', svg: 'image/svg+xml' };
 const extra = {};   // Seiten, die es nur im Test gibt
-let chrome, server, base, online = true;
+let chrome, server, base, online = true, lag = 0;      // lag: So viele Millisekunden später kommt der Programmteil „Eisbad“, der erst beim Öffnen lädt
 before(async () => {
   if(!ready) return;
-  server = createServer((q, r) => {
+  server = createServer(async (q, r) => {
+    if(lag && /ice-ui-/.test(q.url)) await new Promise(ok => setTimeout(ok, lag));
     const f = 'dist' + decodeURI(new URL(q.url, 'http://x').pathname).replace(/^\/atemwetter/, '').replace(/\/$/, '/index.html');
     if(!online) return q.socket.destroy();
     const own = extra[q.url.split('/').pop()]; if(own){ r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return r.end(own); }
@@ -89,7 +90,8 @@ const HEAD = { heute: 'verdict', wetter: 'wx-text', allergie: 'al-verdict', atme
 async function views(p, name){
   for(const [v, id] of Object.entries(HEAD)){
     await p.eval('document.querySelector(\'nav.tabs button[data-view="' + v + '"]\').click()');
-    await p.until('document.getElementById("' + id + '").textContent.trim().length > 2 && !document.getElementById("v-' + v + '").hidden', name + ': Ansicht ' + v);
+    assert.ok(await p.eval('document.getElementById("v-' + v + '").textContent.trim().length > 2'), name + ', ' + v + ': nie leer, auch nicht beim Laden');
+    await p.until('(document.getElementById("' + id + '") || { textContent: "" }).textContent.trim().length > 2 && !document.getElementById("v-' + v + '").hidden', name + ': Ansicht ' + v);
     const wide = await p.eval('[document.documentElement, ...document.querySelectorAll("#app *")].filter(e => e.scrollWidth > e.clientWidth + 1 && (e === document.documentElement || /auto|scroll/.test(getComputedStyle(e).overflowX))).map(e => (e.id || e.className || e.tagName) + " " + (e.scrollWidth - e.clientWidth)).join(", ")');
     assert.equal(wide, '', name + ', ' + v + ': zu breit, man müsste seitlich wischen');
     const small = await p.eval('[...document.querySelectorAll("button,select,summary,input:not([type=checkbox])")].filter(b => b.offsetParent && !b.matches(".linkish,.x") && b.getBoundingClientRect().height < 43.5).map(b => (b.id || b.textContent).trim().slice(0, 30)).join(", ")');
@@ -99,10 +101,10 @@ async function views(p, name){
 }
 
 for(const [name, width, height] of [['Handy', 390, 844], ['kleines Handy', 320, 568], ['PC', 1280, 900]]) test('Website am ' + name + ': alle Ansichten', opt, async () => {
-  const p = await visit({ width, height }); await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute');
+  const p = await visit({ width, height }); lag = width === 390 ? 900 : 0; await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute');
   assert.equal(await p.text('tip-title'), 'Tipp zum Testen'); assert.match(await p.text('p-name'), /^Partner-Angebot · MAYOKA/); assert.match(await p.eval('document.title'), /^Atemwetter – /);
   for(const t of ['places', 'content', 'air_days', 'weekly_tips']) assert.equal(p.asked.filter(x => x === t).length, 1, t + ' nur einmal abfragen (früher Abruf in vite.config.js und src/data.js müssen gleich fragen)');
-  await views(p, name); assert.match(await p.text('wx-src'), /^Gemessen um \d\d:\d\d Uhr, Station Dornbirn$/); await p.close();
+  await views(p, name).finally(() => { lag = 0; }); assert.match(await p.text('wx-src'), /^Gemessen um \d\d:\d\d Uhr, Station Dornbirn$/); await p.close();
 });
 test('Website, Luftaustausch: zeigt den gemessenen Wind, warnt nur bei belasteter Luft', opt, async () => {
   const was = { ...VAL }, dust = DAYS[0].pm25, see = async (o, pm25) => { Object.assign(VAL, was, o); DAYS[0].pm25 = pm25; const p = await visit(); await p.goto(base); await p.until('/km/.test(document.getElementById("inv-num").textContent)', 'Wind in der Karte Luftaustausch'); await p.until('/lüften/.test(document.getElementById("inv-best").textContent)', 'Lüftungszeit');
