@@ -1,0 +1,640 @@
+{
+"at": {
+"features": [
+{
+"type": "Feature",
+"id": "pegel_aktuell.200014",
+"geometry": {
+"type": "Point",
+"coordinates": [
+9.53483392,
+47.27374318
+]
+},
+"geometry_name": "geometry",
+"properties": {
+"hzbnr": 200014,
+"messstelle": "Bangs",
+"wert": 72.5,
+"einheit": "m³/s",
+"zeitpunkt": "2026-12-27T12:50:00+01:00",
+"hydrodienst": "Vorarlberg",
+"gewaesser": "Rhein",
+"parameter": "Q",
+"gesamtcode": 130
+}
+},
+{
+"type": "Feature",
+"id": "pegel_aktuell.201525",
+"geometry": {
+"type": "Point",
+"coordinates": [
+11.38093684,
+47.26210807
+]
+},
+"geometry_name": "geometry",
+"properties": {
+"hzbnr": 201525,
+"messstelle": "Innsbruck (oberh. Sill)",
+"wert": 37.3,
+"einheit": "m³/s",
+"zeitpunkt": "2026-12-27T12:45:00+01:00",
+"hydrodienst": "Tirol",
+"gewaesser": "Inn",
+"parameter": "Q",
+"gesamtcode": 130
+}
+},
+{
+"type": "Feature",
+"id": "pegel_aktuell.201624",
+"geometry": {
+"type": "Point",
+"coordinates": [
+11.41355362,
+47.27484884
+]
+},
+"geometry_name": "geometry",
+"properties": {
+"hzbnr": 201624,
+"messstelle": "Innsbruck-Reichenau",
+"wert": 8.08,
+"einheit": "m³/s",
+"zeitpunkt": "2026-12-27T12:45:00+01:00",
+"hydrodienst": "Tirol",
+"gewaesser": "Sill",
+"parameter": "Q",
+"gesamtcode": 130
+}
+},
+{
+"type": "Feature",
+"id": "pegel_aktuell.207019",
+"geometry": {
+"type": "Point",
+"coordinates": [
+13.50333539,
+48.58269144
+]
+},
+"geometry_name": "geometry",
+"properties": {
+"hzbnr": 207019,
+"messstelle": "Achleiten",
+"wert": 1890,
+"einheit": "m³/s",
+"zeitpunkt": "2026-12-27T13:00:00+01:00",
+"hydrodienst": "viaDonau",
+"gewaesser": "Donau",
+"parameter": "Q",
+"gesamtcode": 230
+}
+},
+{
+"type": "Feature",
+"id": "pegel_aktuell.207068",
+"geometry": {
+"type": "Point",
+"coordinates": [
+14.28491212,
+48.30692037
+]
+},
+"geometry_name": "geometry",
+"properties": {
+"hzbnr": 207068,
+"messstelle": "Linz",
+"wert": 399,
+"einheit": "cm",
+"zeitpunkt": "2026-12-27T13:00:00+01:00",
+"hydrodienst": "viaDonau",
+"gewaesser": "Donau",
+"parameter": "W",
+"gesamtcode": 230
+}
+},
+{
+"type": "Feature",
+"id": "pegel_aktuell.200337",
+"geometry": {
+"type": "Point",
+"coordinates": [
+9.74738585,
+47.50786853
+]
+},
+"geometry_name": "geometry",
+"properties": {
+"hzbnr": 200337,
+"messstelle": "Bregenz (Seepegel)",
+"wert": 394.95,
+"einheit": "m ü.A",
+"zeitpunkt": "2026-12-27T12:45:00+01:00",
+"hydrodienst": "Vorarlberg",
+"gewaesser": "Bodensee",
+"parameter": "W",
+"gesamtcode": 130
+}
+}
+]
+},
+"de": [
+{
+"uuid": "a6ee8177-107b-47dd-bcfd-30960ccc6e9c",
+"number": "2730010",
+"shortname": "KÖLN",
+"longname": "KÖLN",
+"km": 688.0,
+"agency": "STANDORT KÖLN",
+"longitude": 6.9633,
+"latitude": 50.936949,
+"voiceServiceNumber": "+49 228 286527 567",
+"water": {
+"shortname": "RHEIN",
+"longname": "RHEIN"
+},
+"timeseries": [
+{
+"shortname": "W",
+"longname": "WASSERSTAND ROHDATEN",
+"unit": "cm",
+"equidistance": 15,
+"currentMeasurement": {
+"timestamp": "2026-12-27T14:15:00+01:00",
+"value": 240.0,
+"stateMnwMhw": "normal",
+"stateNswHsw": "normal"
+},
+"gaugeZero": {
+"unit": "m. ü. NHN",
+"value": 35.038,
+"validFrom": "2019-11-01"
+}
+},
+{
+"shortname": "Q",
+"longname": "ABFLUSS_ROHDATEN",
+"unit": "m³/s",
+"equidistance": 15,
+"currentMeasurement": {
+"timestamp": "2026-12-27T14:00:00+01:00",
+"value": 1500.0
+}
+},
+{
+"shortname": "WT",
+"longname": "WASSERTEMPERATUR ROHDATEN",
+"unit": "°C",
+"equidistance": 15,
+"currentMeasurement": {
+"timestamp": "2026-12-27T14:15:00+01:00",
+"value": 6.3
+}
+}
+]
+},
+{
+"uuid": "9f12c405-35ac-4d90-9b7b-023be355867e",
+"number": "10091008",
+"shortname": "PASSAU DONAU",
+"longname": "PASSAU DONAU",
+"km": 2226.7,
+"agency": "STANDORT REGENSBURG",
+"longitude": 13.459076,
+"latitude": 48.576133,
+"voiceServiceNumber": "+49 228 286527 022",
+"water": {
+"shortname": "DONAU",
+"longname": "DONAU"
+},
+"timeseries": [
+{
+"shortname": "W",
+"longname": "WASSERSTAND ROHDATEN",
+"unit": "cm",
+"equidistance": 15,
+"currentMeasurement": {
+"timestamp": "2026-12-27T14:15:00+01:00",
+"value": 556.0,
+"stateMnwMhw": "normal",
+"stateNswHsw": "normal"
+},
+"gaugeZero": {
+"unit": "m. ü. NHN",
+"value": 286.439,
+"validFrom": "2019-11-01"
+}
+},
+{
+"shortname": "LT",
+"longname": "LUFTTEMPERATUR",
+"unit": "°C",
+"equidistance": 60,
+"currentMeasurement": {
+"timestamp": "2026-12-27T14:00:00+01:00",
+"value": 9.2
+}
+},
+{
+"shortname": "WT",
+"longname": "WASSERTEMPERATUR",
+"unit": "°C",
+"equidistance": 60,
+"currentMeasurement": {
+"timestamp": "2026-12-27T14:00:00+01:00",
+"value": 6.7
+}
+}
+]
+},
+{
+"uuid": "99619dc5-9c88-45e9-a97d-653c41cda8a1",
+"number": "10096001",
+"shortname": "ERLAU",
+"longname": "ERLAU",
+"km": 2214.5,
+"agency": "STANDORT REGENSBURG",
+"longitude": 13.586813,
+"latitude": 48.567382,
+"voiceServiceNumber": "+49 228 286527 019",
+"water": {
+"shortname": "DONAU",
+"longname": "DONAU"
+},
+"timeseries": [
+{
+"shortname": "W",
+"longname": "WASSERSTAND ROHDATEN",
+"unit": "cm",
+"equidistance": 15,
+"currentMeasurement": {
+"timestamp": "2026-12-27T14:15:00+01:00",
+"value": 762.0,
+"stateMnwMhw": "normal",
+"stateNswHsw": "unknown"
+},
+"gaugeZero": {
+"unit": "m. ü. NHN",
+"value": 282.648,
+"validFrom": "2019-11-01"
+}
+}
+]
+},
+{
+"uuid": "616dd98e-816d-4e17-b8cd-57b163dbc8a2",
+"number": "10088003",
+"shortname": "HOFKIRCHEN",
+"longname": "HOFKIRCHEN",
+"km": 2256.9,
+"agency": "STANDORT REGENSBURG",
+"longitude": 13.115154,
+"latitude": 48.676675,
+"voiceServiceNumber": "+49 228 286527 027",
+"water": {
+"shortname": "DONAU",
+"longname": "DONAU"
+},
+"timeseries": [
+{
+"shortname": "W",
+"longname": "WASSERSTAND ROHDATEN",
+"unit": "cm",
+"equidistance": 15,
+"currentMeasurement": {
+"timestamp": "2026-12-27T14:15:00+01:00",
+"value": 340.0,
+"stateMnwMhw": "normal",
+"stateNswHsw": "normal"
+},
+"gaugeZero": {
+"unit": "m. ü. NHN",
+"value": 299.575,
+"validFrom": "2019-11-01"
+}
+},
+{
+"shortname": "LT",
+"longname": "LUFTTEMPERATUR",
+"unit": "°C",
+"equidistance": 60,
+"currentMeasurement": {
+"timestamp": "2026-12-27T14:00:00+01:00",
+"value": 7.6
+}
+},
+{
+"shortname": "WT",
+"longname": "WASSERTEMPERATUR",
+"unit": "°C",
+"equidistance": 60,
+"currentMeasurement": {
+"timestamp": "2026-12-09T08:00:00+01:00",
+"value": 0.0
+},
+"comment": {
+"shortDescription": "Ausfall",
+"longDescription": "Ausfall"
+}
+},
+{
+"shortname": "Q",
+"longname": "ABFLUSS",
+"unit": "m³/s",
+"equidistance": 15,
+"currentMeasurement": {
+"timestamp": "2026-12-27T14:00:00+01:00",
+"value": 780.0
+}
+}
+]
+}
+],
+"bath": {
+"BUNDESLAENDER": [
+{
+"BADEGEWAESSER": [
+{
+"BADEGEWAESSERNAME": "Alte Donau, Kaiserwasser",
+"GEMEINDE": "Wien (Donaustadt)",
+"LONGITUDE": "16.421899",
+"LATITUDE": "48.231998",
+"TGESPERRT": "0",
+"QUALITAET_2026": "",
+"QUALITAET_2025": "A",
+"QUALITAET_2024": "A",
+"MESSWERTE": [
+{
+"D": "31.08.2026",
+"O_E": null,
+"E": 15,
+"O_EC": "<N",
+"E_C": 15,
+"W": 24.4,
+"S": 1.2,
+"A": 1
+},
+{
+"D": "17.08.2026",
+"O_E": null,
+"E": 15,
+"O_EC": "<N",
+"E_C": 15,
+"W": 25,
+"S": 1.2,
+"A": 1
+}
+]
+},
+{
+"BADEGEWAESSERNAME": "Pleschingersee, Steyregg",
+"GEMEINDE": "Steyregg",
+"LONGITUDE": "14.330499",
+"LATITUDE": "48.319999",
+"TGESPERRT": "0",
+"QUALITAET_2026": "",
+"QUALITAET_2025": "D",
+"QUALITAET_2024": "D",
+"MESSWERTE": [
+{
+"D": "24.08.2026",
+"O_E": null,
+"E": 316,
+"O_EC": null,
+"E_C": 288,
+"W": 25,
+"S": 1.7,
+"A": 2
+},
+{
+"D": "03.08.2026",
+"O_E": null,
+"E": 53,
+"O_EC": null,
+"E_C": 146,
+"W": 29,
+"S": 3,
+"A": 2
+}
+]
+},
+{
+"BADEGEWAESSERNAME": "Badesee Lanser See, Nord",
+"GEMEINDE": "Lans",
+"LONGITUDE": "11.417099",
+"LATITUDE": "47.240501",
+"TGESPERRT": "0",
+"QUALITAET_2026": "",
+"QUALITAET_2025": "A",
+"QUALITAET_2024": "A",
+"MESSWERTE": [
+{
+"D": "27.08.2026",
+"O_E": "<N",
+"E": 15,
+"O_EC": "<N",
+"E_C": 15,
+"W": 22.3,
+"S": 2.5,
+"A": 1
+},
+{
+"D": "06.08.2026",
+"O_E": null,
+"E": 77,
+"O_EC": null,
+"E_C": 30,
+"W": 26.6,
+"S": 2,
+"A": 1
+}
+]
+},
+{
+"BADEGEWAESSERNAME": "Bruggerloch, Höchst",
+"GEMEINDE": "Höchst",
+"LONGITUDE": "9.659279",
+"LATITUDE": "47.453601",
+"TGESPERRT": "0",
+"QUALITAET_2026": "",
+"QUALITAET_2025": "A",
+"QUALITAET_2024": "A",
+"MESSWERTE": [
+{
+"D": "24.08.2026",
+"O_E": "<N",
+"E": 15,
+"O_EC": "<N",
+"E_C": 15,
+"W": 23.7,
+"S": 2,
+"A": 1
+},
+{
+"D": "10.08.2026",
+"O_E": "<N",
+"E": 15,
+"O_EC": null,
+"E_C": 30,
+"W": 27,
+"S": 0.8,
+"A": 1
+}
+]
+},
+{
+"BADEGEWAESSERNAME": "Riedsee, Lauterach",
+"GEMEINDE": "Lauterach",
+"LONGITUDE": "9.7087",
+"LATITUDE": "47.469699",
+"TGESPERRT": "0",
+"QUALITAET_2026": "",
+"QUALITAET_2025": "A",
+"QUALITAET_2024": "A",
+"MESSWERTE": [
+{
+"D": "24.08.2026",
+"O_E": "<N",
+"E": 15,
+"O_EC": null,
+"E_C": 77,
+"W": 24.7,
+"S": 2,
+"A": 1
+},
+{
+"D": "10.08.2026",
+"O_E": null,
+"E": 130,
+"O_EC": null,
+"E_C": 140,
+"W": 27.5,
+"S": 1.5,
+"A": 2
+}
+]
+},
+{
+"BADEGEWAESSERNAME": "Alter Rhein, Lustenau",
+"GEMEINDE": "Lustenau",
+"LONGITUDE": "9.65954",
+"LATITUDE": "47.399299",
+"TGESPERRT": "0",
+"QUALITAET_2026": "",
+"QUALITAET_2025": "A",
+"QUALITAET_2024": "A",
+"MESSWERTE": [
+{
+"D": "24.08.2026",
+"O_E": null,
+"E": 30,
+"O_EC": null,
+"E_C": 15,
+"W": 24.7,
+"S": 2,
+"A": 1
+},
+{
+"D": "10.08.2026",
+"O_E": null,
+"E": 61,
+"O_EC": "<N",
+"E_C": 15,
+"W": 27.5,
+"S": 2,
+"A": 1
+}
+]
+}
+]
+}
+]
+},
+"ch": {
+"results": {
+"bindings": [
+{
+"n": {
+"value": "Diepoldsau, Rietbrücke"
+},
+"w": {
+"value": "Rhein"
+},
+"t": {
+"value": "5.540"
+},
+"m": {
+"value": "2026-12-27T14:10:00+01:00"
+},
+"p": {
+"value": "POINT(9.640908134994739 47.38307182459681)"
+},
+"q": {
+"value": "76.786"
+},
+"d": {
+"value": "1"
+},
+"l": {
+"value": "true"
+}
+},
+{
+"n": {
+"value": "Mosnang, Rietholz"
+},
+"w": {
+"value": "Rietholzbach"
+},
+"t": {
+"value": "6.130"
+},
+"m": {
+"value": "2026-12-27T14:10:00+01:00"
+},
+"p": {
+"value": "POINT(9.012280905931773 47.37607218089855)"
+},
+"q": {
+"value": "257.590"
+},
+"d": {
+"value": "1"
+},
+"l": {
+"value": "true"
+}
+},
+{
+"n": {
+"value": "Zürich"
+},
+"w": {
+"value": "Sihl"
+},
+"t": {
+"value": "6.180"
+},
+"m": {
+"value": "2026-12-27T14:10:00+01:00"
+},
+"p": {
+"value": "POINT(8.52616574482582 47.36772812109515)"
+},
+"q": {
+"value": "4.599"
+},
+"d": {
+"value": "1"
+},
+"l": {
+"value": "true"
+}
+}
+]
+}
+}
+}

@@ -56,6 +56,13 @@ export function fit(hours, murky){
 }
 export const deg = (x, d = 0) => (x < 0 ? '−' : '') + Math.abs(x).toLocaleString('de-AT', { minimumFractionDigits: d, maximumFractionDigits: d }) + '°';
 
+/* ---------- Eigene Angaben ---------- */
+/** Hinweis je Angabe: [Name, Text]. Gezeigt wird nur, was in der App eingeschaltet ist. */
+export const CARE = {
+  asthma: ['Asthma', 'Kälte kann deine Atemwege in wenigen Minuten verengen. Geh nur hinein, wenn es deine Praxis erlaubt. Leg dein Notfallspray griffbereit ans Ufer.'],
+  copd: ['COPD', 'Kalte Luft kann die Atemnot verstärken. Geh nur hinein, wenn es deine Praxis erlaubt.'],
+  allergy: ['Allergie', 'Bekommst du durch Kälte juckende Schwellungen (Quaddeln)? Das kann eine Kälte-Allergie sein. Im kalten Wasser wird sie lebensgefährlich. Geh dann nicht hinein und lass es ärztlich abklären.'] };
+
 /* ---------- Texte: [Überschrift, Text, Art der Studie, [Quelle, DOI] …] ---------- */
 const KNECHTLE = ['Knechtle 2020', '10.3390/ijerph17238984'], CAIN = ['Cain 2025', '10.1371/journal.pone.0317615'], TIPTON = ['Tipton 1998', '10.1007/s004210050416'];
 export const BODY = [
@@ -75,7 +82,7 @@ export const USE = [
   ['Stimmung: nicht belegt', 'Die Studien reichen dafür nicht aus. Kaltes Wasser ersetzt keine Behandlung bei einer Depression.', 'Übersicht, 13 Studien, 4.105 Menschen', ['Ngandeu Schepanski 2026', '10.3389/fphys.2026.1926423']],
   ['Abwehrkräfte: nicht belegt', 'Ein klarer Nutzen war nicht zu sehen. In der ersten Stunde nach dem Bad stiegen die Entzündungswerte sogar.', 'Übersicht, 11 Studien, 3.177 Menschen', CAIN],
   ['Abnehmen: nicht belegt', 'Geübte Winterschwimmer erzeugen in der Kälte mehr Wärme. Dass man dadurch abnimmt, hat die Studie nicht gezeigt.', 'Vergleich, junge Männer', ['Søberg 2021', '10.1016/j.xcrm.2021.100408']],
-  ['Asthma und COPD: nicht untersucht', 'Wir haben keine brauchbare Studie zum Eisbaden gefunden. Kalte Luft kann die Atemwege verengen.', 'Übersicht zu kalter Luft', ['Millqvist 2015', '10.1080/23328940.2015.1012979']]];
+  ['Asthma und COPD: nicht untersucht', 'Wir haben nur den Bericht über eine Frau gefunden. Ihr Asthma verschwand, als sie regelmäßig im Freien schwamm. Ein einzelner Fall ist kein Beweis. Kalte Luft kann die Atemwege verengen.', 'Bericht über einen Menschen und Übersicht zu kalter Luft', ['Greenfield 2023', '10.3389/fmed.2023.1169639'], ['Millqvist 2015', '10.1080/23328940.2015.1012979']]];
 export const HABIT = [
   'Beginne daheim: 30 Sekunden kalt duschen.',
   'Dann Wasser mit rund 15°, höchstens 3 Minuten.',
@@ -90,3 +97,6 @@ export const WARM = [
   'Eine Stunde lang nicht allein sein und nicht Auto fahren.'];
 export const WARM_SRC = [['Read 2024', '10.1136/bmjsem-2024-001934'], ['Giesbrecht 1998', '', '9451529']];
 export const SAFE_SRC = [['Tipton 2017', '10.1113/EP086283'], ['Shattock 2012', '10.1113/jphysiol.2012.229864'], ['Lindholm 2009', '10.1152/japplphysiol.90991.2008'], ['Hårdstedt 2020', '10.1016/j.chest.2020.04.028'], ['Leuci 2026', '10.1152/japplphysiol.00578.2026']];
+export const CARE_FACTS = [
+  ['Asthma und COPD', 'Kalte Luft kann die Atemwege in wenigen Minuten verengen. Das kann schon geschehen, wenn nur die Haut oder die Nase kalt wird. In einem Versuch fuhren 14 Menschen mit COPD bei −20° Rad. Sie hatten mehr Atemnot als im warmen Raum.', 'Übersicht und Versuch', ['Koskela 2007', '10.3402/ijch.v66i2.18237'], ['Koskela 1998', '10.1378/chest.113.6.1560']],
+  ['Kälte-Allergie', 'Von 412 Betroffenen hatten 37 Prozent schon eine schwere Reaktion im ganzen Körper. Der häufigste Auslöser war das Eintauchen in kaltes Wasser.', 'Beobachtungs-Studie aus 32 Zentren', ['Bizjak 2022', '10.1111/all.15194']]];

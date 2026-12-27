@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.localStorage = { getItem: () => null, setItem(){}, removeItem(){} };
-const { uvClear, sunShare, build, outlook, brief, dayText, sky, uvBand, station, slope, beside, UV } = await import('../src/weather.js');
+const { rough, sun, uvClear, sunShare, build, outlook, brief, dayText, sky, uvBand, station, slope, beside, UV } = await import('../src/weather.js');
 
 const DO = { id: 'dornbirn', name: 'Dornbirn', lat: 47.4125, lon: 9.7417, elev: 437 }, H = 3600e3;
 /** Nachgestellte Vorhersage: rain(h) in mm, cloud(h) in Prozent, je Stunde ab Mitternacht */
@@ -23,6 +23,13 @@ test('UV-Index: übliche Werte für Dornbirn', () => {
 test('Sonne durch Wolken: zwischen 0 und 1, nachts keine Angabe', () => {
   const t = Date.parse('2026-06-21T12:00:00Z');
   assert.equal(sunShare(t, DO.lat, DO.lon, 5000), 1); assert.ok(sunShare(t, DO.lat, DO.lon, 200) < .4); assert.equal(sunShare(Date.parse('2026-12-24T23:00:00Z'), DO.lat, DO.lon, 0), null); assert.equal(sunShare(t, DO.lat, DO.lon, null), null);
+});
+test('Tiefe Sonne: Bei dichten Wolken ist es auch kurz nach Sonnenaufgang und vor Sonnenuntergang nicht „sonnig“ oder „klar“', () => {
+  const clear = t => { let g = 0; for(let m = 5; m < 60; m += 10){ const mu = sun(t - m * 60000, DO.lat, DO.lon).mu; if(mu > 0) g += 1098 * mu * Math.exp(-0.057 / mu) / 6; } return g; };
+  const day = f => { const d = data(JAN, () => 0, () => 100); d.fc.ssrd = d.fc.t.map(t => { const g = clear(t); return g ? f(g) : 0; }); return d; };
+  const grey = day(g => 6 + .38 * g);                    // so viel Licht kommt laut GeoSphere bei ganz bedecktem Himmel an (40 Orte, 27.12.2026): bei tiefer Sonne fast so viel, wie die Formel für klaren Himmel sagt
+  for(let h = 0; h < 24; h++){ const w = build(DO, grey, JAN + h * H + 10 * 60000); assert.match(w.now.text, /^(Bewölkt|Bedeckt)$/, h + ' Uhr'); assert.doesNotMatch(outlook(w), /klar|onnen|sonnig/, h + ' Uhr'); }
+  const thin = build(DO, day(g => .97 * g), JAN + 60000).hours.filter(h => h.day && h.date === '2026-12-24'); assert.ok(thin.length >= 8 && thin.every(h => h.tcc < 20), 'dünne hohe Wolken: auch am Rand des Tages sonnig');
 });
 test('Satz zum Wetter: sonnig, bewölkt oder Regen mit Uhrzeit', () => {
   const say = (rain, cloud) => outlook(build(DO, data(JAN, rain, cloud), at8));
@@ -56,6 +63,8 @@ test('Tage: vier Teile, Regen nur mit Teil des Tages, möglicher Regen heißt �
 test('Startseite: ein kurzer Satz, möglicher Regen bleibt stehen', () => {
   const w = build(DO, data(JAN, h => h >= 13 && h <= 16 ? 2 : 0, () => 100), at8); assert.match(brief(w), /^Regen von 12 bis 16 Uhr\.$/);
   const d = data(JAN, () => 0, () => 5); d.ens.tp_p90 = d.fc.t.map((_, i) => i > 14 ? 1 : 0); assert.match(brief(build(DO, d, at8)), /onn.*möglich\.$/); assert.equal(brief(build(DO, {}, at8)), '');
+  assert.equal(brief(build(DO, data(JAN, () => 1, () => 100), at8)), 'Regen die nächsten 12 Stunden.');
+  const storm = data(JAN, () => 0, () => 100); storm.fc['10fg'] = storm.fc.t.map((_, i) => i === 15 ? 23 : 5); assert.match(brief(build(DO, storm, at8)), /bewölkt\. Stürmisch, Böen bis 83 km\/h\.$/); assert.doesNotMatch(brief(build(DO, storm, JAN + 16 * H)), /Stürmisch/, 'vorbei ist vorbei');
 });
 test('Luftaustausch jetzt: Messung vor Kurzfrist vor Vorhersage, Station nur in der Nähe', () => {
   const now = (o, p = DO) => { const d = data(JAN, () => 0, () => 100); return build(p, { ...d, ...o }, at8).air; }, st = (o, up) => ({ t: at8 - 5 * 60000, name: 'Dornbirn', elev: 407, km: 2.5, TL: 5, RF: 95, FF: 1, FFX: 3, RR: 0, up, ...o });
@@ -69,6 +78,15 @@ test('Luftaustausch jetzt: Messung vor Kurzfrist vor Vorhersage, Station nur in 
   assert.equal(beside(GO).name, 'Dornbirn'); assert.equal(beside(DO), null, 'im Ort selbst wird gemessen'); a = now(calm, GO); assert.deepEqual([a.level, a.far.name, a.gust], ['keine', 'Dornbirn', 3.5]);
   a = now({ ...calm, st: { ...calm.st, up: hill(9) } }, GO); assert.equal(a.level, 'leicht', 'Böen nebenan senken nur um eine Stufe'); calm.st.side.FFX = 2; assert.equal(now(calm, GO).level, 'leicht'); assert.equal(now(calm, GO).far, null);
   const s = slope(DO); assert.ok(s.elev - DO.elev >= 250 && s.elev - DO.elev <= 1000 && s.km < 25, s.name); assert.equal(slope({ lat: 53.5, lon: 10, elev: 10 }), null);
+});
+test('Sturm oder Hitze: nur in den Stunden, die heute noch kommen, und nicht in der Nacht', () => {
+  const see = (key, x, v, at = at8) => { const d = data(JAN, () => 0, () => 20); d.fc[key] = d.fc.t.map((_, i) => i === x ? v : key === '2t' ? 20 : 4); return rough(build(DO, d, at).hours, '2026-12-24'); };
+  assert.equal(see('10fg', 15, 20), 'storm'); assert.equal(see('10fg', 15, 16), ''); assert.equal(see('2t', 15, 31), 'heat'); assert.equal(see('10fg', 23, 25), '', 'nachts'); assert.equal(see('10fg', 39, 25), '', 'erst morgen'); assert.equal(see('10fg', 10, 25, JAN + 14 * H), '', 'schon vorbei'); assert.equal(rough(undefined, '2026-12-24'), '');
+});
+test('Station misst Niederschlag, das Radar nicht: Bei Frost ist es Schnee', () => {
+  const t = Array.from({ length: 13 }, (_, i) => JAN + 8 * H + i * H / 4), a = x => t.map(() => x), dry = { ref: t[0], at: t[0], t, rr: a(0), pt: a(255), t2m: a(0), ff: a(1), fx: a(2), rh2m: a(90) };
+  const text = (TL, o = {}) => build(DO, { ...data(JAN, () => 0, () => 100), now: { ...dry, ...o }, st: { t: at8 - 5 * 60000, name: 'Dornbirn', elev: 407, km: 2.5, TL, RF: 95, FF: 1, FFX: 3, RR: .1, RRM: 5 } }, at8).now.text;
+  assert.equal(text(-4), 'Leichter Schneefall'); assert.equal(text(1), 'Schneeregen'); assert.equal(text(5), 'Leichter Regen'); assert.equal(text(-1, { rr: a(.2), pt: a(3) }), 'Gefrierender Regen', 'das Radar kennt die Art');
 });
 test('Wetterlage in Worten', () => {
   assert.equal(sky({ mm: 0, tcc: 5, day: true }).text, 'Sonnig'); assert.equal(sky({ mm: 0, tcc: 5, day: false }).text, 'Klar'); assert.equal(sky({ mm: 5, type: 'snow' }).text, 'Schneefall'); assert.equal(sky({ mm: .3 }).text, 'Leichter Regen');

@@ -42,3 +42,5 @@ export const POT = ['','gering','mittel','hoch'];
 export const MN = ['Jänner','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
 export const MS = ['Jän','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
 export const phase = (P,m) => P.pk.includes(m) ? 2 : P.ms.includes(m) ? 1 : 0;
+/** Name für die stärkste Zeit: Pflanzen blühen, Schimmelpilze nicht. */
+export const peakName = (...list) => list.some(P => P.g === 3) ? 'Hauptsaison' : 'Hauptblüte';

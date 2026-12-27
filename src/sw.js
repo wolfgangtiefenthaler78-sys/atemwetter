@@ -7,7 +7,7 @@ import { dailyTip } from './tips.js';
 
 /* ---------- Programm auf dem Gerät ---------- */
 const VERSION = __VERSION__, FILES = __FILES__;            // setzt scripts/postbuild.mjs ein: Startseite und alles, was sie zum Öffnen braucht
-const CACHE = 'aw-' + VERSION, HOME = new URL('./', self.registration.scope).href, ASSETS = HOME + 'assets/', WAIT_MS = 2500;
+const CACHE = 'aw-' + VERSION, RELIEF = 'aw-berge1', HOME = new URL('./', self.registration.scope).href, ASSETS = HOME + 'assets/', WAIT_MS = 2500;
 
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(CACHE);
@@ -20,7 +20,7 @@ self.addEventListener('install', e => e.waitUntil((async () => {
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  for(const k of await caches.keys()) if(k.startsWith('aw-') && k !== CACHE) await caches.delete(k);
+  for(const k of await caches.keys()) if(k.startsWith('aw-') && k !== CACHE && k !== RELIEF) await caches.delete(k);      // das Gelände der Regenkarte bleibt auch nach einem Update gespeichert
   if(self.registration.navigationPreload) await self.registration.navigationPreload.enable().catch(() => {});
   await self.clients.claim();
 })()));
@@ -36,7 +36,7 @@ async function home(e){
 /** Programmdateien mit Prüfsumme im Namen ändern sich nie: vom Gerät, sonst einmal aus dem Netz. */
 async function asset(req){
   const saved = await caches.match(req); if(saved) return saved;
-  const r = await fetch(req); if(r.ok){ const c = await caches.open(CACHE); await c.put(req, r.clone()); }
+  const r = await fetch(req); if(r.ok){ const c = await caches.open(req.url.startsWith(ASSETS + 'berge') ? RELIEF : CACHE); await c.put(req, r.clone()); }
   return r;
 }
 self.addEventListener('fetch', e => {
@@ -62,7 +62,7 @@ self.addEventListener('push', e => {
     let d = {}; try { d = e.data ? e.data.json() : {}; } catch(_){}
     const prefs = (await idbGet('prefs')) || {};
     let title = 'Dein Atemwetter', body = 'Schau dir den Tagestipp für heute an.';
-    if(d.day && d.day.aqi_max != null){ const t = dailyTip(d.day, prefs, d.place && d.place.name); title = t.title + (d.place && d.place.name ? ' · ' + d.place.name : ''); body = t.text; }
+    if(d.day && d.day.aqi_max != null){ const t = dailyTip(d.day, prefs, d.place && d.place.name, new Date().getHours()); title = t.title + (d.place && d.place.name ? ' · ' + d.place.name : ''); body = t.text; }
     await self.registration.showNotification(title, { body, icon: 'icon-192.png', tag: 'aw-daily', lang: 'de', data: { url: './#heute' } });
   })());
 });

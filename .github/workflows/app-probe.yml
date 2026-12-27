@@ -2,7 +2,7 @@ name: App am virtuellen Handy prüfen
 
 # Startet ein echtes Android-System bei GitHub und spielt durch, was am Handy passiert:
 #   alt = ältere App-Versionen: Kommen sie zur neuesten, bleiben die Einstellungen, lässt sich die Regenkarte mit Fingern bedienen?
-#   neu = die App aus diesem Stand: Startet sie, findet sie neue Versionen, antwortet der Knopf „Nach Update suchen“?
+#   neu = die App aus diesem Stand: Startet sie, findet sie neue Versionen, antwortet der Knopf „Nach Update suchen“, bleibt der Bildschirm beim Eisbad an?
 # Nur auf Knopfdruck. Veröffentlicht und ändert nichts, das Ergebnis steht im Protokoll (Zeilen mit PROBE).
 on:
   workflow_dispatch:
@@ -13,12 +13,16 @@ on:
       frisch:
         description: App-Version, die sich schon beim Öffnen melden soll
         default: 2.0.22
+      nur:
+        description: Nur einen Teil laufen lassen (neu oder alt), leer = beide
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
   apk:
+    if: ${{ inputs.nur != 'alt' }}
     uses: ./.github/workflows/android.yml
   neu:
     needs: apk
@@ -52,6 +56,7 @@ jobs:
           mv app-debug.apk neu.apk; pip install --quiet --break-system-packages pillow || pip install --quiet pillow
           timeout 900 node scripts/app_probe.mjs neu || true
   alt:
+    if: ${{ inputs.nur != 'neu' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:

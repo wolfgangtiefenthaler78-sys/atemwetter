@@ -2,9 +2,10 @@
    Luftindex und Pollen je Stunde kommen aus den Tageswerten, Temperatur, Regen und Böen aus der Vorhersage (build() in weather.js). Alles liegt schon am Gerät.
    Jede Stunde bekommt Minuspunkte für das, was beim Lüften stört. Die zwei Stunden mit den wenigsten sind die beste Zeit. Fehlt ein Wert, zählt die Stunde nicht mit. */
 import { pollenLevel } from './pollen.js';
+import { STORM } from './weather.js';
 const FROM = 6, TILL = 22, LEN = 2, MOST = 4;              // zwischen 6 und 22 Uhr, mindestens 2 und höchstens 4 Stunden
 const NEAR = 0.4, SAME = 0.3, EASY = 0.6;                  // Unterschied in Punkten: „jetzt“ ist fast so gut · Nachbarstunde ist gleich gut · der ganze Tag passt
-const STORM = 60 / 3.6, WINDY = 40 / 3.6;                  // Böen in m/s
+const WINDY = 40 / 3.6;                                    // Böen in m/s
 const max = (a, f) => Math.max(...a.map(f)), mean = (a, f) => a.reduce((s, x) => s + f(x), 0) / a.length;
 
 function cost(h){

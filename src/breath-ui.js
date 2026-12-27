@@ -7,12 +7,12 @@ import { exerciseFor } from './tips.js';
 export function initBreath({ goRow, calm, profile, hint }){
 const $ = id => document.getElementById(id);
 // Vorgewählt ist, was zu den Angaben beim Tagestipp passt
-let cur = null, timer = null, tick = null, endAt = 0, running = false;
+let cur = null, chosen = false, timer = null, tick = null, endAt = 0, total = 1, running = false;
 const ring = (box, list, on, attr) => { if(box.dataset.k !== list.map(x => x.id).join()){ box.dataset.k = list.map(x => x.id).join(); box.innerHTML = list.map(x => '<button class="'+attr+'" type="button" data-id="'+x.id+'">'+(x.short || x.name)+'</button>').join(''); }
   box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === on))); };
 
 function render(){
-  if(!cur) pick(exerciseFor(profile()).id);
+  if(!running && !chosen){ const id = exerciseFor(profile()).id; if(!cur || cur.id !== id) load(id); }      // Vorschlag passend zu den Angaben, bis man selbst eine Übung wählt
   const goal = goalOf(cur.id);
   ring($('ex-goals'), GOALS, goal.id, 'seg-b'); ring($('ex-chips'), goal.ex.map(exById), cur.id, 'chip'); $('ex-chips').hidden = goal.ex.length < 2;
   $('ex-name').textContent = cur.name; $('ex-desc').textContent = cur.desc;
@@ -23,7 +23,8 @@ function render(){
   if(!running) hint();
   $('ex-view').innerHTML = goal.view ? goRow('go', goal.view, { asthma: 'Asthma', copd: 'COPD', allergie: 'Allergie' }[goal.view], goal.more) : '';
 }
-function pick(id){ if(running) stopBreath(); cur = exById(id) || EX[0]; $('dur').value = String(cur.dur || 180); $('ex-more').open = false; $('phase').textContent = 'Bereit'; $('remain').textContent = ''; }
+function pick(id){ chosen = true; load(id); }
+function load(id){ if(running) stopBreath(); cur = exById(id) || EX[0]; $('dur').value = String(cur.dur || 180); $('ex-more').open = false; $('phase').textContent = 'Bereit'; $('remain').textContent = ''; }
 $('ex-goals').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; pick(GOALS.find(g => g.id === b.dataset.id).ex[0]); render(); });
 $('ex-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if(!b) return; pick(b.dataset.id); render(); });
 
@@ -33,11 +34,12 @@ function orb(scale, time){ const o = $('orb'); o.style.transitionDuration = calm
 /** Einschlaf-Atmung: schwarzer Bildschirm ohne Zahlen. Er bleibt am Ende dunkel, bis jemand „Schließen“ tippt; das Handy schaltet sich dann von selbst ab. */
 const night = on => document.documentElement.classList.toggle('night', on);
 const isNight = () => document.documentElement.classList.contains('night');
-const leftText = () => { const r = Math.max(0, Math.round((endAt-Date.now())/1000)); return 'noch '+Math.floor(r/60)+':'+String(r%60).padStart(2,'0')+' min'; };
+const leftText = () => { const r = Math.max(0, Math.round((endAt-Date.now())/1000)); round(100 - r/total*100); return 'noch '+Math.floor(r/60)+':'+String(r%60).padStart(2,'0')+' min'; };
+const round = pct => { $('ex-ring').style.strokeDasharray = pct + ' 100'; };
 function stopBreath(done){
   running = false; clearTimeout(timer); clearInterval(tick); if(!done) night(false);
   if(wakeLock){ wakeLock.release().catch(()=>{}); wakeLock = null; }
-  $('start').textContent = isNight() ? 'Schließen' : 'Starten'; $('count').textContent = ''; orb(.55, '600ms');
+  $('start').textContent = isNight() ? 'Schließen' : 'Starten'; $('count').textContent = ''; orb(.55, '600ms'); round(done && !isNight() ? 100 : 0);
   $('phase').textContent = !done ? 'Bereit' : isNight() ? 'Gute Nacht' : 'Fertig'; $('remain').textContent = done && !isNight() ? 'Gut gemacht. Atme jetzt einfach normal weiter.' : '';
   hint();
 }
@@ -54,7 +56,7 @@ function runPhase(i){
 }
 $('start').addEventListener('click', ()=>{
   if(running || isNight()) return stopBreath();
-  running = true; $('hint-atmen').hidden = true; endAt = Date.now() + plan(cur, Number($('dur').value))*1000; $('start').textContent = 'Beenden';
+  running = true; $('hint-atmen').hidden = true; total = plan(cur, Number($('dur').value)); endAt = Date.now() + total*1000; $('start').textContent = 'Beenden';
   night(!!cur.night); keepAwake(); runPhase(0);
 });
 return { render, pick, awake: keepAwake, running: () => running, stop(){ if(running || isNight()) stopBreath(); } };

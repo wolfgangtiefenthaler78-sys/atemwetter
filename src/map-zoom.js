@@ -8,8 +8,9 @@
  * @param steps  Breiten in km, die die Knöpfe ansteuern, kleinste zuerst; zugleich die Grenzen
  * @param base   Breite des normalen Ausschnitts in km
  * @param change wird vor jedem neuen Bild gerufen, höchstens einmal je Bildaufbau
+ * @param tapped wird beim Antippen der Karte gerufen: Stelle in km (x, y). Ohne Angabe: Doppeltipp oder „Mein Ort“, die Stelle ist nicht mehr gemeint
  */
-export function mapView({ map, plus, minus, home }, steps, base, change){
+export function mapView({ map, plus, minus, home }, steps, base, change, tapped = () => {}){
   const min = steps[0], max = steps[steps.length - 1], calm = matchMedia('(prefers-reduced-motion: reduce)');
   let mid = { x: 0, y: 0 }, v = { x: 0, y: 0, w: base };     // Mitte des Ortes; Ausschnitt: Mitte und Breite in km
   let raf = 0, glide = 0, goal = null, wheel = false;        // goal: Ziel des laufenden Übergangs
@@ -68,8 +69,8 @@ export function mapView({ map, plus, minus, home }, steps, base, change){
   map.addEventListener('pointerup', e => {
     lift(e); if(!tap || e.timeStamp - tap.t > 300){ last = null; return; }
     goal = tap.to;                                            // nur getippt, nicht gezogen: Ein laufender Übergang geht weiter
-    if(last && e.timeStamp - last.t < 400 && Math.hypot(tap.x - last.x, tap.y - last.y) < 40){ last = null; go(around(closer(), ...place(tap))); }
-    else { last = { x: tap.x, y: tap.y, t: e.timeStamp }; if(goal) go(goal); }
+    if(last && e.timeStamp - last.t < 400 && Math.hypot(tap.x - last.x, tap.y - last.y) < 40){ last = null; tapped(); go(around(closer(), ...place(tap))); }
+    else { last = { x: tap.x, y: tap.y, t: e.timeStamp }; const [fx, fy] = place(tap); if(goal) go(goal); else tapped(v.x + fx * v.w, v.y - fy * v.w); }
   });
   // Zwei Finger gehören der Karte, nicht der Seite. Ein Finger nur, wenn der Ausschnitt verschoben ist.
   const mine = e => { if(e.cancelable && (e.touches.length > 1 || moved())) e.preventDefault(); };
@@ -86,7 +87,7 @@ export function mapView({ map, plus, minus, home }, steps, base, change){
   /* ---- Knöpfe und Tasten ---- */
   const keys = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
   plus.addEventListener('click', () => go(around(closer()))); minus.addEventListener('click', () => go(around(further())));
-  home.addEventListener('click', () => { reset(); if(document.activeElement === home) plus.focus({ preventScroll: true }); });   // der Knopf verschwindet: Tastatur-Fokus behalten
+  home.addEventListener('click', () => { tapped(); reset(); if(document.activeElement === home) plus.focus({ preventScroll: true }); });   // der Knopf verschwindet: Tastatur-Fokus behalten
   for(const b of [plus, minus, home]) b.addEventListener('keydown', e => {
     if(e.key === '+' || e.key === '-'){ e.preventDefault(); return go(around(e.key === '+' ? closer() : further())); }
     const k = keys[e.key], { w } = at(), a = e.repeat ? v : at();   // gehaltene Taste: gleichmäßig weiter

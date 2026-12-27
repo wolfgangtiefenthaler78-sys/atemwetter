@@ -58,7 +58,7 @@ export function createNotifier(ctx){
       if(at <= now) return;
       const d = days.find(x => x.date === localIso(at));
       let title = 'Dein Atemwetter', body = 'Öffne Atemwetter für deinen Tagestipp: Luft, Pollen und eine passende Atemübung.';
-      if(d && d.aqi_max != null){ const t = dailyTip(d, prefs, place.name); title = t.title + ' · ' + place.name; body = t.text; }
+      if(d && d.aqi_max != null){ const t = dailyTip(d, prefs, place.name, s.hour); title = t.title + ' · ' + place.name; body = t.text; }
       notes.push({ id, title, body, largeBody: body, schedule: { at, allowWhileIdle: true }, smallIcon: 'ic_stat_atemwetter', iconColor: '#2f5d8a', extra: { view: 'heute' } });
     });
     if(notes.length) await ln.schedule({ notifications: notes });

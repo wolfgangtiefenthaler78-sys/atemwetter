@@ -12,7 +12,7 @@
 <main>
   <a class="back" href="./">← Zu Atemwetter</a>
   <div><div class="eyebrow">Atemwetter · Web-App und Android-App</div><h1>Datenschutzerklärung</h1></div>
-  <p class="muted"><small>Stand: 24. Dezember 2026</small></p>
+  <p class="muted"><small>Stand: 27. Dezember 2026</small></p>
 
   <section class="card note">
     <h2 style="margin:0">Kurz gesagt</h2>
@@ -49,8 +49,8 @@
     <h2>3a. Wetter, Regenradar und UV-Index</h2>
     <p>Für die Wetteranzeige ruft dein Gerät die Werte direkt bei der GeoSphere Austria ab (Bundesanstalt für Geologie, Geophysik, Klimatologie und Meteorologie, Hohe Warte 38, 1190 Wien). Übertragen werden die Koordinaten des gewählten Ortes (auf 0,01 Grad, rund 1 km, gerundet), die Nummer der nächsten Messstation und technisch notwendige Verbindungsdaten wie deine IP-Adresse. Der genaue Standort wird nur verwendet, wenn du ihn einschaltest (siehe Punkt 4). GeoSphere Austria ist für die Verarbeitung auf ihren Servern selbst verantwortlich.</p>
     <p>Die Vorhersage für die späteren Tage lädt dein Gerät von unserem Server bei Supabase (siehe Punkt 3). Übertragen werden der gewählte Ort aus unserer Liste und Verbindungsdaten wie deine IP-Adresse. Unser Server holt die Werte beim Deutschen Wetterdienst. Dein Gerät fragt dort nicht an. Der Dienst bekommt deshalb keine Daten von dir.</p>
-    <p>Öffnest du die Ansicht „Eisbad“, lädt dein Gerät die Wassertemperaturen in der Nähe ebenfalls von unserem Server bei Supabase. Übertragen werden der gewählte Ort aus unserer Liste und Verbindungsdaten wie deine IP-Adresse. Unser Server holt die Werte beim Schweizer Bundesamt für Umwelt und beim Wasserforschungsinstitut Eawag. Dein Gerät fragt dort nicht an. Deine Angaben zum Bad (geübt oder neu, Wassertemperatur, Dauer) bleiben auf deinem Gerät.</p>
-    <p>Den UV-Index berechnet dein Gerät selbst. Die Karte des Regenradars liegt in der App; ein Kartendienst wird nicht aufgerufen. Wir (MAYOKA) erhalten die Abfragen bei GeoSphere Austria nicht. Die Werte der letzten Orte werden auf deinem Gerät zwischengespeichert, damit weniger Daten geladen werden.</p>
+    <p>Öffnest du die Ansicht „Eisbad“, lädt dein Gerät die Messwerte der Gewässer und die Badeplätze in der Nähe ebenfalls von unserem Server bei Supabase. Übertragen werden der gewählte Ort aus unserer Liste und Verbindungsdaten wie deine IP-Adresse. Unser Server holt die Werte bei öffentlichen Stellen: Land Vorarlberg, Land Tirol, ehyd.gv.at, AGES, Bundesamt für Umwelt (Schweiz), Wasserforschungsinstitut Eawag (Schweiz) und Wasserstraßen- und Schifffahrtsverwaltung (Deutschland). Dein Gerät fragt dort nicht an. Deine Angaben zum Bad (geübt oder neu, Gewässer, Wassertemperatur, Dauer) bleiben auf deinem Gerät.</p>
+    <p>Den UV-Index berechnet dein Gerät selbst. Grenzen, Seen und Orte der Regenkarte liegen in der App. Die Bilder vom Gelände kommen von unserer Website (siehe Punkt 2). Ein fremder Kartendienst wird nicht aufgerufen. Wir (MAYOKA) erhalten die Abfragen bei GeoSphere Austria nicht. Die Werte der letzten Orte werden auf deinem Gerät zwischengespeichert, damit weniger Daten geladen werden.</p>
     <p><b>Rechtsgrundlage:</b> berechtigtes Interesse an der Anzeige des aktuellen Wetters als Teil der App (Art. 6 Abs. 1 lit. f DSGVO).</p>
   </section>
 
@@ -72,6 +72,7 @@
       <li>den gewählten Ort und ob die Standort-Automatik eingeschaltet ist,</li>
       <li>an welchem Tag du einen Partner-Hinweis ausgeblendet hast,</li>
       <li>deine Auswahl im Allergie-Check (z. B. Birke, Gräser) und beim Tagestipp, was dich betrifft (Allergie, Asthma, COPD),</li>
+      <li>deine Angaben im Eisbad (geübt oder neu, Gewässer, Wassertemperatur, Dauer),</li>
       <li>ob die Morgen-Mitteilung eingeschaltet ist und zu welcher Uhrzeit,</li>
       <li>zwischengespeicherte Luft-, Pollen- und Wetterwerte der zuletzt gewählten Orte, die Ortsliste und die Texte der App sowie den zuletzt ermittelten Standort (nur bei eingeschalteter Standortfunktion),</li>
       <li>im Browser: das Programm von Atemwetter selbst (Seite, Gestaltung, Schriften), damit es schneller und auch ohne Internet öffnet,</li>

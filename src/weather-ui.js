@@ -4,6 +4,7 @@
 import { load, onPart, cached, build, outlook, brief, dayText, uvBand, local, station, FULL } from './weather.js';
 import { pic } from './weather-icons.js';
 import { drawChart, hourText } from './weather-chart.js';
+import { scrub } from './scrub.js';
 
 const $ = id => document.getElementById(id);
 const n0 = x => String(Math.round(x) || 0).replace('-', '−'), n1 = x => x.toLocaleString('de-AT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -11,9 +12,11 @@ const deg = x => x == null ? '–' : n0(x) + '°', kmh = x => n0(x * 3.6) + '\u0
 const hm = t => local(t).time;
 const noon = d => new Date(d + 'T12:00:00'), short = d => noon(d).toLocaleDateString('de-AT', { weekday: 'short' }).replace('.', ''), long = d => noon(d).toLocaleDateString('de-AT', { weekday: 'long', day: 'numeric', month: 'long' });
 const mmOf = x => Math.max(1, Math.round(x.mm));
-/** Ein Tag als schmale Spalte zum Antippen: Tag, Symbol, höchste Temperatur, dahinter versetzt der tiefste Wert der Nacht danach. */
-const dayCol = (d, i, last, on) => '<button type="button" data-d="' + d.date + '"' + (on == null ? '' : ' aria-pressed="' + on + '"') + ' aria-label="' + (i ? '' : 'Heute, ') + long(d.date) + ': ' + d.text + ', ' + deg(d.min) + ' bis ' + deg(d.max) + ', ' + (d.sure ? 'etwa ' + mmOf(d) + ' Millimeter' : d.maybe ? d.what + ' möglich, höchstens ' + mmOf(d) + ' Millimeter' : 'trocken') + '">' +
-  '<b>' + (i ? short(d.date) : 'Heute') + '</b><span class="sky">' + pic(d) + '</span><span class="hi">' + deg(d.max) + '</span><span class="lo">' + (last || d.night == null ? '' : deg(d.night)) + '</span></button>';
+/** Ein Tag als schmale Spalte zum Antippen: Tag, Symbol, höchste Temperatur, dahinter versetzt der tiefste Wert der Nacht danach.
+    Der Vorlesetext beginnt mit dem, was zu sehen ist („Mo 6° 1°“): Nur so findet die Sprachsteuerung den Knopf. */
+const dayCol = (d, i, last, on) => { const name = i ? short(d.date) : 'Heute', hi = deg(d.max), lo = last || d.night == null ? '' : deg(d.night);
+  return '<button type="button" data-d="' + d.date + '"' + (on == null ? '' : ' aria-pressed="' + on + '"') + ' aria-label="' + name + ' ' + hi + (lo && ' ' + lo) + ', ' + long(d.date) + ': ' + d.text + ', ' + deg(d.min) + ' bis ' + hi + ', ' + (d.sure ? 'etwa ' + mmOf(d) + ' Millimeter' : d.maybe ? d.what + ' möglich, höchstens ' + mmOf(d) + ' Millimeter' : 'trocken') + '">' +
+    '<b>' + name + '</b> <span class="sky">' + pic(d) + '</span><span class="hi">' + hi + '</span> <span class="lo">' + lo + '</span></button>'; };
 const strip = (D, on) => D.map((d, i) => dayCol(d, i, i === D.length - 1, on && i === on.i)).join('');
 
 /** @param ctx { place(): gewählter Ort, go(Ansicht): Ansicht öffnen, onAir(): Luftaustausch neu zeichnen } */
@@ -56,7 +59,7 @@ export function initWeather({ place, go, onAir }){
       const s = station(p);
       $('wx-src').textContent = now.st ? 'Gemessen um ' + hm(now.t) + ' Uhr, Station ' + now.st : !s ? 'Berechnet, keine Messstation in der Nähe'
         : 'Berechnet. ' + (busy ? 'Messwerte werden geladen …' : 'Die Station ' + s.name + ' liefert gerade keine Werte.');
-      $('wx-more').textContent = [now.wind != null && 'Wind ' + kmh(now.wind), now.gust != null && 'Böen bis ' + kmh(now.gust), now.rh != null && 'Luftfeuchte ' + n0(now.rh) + ' %', now.rr > 0 && 'Regen ' + n1(now.rr) + ' mm in 10 Minuten'].filter(Boolean).join('\u00a0· ');
+      $('wx-more').textContent = [now.wind != null && 'Wind ' + kmh(now.wind), now.gust != null && 'Böen bis ' + kmh(now.gust), now.rh != null && 'Luftfeuchte\u00a0' + n0(now.rh) + '\u00a0%', now.rr > 0 && (now.type === 'rain' ? 'Regen ' : 'Niederschlag ') + n1(now.rr) + ' mm in 10 Minuten'].filter(Boolean).join('\u00a0· ');
     }
     const st = $('wx-status'), none = !now && w.outFc;
     st.className = failed && !now ? 'status err' : 'status';
@@ -103,9 +106,15 @@ export function initWeather({ place, go, onAir }){
     $('wx-uv-t').textContent = u.max >= 3 && u.rest < 3 ? 'Heute ist kein Schutz mehr nötig.' : b.text + time;
     $('wx-uv-m').textContent = 'Morgen: höchstens ' + u.tomorrow + ' (' + uvBand(u.tomorrow).name + ').';
     const h = u.hours.filter(x => x.hour >= 5 && x.hour <= 20), top = Math.max(6, u.max);
-    $('wx-uv-bars').innerHTML = '<span class="wx-lim" style="bottom:' + 3 / top * 100 + '%"></span>' + h.map(x => '<span class="wx-b" title="' + x.hour + ' bis ' + (x.hour + 1) + ' Uhr: UV-Index ' + n1(x.uv) + '"><i class="' + (Math.round(x.uv) >= 3 ? 'hi' : '') + '" style="height:' + Math.min(100, x.uv / top * 100) + '%"></i></span>').join('');
-    $('wx-uv-bars').setAttribute('aria-label', 'UV-Index je Stunde: ' + h.filter(x => x.uv >= 0.5).map(x => x.hour + ' Uhr ' + Math.round(x.uv)).join(', '));
+    $('wx-uv-bars').innerHTML = '<span class="wx-lim" style="bottom:' + 3 / top * 100 + '%"></span>' + h.map(x => '<span class="wx-b"><i class="' + (Math.round(x.uv) >= 3 ? 'hi' : '') + '" style="height:' + Math.min(100, x.uv / top * 100) + '%"></i></span>').join('');
     $('wx-uv-x').innerHTML = h.map(x => '<span>' + (x.hour % 3 ? '' : x.hour) + '</span>').join('');
+    U = h; markUv(null);
+  }
+  /** Eine Stunde der UV-Balken zeigen, ohne Auswahl die stärkste. */
+  let U = [];
+  function markUv(k){
+    const box = $('wx-uv-bars'), x = k == null ? U.reduce((a, b) => b.uv > a.uv ? b : a) : U[k], text = (k == null ? 'Am stärksten: ' : '') + x.hour + ' bis ' + (x.hour + 1) + '\u00a0Uhr, UV-Index ' + n1(x.uv) + (k == null ? '' : ', ' + uvBand(Math.round(x.uv)).name);
+    box.dataset.k = k == null ? '' : k; box.querySelectorAll('.wx-b').forEach((b, i) => b.classList.toggle('sel', i === k)); $('wx-uv-r').textContent = text; box.setAttribute('aria-valuenow', U.indexOf(x)); box.setAttribute('aria-valuetext', text);
   }
 
   /* ---- Regenkarte ---- */
@@ -114,7 +123,7 @@ export function initWeather({ place, go, onAir }){
     const st = $('wx-map-s'), go = $('wx-map-go');
     if(!map){
       st.hidden = false; st.className = 'status'; st.textContent = 'Die Regenkarte wird geladen …'; go.hidden = true;
-      try { const m = await import('./radar-ui.js'); map = map || m.initRadar({ place, key: keyOf, isOpen: () => open }); }
+      try { const m = await import('./radar-ui.js'); map = map || m.initRadar({ place, key: keyOf, isOpen: () => open, type: t => (w && w.hours.find(h => t >= h.t && t < h.t + 3600000) || {}).type }); }
       catch(e){                                          // nach einer neuen Version auf der Website fehlt der alte Programmteil: Da hilft nur Neuladen
         console.warn('Regenkarte nicht erreichbar', e); st.className = 'status err'; st.textContent = 'Die Regenkarte kann gerade nicht geladen werden.'; go.hidden = false; go.textContent = 'Seite neu laden'; return;
       }
@@ -130,12 +139,8 @@ export function initWeather({ place, go, onAir }){
   $('wx-dlist').addEventListener('click', e => { if(!choose(e)) return; drawDays(false); $('wx-dlist').querySelector('[data-d="' + pick + '"]').focus({ preventScroll: true }); });
   for(const id of ['wx-prev', 'wx-next']) $(id).addEventListener('click', e => { if(choose(e)) drawDays(false); });
   wide.addEventListener('change', () => { if(open && w) drawDays(false); });
-  // Grafik: Finger oder Maus zeigt die Werte einer Stunde, Pfeiltasten gehen Stunde für Stunde. Senkrecht wischen scrollt die Seite wie gewohnt.
-  const box = $('wx-ch'), spot = e => { const r = box.getBoundingClientRect(), n = Math.min(24, S.length - 1); if(n > 2) mark(Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / r.width * n)))); };
-  box.addEventListener('click', spot);
-  box.addEventListener('pointermove', e => { if(e.pointerType === 'mouse' || e.buttons) spot(e); });
-  box.addEventListener('pointerleave', e => { if(e.pointerType === 'mouse') mark(null); });
-  box.addEventListener('keydown', e => { const n = Math.min(24, S.length - 1), k = +box.dataset.k, to = { ArrowRight: box.dataset.k ? k + 1 : 0, ArrowUp: box.dataset.k ? k + 1 : 0, ArrowLeft: k - 1, ArrowDown: k - 1, Home: 0, End: n - 1 }[e.key]; if(to == null || n < 3) return; e.preventDefault(); mark(Math.max(0, Math.min(n - 1, to))); });
+  scrub($('wx-ch'), () => S.length > 3 ? Math.min(24, S.length - 1) : 0, mark);
+  scrub($('wx-uv-bars'), () => U.length, markUv);
   // Karte (rund 480 KB) erst laden, wenn wirklich ein Stück davon zu sehen ist. Im Datensparmodus des Handys nur auf Knopfdruck.
   const save = navigator.connection && navigator.connection.saveData;
   if(save || !('IntersectionObserver' in window)) $('wx-map-go').hidden = false;

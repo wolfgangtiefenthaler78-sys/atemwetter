@@ -15,7 +15,10 @@ Persönlicher Tagestipp, Wetterkarte mit fünf Tagen, Partner-Box), Wetter (jetz
 | Oberfläche (Markup) | `index.html` |
 | Gestaltung (Farb-Tokens, Hell/Dunkel), Schriften | `src/styles.css`, `src/fonts.css` |
 | Einstieg: Daten laden, Oberfläche starten, Service Worker anmelden | `src/main.js` |
-| Logik der Oberfläche | `src/app.js` (`startApp(D, native)`); zeichnet nur die sichtbare Ansicht (`paint()`), andere erst beim Öffnen |
+| Logik der Oberfläche | `src/app.js` (`startApp(D, native)`); zeichnet nur die sichtbare Ansicht (`paint()`), andere erst beim Öffnen. `put(id, html)` schreibt nur, wenn sich der Inhalt geändert hat; `play(box)` startet die kurze Bewegung |
+| Ansicht „Allergie“ | `src/allergy-ui.js` (`initAllergy()`; eigener Programmteil, lädt erst beim Öffnen) |
+| Kurve „Luftqualität im Tagesverlauf“ | `src/air-chart.js` (Bild), `renderCourse()` und `markCourse()` in `src/app.js` |
+| Grafiken zum Antippen (Luftqualität, Wetter, UV-Index) | `src/scrub.js`: Finger, Maus und Pfeiltasten, für alle drei gleich. Senkrecht wischen scrollt die Seite |
 | Datenzugriff für Besucher: Abruf per REST ohne Zusatzbibliothek, nur der gewählte Ort (rund 2 KB), Speicher auf dem Gerät (`aw-cache-v2`) | `src/data.js`, Abfragen in `src/queries.js`. Beim ersten Besuch startet schon die Seite dieselben Abfragen (`PRE` in `vite.config.js`), `data.js` übernimmt sie |
 | Verwaltung (Login, Speichern, Partner-Codes) | `src/admin.js`, `src/admin.html`; eigener Programmteil mit `supabase-js`, lädt nur dort. Die Apps öffnen dafür die Website (`#verwalten`) |
 | Live-Daten für den genauen Standort und als Ersatz, wenn die Datenbank fehlt | `src/live.js`; Abruf mit Bremse (höchstens 4 pro Sekunde, für Luft, Wetter und Karte gemeinsam) in `src/geo.js` (Kopie in `supabase/functions/daily-air/`). GeoSphere antwortet zeitweise erst nach 10–40 s: Nach 3 s ohne Antwort fragt `getData()` dasselbe ein zweites Mal, die schnellere Antwort gilt |
@@ -25,10 +28,12 @@ Persönlicher Tagestipp, Wetterkarte mit fünf Tagen, Partner-Box), Wetter (jetz
 | Beste Zeit zum Lüften (Zeile auf der Karte „Wind und Luft“, aufklappbar) | `src/airing.js` (`airing()` rechnet, `airingLine()`/`airingWhy()` schreiben die Sätze), gezeichnet in `renderAir()`/`renderMore()` in `src/app.js` |
 | Messstationen (Nummer, Name, Lage) | `src/stations.js` |
 | Atemübungen | `src/breath.js` (Gruppen, Anleitung, Takt, Studien mit DOI; `plan()` rechnet ganze Runden), `src/breath-ui.js` (Auswahl, Kreis, Zeitgeber, Einschlaf-Modus; eigener Programmteil, lädt erst beim Öffnen von „Atmen“). Die Zeilen „Übungen für dich“ unter COPD, Asthma und Allergie stehen fest in `index.html` (`.go-row` mit `data-ex`), ein Test vergleicht sie mit `breath.js` |
-| Eisbad | `src/ice.js` (Richtwerte `limit()`, Phasen `stage()`, beste Zeit `fit()`, alle Texte mit Studienart und DOI; ohne Bildschirmzugriff), `src/ice-ui.js` (Markup der ganzen Ansicht, Zeitgeber mit Tönen; eigener Programmteil, lädt erst beim Öffnen). Beide Programmteile, Übungen und Eisbad, speichert der Service Worker für den Start ohne Internet |
-| Wassertemperaturen (Eisbad) | Edge Function `supabase/functions/water` (`water.js` = Auswahl und Rechnung), Abruf `…/functions/v1/water?ort=dornbirn`, ohne Tabelle und ohne Zeitgeber; App: `waterTemps()` in `src/data.js`, nur beim Öffnen von „Eisbad“, höchstens alle 30 min |
+| Eisbad | `src/ice.js` (Richtwerte `limit()`, Phasen `stage()`, beste Zeit `fit()`, alle Texte mit Studienart und DOI; ohne Bildschirmzugriff), `src/ice-ui.js` (Markup der ganzen Ansicht, Zeitgeber mit Tönen; eigener Programmteil, lädt erst beim Öffnen). Die drei Programmteile Allergie, Übungen und Eisbad speichert der Service Worker für den Start ohne Internet (Liste in `scripts/postbuild.mjs`) |
+| Gewässer in der Nähe (Eisbad): Temperatur, Wassermenge, Strömung, Badeplätze | Edge Function `supabase/functions/water` (`water.js` = Auswahl und Rechnung, `index.ts` = Abruf der Quellen mit Zwischenspeicher je Quelle; fällt eine aus, gelten die anderen), Abruf `…/functions/v1/water?ort=dornbirn`, ohne Tabelle und ohne Zeitgeber. Antwort: `near` (Gewässer), `bath` (Badeplätze), dazu `rows` und `lake` für Apps bis 2.0.28. App: `waterTemps()` in `src/data.js`, nur beim Öffnen von „Eisbad“, höchstens alle 30 min |
+| Angaben zu Asthma, COPD und Allergie | eine einzige Stelle: `setCare()` in `src/app.js` (Merker `profile`, Häkchen und Knöpfe mit `data-care`). Wer irgendwo etwas ändert, ändert es überall. Texte dazu im Eisbad: `CARE` und `CARE_FACTS` in `src/ice.js` |
 | Ansicht „Wetter“ (`drawDays`: Verlauf, Tage, Satz) und Wetterkarte auf „Heute“ | `src/weather-ui.js`, Grafik `src/weather-chart.js`, eigene Symbole `src/weather-icons.js` |
-| Regenradar-Karte (eigener Programmteil, wird erst geladen, wenn sie ins Bild kommt) | `src/radar.js` (Abruf, NetCDF mit `jsfive`, Zeichnen), `src/radar-ui.js` (Bedienung, Hinweise), `src/map-zoom.js` (Ausschnitt: Knöpfe, Finger, Maus, Tasten) |
+| Regenradar-Karte (eigener Programmteil, wird erst geladen, wenn sie ins Bild kommt) | `src/radar.js` (Abruf, NetCDF mit `jsfive`, `smooth()` = Regenbild, `rainAt()`/`rainText()` = Regen an einer Stelle in Worten, Zeichnen), `src/radar-ui.js` (Bedienung, Zeitbalken mit dem Regen am eigenen Ort, Antippen der Karte, Hinweise), `src/map-zoom.js` (Ausschnitt: Knöpfe, Finger, Maus, Tasten) |
+| Berge und Täler unter der Regenkarte | `src/relief.js`, Bilder `public/assets/berge1/` (132 Stück, zusammen 358 KB; geladen wird nur, was zu sehen ist, für Dornbirn 25 KB, danach vom Gerät), erzeugt mit `scripts/make_relief.py` aus Höhendaten (Copernicus DEM GLO-90). Die Apps holen sie von der Website. Bei Änderungen die Nummer im Ordnernamen erhöhen (`relief.js`, `sw.js`, Skript) |
 | Umrisse und Städte der Karte (kein Kartendienst) | `src/map.js`, erzeugt von `scripts/make_map.mjs` aus OpenStreetMap (Grenzen, Seen; ODbL) und GeoNames (Städte, CC BY 4.0). Beide Quellen stehen unter der Karte und im Impressum |
 | Android- und iPhone-Zusatz (Standort, Teilen, Selbst-Update) | `src/native.js`. Selbst-Update: sieht beim Öffnen und bei jeder Rückkehr (höchstens alle 6 h) in `version.json` nach, lädt `app.html`, vergleicht die Kennung der geladenen Datei und startet sie ab dem nächsten Öffnen oder über „Jetzt neu laden“. Im Fußbereich: Versionsnummer und Knopf „Nach Update suchen“, der immer eine Antwort gibt |
 | Versionsnummer | `scripts/version.mjs`: **eine** Nummer für Website, Android und iPhone (`2.0.x`). Sie zählt von selbst weiter, wenn sich am Programm etwas ändert, darum brauchen alle Bau-Workflows den ganzen Verlauf (`fetch-depth: 0`). Nach einem Selbst-Update steht in den Handy-Einstellungen weiter die Nummer der installierten App-Datei; es zählt die Nummer in der App |
@@ -106,6 +111,8 @@ das Logo erscheint nur, wenn der Partnername „MAYOKA“ enthält.
 **Farbe sparsam** (Wunsch von Wolfgang, „zu bunt“): Partner-Elemente sichtbar nur in Orange (kein Orange-Blau-Streifen, neutraler Hintergrund).
 Ampelfarben nur, wo sie etwas aussagen: auf der Skala nur die heutige Stufe kräftig, die anderen blass; farbige Randstreifen nur bei Warnung (rot).
 Ausnahme Wetter, nach dem Vorbild search.ch: himmelblaues Feld, gelbe Sonne, weiße Wolken, blauer Regen, rote Temperaturlinie (Tokens `--sky`, `--sun`, `--cloud`, `--drop`, `--temp`). Sonst nirgends verwenden.
+**Regenradar darf bunt sein** (Wunsch von Wolfgang, 27.12.2026: „noch mehr farbe in das Regenradar“): farbiges Gelände, Seen mit Ufer, sechs kräftige Regenstufen (Tokens `--rain1..6`, `--land`, `--lake`, `--shore`, `--border`, `--night`).
+Die sechs Farben sind auch bei Rot-Grün-Schwäche klar zu unterscheiden, hell und dunkel; ein Test rechnet das nach. Neue Farben nur, wenn er besteht.
 
 **Der eigene Ort fällt auf** (Wunsch von Wolfgang): Standort oder gewählter Ort steht oben, in der Ortsliste und auf der Regenkarte als dasselbe Schild in umgekehrten Farben
 (`--ink` als Fläche, `--surface` als Schrift); sonst sieht nichts so aus. Auf der Karte liegt das runde Fenster im Schild genau am Ort und zeigt, ob es dort regnet.
@@ -122,6 +129,14 @@ Verweise auf eine Übung oder eine andere Ansicht sind ganze Zeilen (`.go-row`),
 **Kopf klein halten** (Wunsch von Wolfgang): Name und Ort in einer Zeile, darunter die sieben Ansichten. Am Handy beginnt der Inhalt bei rund 140 px (früher 240).
 Kein Schieber: Er würde Ansichten verstecken. Beim Laden halten Platzhalter (`.wait`) die Höhe frei, damit nichts springt.
 
+**Leiste bleibt oben** (am Handy): Beim Scrollen bleiben die sieben Ansichten oben stehen (Klasse `stick`, setzt `app.js`). Nicht im Querformat, nicht bei zwei Reihen (große Schrift) und nicht, solange ein Eisbad läuft.
+
+**Bewegung kurz und genau einmal** (Wunsch von Wolfgang: modern, mit Animationen und Interaktivität): Beim Öffnen einer Ansicht, beim Aufklappen und beim Wechseln des Tages, höchstens 0,8 Sekunden (Klasse `play`, Regeln unter „Bewegung“ in `styles.css`).
+Beim Auffrischen der Werte bewegt sich nichts. Wer am Handy „Bewegung reduzieren“ eingestellt hat, sieht keine Bewegung (`calm()`). Kein Zeitgeber, keine Schleife.
+Bewegt werden Verschiebung, Größe und Deckkraft; das erledigt der Grafikteil. Farben, `clip-path` und einzelne Teile in einem SVG kosten ein Vielfaches: nur je einmal in einer Ansicht. Darum bewegen sich Sonne und Tropfen nur im großen Symbol für „jetzt“.
+
+**Schriftgröße folgt dem Handy:** alle Größen in `rem`, auch auf den Seiten in `public/`.
+
 **Stromsparen ist Grundbedingung** (Vorgabe von Wolfgang, 27.12.2026: „darf nicht zum Energieräuber werden“, gilt für jede künftige Änderung): Vor jeder Veröffentlichung prüfen, ob etwas Neues unnötig rechnet, lädt oder sich bewegt; Zweifel → weglassen.
 - Keine Dauer-Zeitgeber oder Animationen außerhalb der Atemübung und des laufenden Eisbads (ein Schritt je Sekunde, gemessen unter 0,3 % Rechenzeit). Einzige Ausnahme, weil alle Werte immer aktuell sein sollen: Solange die App zu sehen ist, sieht sie einmal je Viertelstunde nach neuen Werten (`watch()` in `src/app.js`).
   Der Wecker ruht im Hintergrund, während einer Übung und im Datensparmodus des Handys. Live-Verbindungen nur, solange die App sichtbar ist (derzeit keine).
@@ -129,7 +144,7 @@ Kein Schieber: Er würde Ansichten verstecken. Beim Laden halten Platzhalter (`.
 - Nur laden, was veraltet ist, und mehrere Abfragen in einem Moment bündeln (jedes Aufwachen des Funkteils kostet mehr als ein paar KB). Orte und Partner-Texte bei offener App höchstens stündlich.
 - Standort automatisch nur sparsam (WLAN/Mobilfunk, bis 2 h alt), GPS nur auf Knopfdruck. Mitteilungen in den Apps plant das Handy selbst, dafür läuft nichts im Hintergrund.
 - Bildschirm-Sperre (`wakeLock`) und Ton nur während der Übung oder des Eisbads; beides endet von selbst und beim Wechsel der Ansicht. Einschlaf-Atmung (10 Minuten): schwarzer Bildschirm ohne Zahlen und ohne Sekunden-Zeitgeber, am Ende gibt sie die Sperre frei und das Handy schaltet sich ab.
-- Richtwerte, gemessen am 27.12.2026: in Ruhe 0 Abfragen und unter 0,1 % Rechenzeit; eine Stunde offen rund 25 KB. Der Test „Website, Stromsparen“ in `tests/browser.test.mjs` sichert das ab.
+- Richtwerte, gemessen am 27.12.2026: in Ruhe 0 Abfragen und unter 0,1 % Rechenzeit; eine Stunde offen rund 25 KB; eine Ansicht öffnen rund 20 ms Rechenzeit, „Heute“ und „Wetter“ mit ihren Bewegungen höchstens 75 ms. Der Test „Website, Stromsparen“ in `tests/browser.test.mjs` sichert das ab.
 
 ## Inhaltliche Regeln
 - **Einfache Sprache** für alle Texte, die Nutzer sehen – auch automatische (Tagestipp, Tipp der Woche, Mitteilungen, Hinweise):
@@ -147,7 +162,7 @@ Kein Schieber: Er würde Ansichten verstecken. Beim Laden halten Platzhalter (`.
 - Medizinische Texte: PubMed-Quellen mit DOI-Link, Evidenzstufe nennen (RCT, Metaanalyse, Beobachtungsstudie …),
   Nullbefunde erwähnen, Herstellerangaben von unabhängigen Belegen trennen, aktuellen Forschungsstand prüfen.
 - Standort nur nach ausdrücklicher Freischaltung per Häkchen; bleibt auf dem Gerät.
-- Quellenangaben Pflicht: GeoSphere Austria (CC BY 4.0), Copernicus CAMS, Deutscher Wetterdienst (CC BY 4.0, Zusatz „verändert“), Bundesamt für Umwelt BAFU (Schweiz) und Eawag, Alplakes (CC BY 4.0) für Wassertemperaturen.
+- Quellenangaben Pflicht: GeoSphere Austria (CC BY 4.0), Copernicus CAMS, Deutscher Wetterdienst (CC BY 4.0, Zusatz „verändert“), für Gewässer Land Vorarlberg, Land Tirol, ehyd.gv.at (alle CC BY 4.0), Bundesamt für Umwelt BAFU (Schweiz), pegelonline.wsv.de und Eawag, Alplakes (CC BY 4.0), für Badeplätze AGES (CC BY 3.0 AT), für das Gelände Copernicus WorldDEM-90 (Wortlaut im Impressum ist vorgeschrieben).
 - Quelle für die späteren Tage, Vergleich vom 27.12.2026: Deutscher Wetterdienst gewählt. Er rechnet stündlich, 129 von 131 Orten haben einen Punkt in 20 km, gewerblich erlaubt, keine Anmeldung.
   Rheintal, 94 Tage gegen Messwerte, 3 Tage voraus: Modell des DWD (ICON) im Schnitt 1,4° daneben, Europäisches Modell (Basis von MET Norway) 1,8°. MOSMIX selbst ist nicht geprüft, davon gibt es kein Archiv.
   MeteoSchweiz ist gut, deckt aber nur Schweiz und Liechtenstein ab. MET Norway gab für Dornbirn Tiefstwerte von −11°, wo alle anderen um 0° lagen. Open-Meteo ist gewerblich kostenpflichtig.
@@ -160,7 +175,8 @@ Kein Schieber: Er würde Ansichten verstecken. Beim Laden halten Platzhalter (`.
   Vergrößern (bis 24 km) braucht keine neuen Daten. Erst wer verkleinert oder über den Rand schiebt, lädt den Umkreis von 300 km nach: Radar 250–650 KB in voller Schärfe,
   Vorhersage als 17 × 17 Punkte alle 19 km (150 KB; volles Raster wären bis 2,5 MB, das Bild ist zu rund 90 % gleich). Rund um den Ort bleiben die genauen Werte. Ein Finger scrollt die Seite;
   erst nach dem Vergrößern oder Verkleinern verschiebt er die Karte. „Mein Ort“ stellt zurück.
-  Regen: bis 3 h Radar, danach Ensemble. Farbe = Menge (`--rain1..5`, 0,1/0,5/2/5/15 mm pro Stunde), voll = über 50 %, gestreift = 10–50 %.
+  Regen: bis 3 h Radar, danach Ensemble. Farbe = Menge (`STEPS`: ab 0,1/0,5 leicht, ab 2,5/5 mäßig, ab 10/25 mm pro Stunde stark; Einteilung des Deutschen Wetterdienstes), voll = über 50 %, gestreift = 10–50 %.
+  `smooth()` mischt zuerst die Regenmenge zwischen den Nachbarfeldern und färbt dann ein: In der Mitte jedes Feldes steht genau der Wert der Daten, die Ränder sind rund.
   Wunsch von Wolfgang: Vorhersage so aufgebaut wie bei search.ch/meteo (Vorbild nur für den Aufbau, Symbole und Farben sind eigene): oben der Verlauf des gewählten Tages, darunter die Tage zum Antippen, dann das Wichtigste in Worten.
   Verlauf (`src/weather-chart.js`): Symbol alle 4 Stunden, Temperatur als Linie mit wenigen Zahlen, Regen je Stunde: dunkel = erwartet (über 50 %), hell = möglich. Heute die nächsten 24 Stunden. Antippen oder Pfeiltasten zeigen die Werte einer Stunde.
   Kleine Zahl zwischen zwei Tagen = tiefster Wert der Nacht dazwischen. Tropfen im Symbol: nach der Regenmenge (1 bis 3).
@@ -176,7 +192,12 @@ Kein Schieber: Er würde Ansichten verstecken. Beim Laden halten Platzhalter (`.
   Tabelle nur mit Tageswerten (Arten ohne Pollen gemeinsam in einer Zeile), Kalender-Arten darunter mit einer Angabe je Art. Im Blüh-Kalender steht oben, was im gewählten Monat fliegt, der Rest ist zugeklappt. Aufklapp-Zeilen: Klasse `.fold`.
 - Atemübungen: Aufgenommen wird nur, was in Studien untersucht ist, mit ehrlichem Etikett (auch „Erfahrungsbericht“ beim Summen). Bei Asthma und COPD kein Luftanhalten, außer beim Schleim lösen (kurz, mit Warnhinweis).
   Vorgewählt ist die Übung, die zu den Angaben beim Tagestipp passt (`exerciseFor()` in `src/tips.js`). Eine Übung endet immer nach einer ganzen Runde.
-- Beste Zeit zum Lüften: Jede Stunde von 6 bis 22 Uhr bekommt Minuspunkte für belastete Luft, Pollen (gewählte Arten, sonst alle fünf), Regen, Kälte unter 12°, Hitze über 23° und Sturm (Böen ab 60 km/h).
+  Die ruhigste Stunde für Pollen rechnet eine Stelle (`calmHour()` in `src/tips.js`): im Tagestipp für die stärkste Art, unter „Allergie“ für alle gewählten Arten zusammen. Schimmelpilze blühen nicht: `peakName()` in `src/pollen.js` schreibt dort „Hauptsaison“.
+- Rat zur Bewegung: Bei guter Luft rät die App nur dann zu Bewegung im Freien, wenn das Wetter passt (`outdoors()` in `src/tips.js`). Bei Böen ab 60 km/h (`STORM`) heißt es „lieber drinnen“, ab 30° (`HEAT`) „wenn es kühler ist“ (beide in `src/weather.js`, gleiche Grenze wie beim Lüften).
+- Bei COPD und Asthma: Fehlt ein Wert, steht „Ein Wert fehlt, sonst nichts zu beachten“, nie „alles gut“.
+- Bewölkung (`sunShare()` in `src/weather.js`): rechnet mit der Sonnenstrahlung. Steht die Sonne tief (unter 60 W/m² bei klarem Himmel), sagt das Verhältnis nichts aus; dann gilt die Nachbarstunde.
+  Anlass: An 40 Orten zeigte die App am 27.12.2026 in der Hälfte der ganz bedeckten Stunden knapp nach Sonnenaufgang und vor Sonnenuntergang „sonnig“ oder „klar“.
+- Beste Zeit zum Lüften steht nur an einer Stelle („Heute“), andere Ansichten verweisen dorthin. Jede Stunde von 6 bis 22 Uhr bekommt Minuspunkte für belastete Luft, Pollen (gewählte Arten, sonst alle fünf), Regen, Kälte unter 12°, Hitze über 23° und Sturm (Böen ab 60 km/h).
   Die zwei Stunden mit den wenigsten Punkten gelten, gleich gute Nachbarstunden kommen dazu (höchstens vier). Ist es jetzt fast so gut, steht „jetzt bis …“. Ab 21 Uhr gilt der nächste Tag.
   Passt keine Stunde, steht „Heute nur kurz lüften“ mit dem Grund. Die Gewichte sind Erfahrungswerte, keine Studie. Fehlt ein Wert, zählt die Stunde nicht mit.
   Bei trüber Luft im Tal zählen die Stunden vor 11 Uhr schlechter, damit es zum Satz „besser zu Mittag ins Freie“ passt. Solange die Vorhersage von GeoSphere lädt, steht „Beste Lüftungszeit wird geladen …“; ohne Werte „Genaue Werte“.
@@ -184,8 +205,11 @@ Kein Schieber: Er würde Ansichten verstecken. Beim Laden halten Platzhalter (`.
 - UV-Index: rechnet das Gerät selbst (Sonnenstand, übliche Ozonmenge, Seehöhe, vorhergesagte Sonnenstrahlung), weil GeoSphere keinen liefert und Open-Meteo nur nicht gewerblich
   kostenlos ist. Bei klarem Himmel gegen ein Jahr Copernicus-Werte geprüft: im Monatsmittel höchstens 0,8 daneben (Februar bis Mai eher zu hoch, sonst unter 0,5). Immer als berechnet kennzeichnen.
 - Eisbad: Wunsch von Wolfgang: sehr einfache Übersicht, in die Tiefe nur durch Antippen, nur gemessene Daten und Fakten aus wissenschaftlichen Datenbanken. Sichtbar sind Urteil zum Wetter, „Dein Bad“ und Sicherheit, alles andere ist zugeklappt.
-  Nutzen immer mit „vielleicht“, „nicht belegt“ oder „nicht untersucht“ überschreiben. Eine beste Dauer ist nicht bekannt; die Höchstdauer in `limit()` ist Vorsicht, keine Studie. Bei Asthma und COPD im Profil steht der Hinweis auf die Praxis sichtbar oben.
+  Nutzen immer mit „vielleicht“, „nicht belegt“ oder „nicht untersucht“ überschreiben. Eine beste Dauer ist nicht bekannt; die Höchstdauer in `limit()` ist Vorsicht, keine Studie. Bei Asthma, COPD und Allergie (auch Kälte-Allergie) steht der Hinweis auf die Praxis sichtbar oben.
   Das Urteil nimmt nur Stunden, die ganz vor Sonnenuntergang liegen. „Nur kurz“ bei Wind ab 40 km/h, gefühlt unter −5°, Regen oder belasteter Luft; „besser nicht“ ab 60 km/h oder gefühlt unter −15°.
-  Wassertemperaturen: **gemessen** nur in der Schweiz und in Liechtenstein (BAFU, 84 Flussstationen, alle 10 min, bis 40 km, höchstens 3 h alt). Der **Bodensee** ist **berechnet** (Eawag) und heißt überall so, nur Oktober bis Februar:
-  Gegen die Messwerte von Bregenz (2025, 365 Tage) lag er in diesen Monaten höchstens 1,1° daneben, im April aber über 4°. 72 von 131 Orten haben weder das eine noch das andere (etwa Wien, Innsbruck), dort steht „Bitte messen“.
-  Der amtliche Wert von Bregenz (vowis.vorarlberg.at) ist nur verlinkt: Das Nutzungsrecht ist nicht geklärt, und der Fühler zeigte am 27.12.2026 12,2°. Die Seiten `hydrodaten.admin.ch` und `gkd.bayern.de` lehnen automatische Abfragen ab. Vorgabe beim Einstellen: abgerundet, im Zweifel kälter.
+  Gewässer: Sichtbar sind höchstens drei Zeilen mit dem Nötigsten (Name, Temperatur, Entfernung), der Rest ist zugeklappt. **Gemessen** wird in der Schweiz und in Liechtenstein (BAFU), in Vorarlberg samt Bodensee in Bregenz, in Tirol und an deutschen Wasserstraßen:
+  92 von 131 Orten haben eine gemessene Temperatur in der Nähe (bis 40 km, höchstens 3 h alt). Das übrige Österreich hat Wassermenge und amtliche Einstufung, aber keine Temperatur; dort steht „Bitte messen“.
+  Strömung in m/s misst fast niemand; darum steht die Wassermenge samt Einstufung („mehr Wasser als üblich“) da. Am Alten Rhein misst keine Stelle laufend: Er steht bei den Badeplätzen (AGES: Wasserqualität, Temperatur nur in der Badesaison).
+  Bodensee: Bregenz hat zwei Fühler (0,5 und 2,5 m). Weichen sie um mehr als 2° ab, gilt der untere (der obere zeigte am 27.12.2026 12,2° statt 6,8°). **Berechnet** (Eawag) ist der See nur noch, wo Bregenz zu weit weg ist oder schweigt, nur Oktober bis Februar, und heißt überall so.
+  Nicht verwenden: Kanton St. Gallen, Kärnten, Salzburg, Bayern GKD, `hydrodaten.admin.ch` (Lizenz ungeklärt oder automatische Abfragen nicht erlaubt). Oberösterreich wäre frei nutzbar, ist aber noch nicht eingebaut.
+  Angaben zu Asthma, COPD und Allergie (Wunsch von Wolfgang): Das Eisbad zeigt nur, was eingeschaltet ist. Ist nichts angegeben, fragt es kurz nach; die Antwort gilt in der ganzen App. Vorgabe beim Einstellen: abgerundet, im Zweifel kälter. Wasser über 20,5° gilt nicht mehr als Eisbad: Dann sagt die App „zu warm“ und schlägt 15° vor.

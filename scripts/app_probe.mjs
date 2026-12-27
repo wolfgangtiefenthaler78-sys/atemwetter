@@ -117,6 +117,21 @@ if(part === 'neu'){
     sh('cmd connectivity airplane-mode disable'); await sleep(9000); b = await toFoot(); if(b) tap(b); await sleep(4000); say('  mit Internet:', await answer(40000)); pic('n2-mit-internet');
     b = find(/^Jetzt neu laden$/); if(b){ tap(b); await sleep(6000); await until(READY, 30000); pic('n2-neu-geladen'); say('  neu geladen, zu sehen:', screen().slice(0, 6).map(n => n.t).join(' · ').slice(0, 200)); }
   });
-  await step('4. Ganz schließen und neu öffnen', async () => { stop(); await sleep(1500); await open(); say('  Hinweis:', hint(find(HINT))); pic('n3-neu-geoeffnet'); });
+  await step('4. Bildschirm und Töne während Eisbad und Atemübung (Abschaltzeit 15 s, nichts wird berührt)', async () => {
+    sh('dumpsys battery unplug; settings put global stay_on_while_plugged_in 0; settings put system screen_off_timeout 15000');
+    const lit = () => /mWakefulness=Awake/.test(sh('dumpsys power')), wake = async () => { sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'); await sleep(1200); }, uid = (/(?:userId|appId)=(\d+)/.exec(sh('dumpsys package ' + P)) || [])[1];
+    const locks = () => sh('dumpsys power').split('\n').filter(l => /SCREEN_(BRIGHT|DIM)|FULL_WAKE/.test(l)).map(l => l.trim().slice(0, 110)).join(' ; ') || 'keine', sound = () => sh('dumpsys audio').split('\n').filter(l => /AudioPlaybackConfiguration/.test(l) && l.includes('u/pid:' + uid)).map(l => (/state:(\w+)/.exec(l) || [])[1]).join(',') || 'keiner';
+    const to = async re => { await wake(); if(!/atemwetter\//.test(front())){ start(); await sleep(5000); } for(let i = 0; i < 12 && !find(re); i++) sh('input swipe 540 700 540 1900 200'); const n = find(re); if(n){ tap(n); await sleep(3500); } return n; };
+    const press = async re => { let n = find(re); for(let i = 0; i < 8 && !(n && n.y > 200 && n.y < 2200); i++){ drag(500); await sleep(500); n = find(re); } if(n) tap(n); return n; };
+    await to(/^Heute$/); await sleep(26000); say('  Gegenprobe ohne Zeitgeber, nach 26 s: Bildschirm', lit() ? 'AN (die Probe taugt so nicht)' : 'aus, wie erwartet');
+    await to(/^Eisbad$/); pic('n4-eisbad'); if(!await press(/^Starten$/)) return say('  „Starten“ nicht gefunden, zu sehen:', screen().map(x => x.t).join(' · ').slice(0, 300));
+    const t0 = Date.now(); await sleep(1500); say('  Eisbad gestartet, Sperren:', locks(), '| Ton:', sound()); await sleep(33500); say('  Eisbad nach 35 s: Bildschirm', lit() ? 'AN' : 'AUS', '| Sperren:', locks(), '| zu sehen:', screen().filter(x => /Gleich|Kälteschock|ruhiger|heraus|^\+?\d+:\d\d$|^\d+$/.test(x.t)).map(x => x.t).join(' · ')); pic('n4-im-bad');
+    let end = null; const heard = new Set(); while(!end && Date.now() - t0 < 240000){ end = find(/^Geh jetzt heraus$/i); if(!lit()){ say('  Bildschirm ging aus nach', Math.round((Date.now() - t0) / 1000), 's'); break; } if(!end) await sleep(300); }
+    for(let i = 0; i < 12; i++){ heard.add(sound()); await sleep(400); } say('  „Geh jetzt heraus“:', end ? 'nach ' + Math.round((Date.now() - t0) / 1000) + ' s' : 'NICHT gesehen', '| Bildschirm', lit() ? 'AN' : 'AUS', '| Ton:', [...heard].join(' / ')); pic('n4-ende');
+    await wake(); await press(/^Ich bin draußen$/); await sleep(1500); say('  danach:', screen().filter(x => /aufwärmen|Im Wasser/i.test(x.t)).map(x => x.t.slice(0, 60)).join(' · '), '| Sperren:', locks()); pic('n4-danach'); await sleep(26000); say('  26 s nach dem Bad: Bildschirm', lit() ? 'AN' : 'aus, wie erwartet');
+    await to(/^Atmen$/); if(await press(/^Starten$/)){ await sleep(35000); say('  Atemübung nach 35 s: Bildschirm', lit() ? 'AN' : 'AUS', '| Sperren:', locks()); await wake(); pic('n4-atmen'); }
+    sh('settings put system screen_off_timeout 600000; dumpsys battery reset');
+  });
+  await step('5. Ganz schließen und neu öffnen', async () => { stop(); await sleep(1500); await open(); say('  Hinweis:', hint(find(HINT))); pic('n3-neu-geoeffnet'); });
 }
 say('fertig');

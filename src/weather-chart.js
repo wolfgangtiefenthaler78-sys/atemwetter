@@ -12,7 +12,7 @@ export function hourText(h){
   return h.hour + ' bis ' + (h.hour + 1) + '\u00a0Uhr: ' + (h.temp == null ? '' : deg(h.temp) + ', ') + (/^(Regen|Schnee)/.test(t) ? t : t[0].toLowerCase() + t.slice(1)) + (sure ? ', ' + mm(h.rain) : wet ? ', bis ' + mm(h.rain) + ' ' + (NAME[h.type] || 'Regen') + ' möglich' : '');
 }
 /** Weicher Linienzug durch alle Punkte (Catmull-Rom als Bézierkurve). */
-function curve(P){
+export function curve(P){
   return P.map((p, i) => { if(!i) return 'M' + p; const a = P[i - 2] || P[i - 1], b = P[i - 1], d = P[i + 1] || p, f = x => x.toFixed(2);
     return 'C' + [b[0] + (p[0] - a[0]) / 6, b[1] + (p[1] - a[1]) / 6, p[0] - (d[0] - b[0]) / 6, p[1] - (d[1] - b[1]) / 6, p[0], p[1]].map(f).join(' '); }).join('');
 }

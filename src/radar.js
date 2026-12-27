@@ -10,12 +10,13 @@ import { File } from 'jsfive';
 import { BORDERS, LAKES, TOWNS } from './map.js';
 import { HUB, getData } from './geo.js';
 import { slot, DRY } from './weather.js';
+import { drawRelief } from './relief.js';
 
 const HOUR = 3600000, ENS = 'ensemble-v2-1h-1km?parameters=tp_p50,tp_p90';
 export const VIEW = 96, WIDE = 300;                      // Kartenbreite in km: normal und größter Ausschnitt
 const NN = VIEW + 2, NF = WIDE + 2, SIDE = 17, GAP = WIDE / (SIDE - 1);          // Raster 1 km mit etwas Rand; im Umkreis 17 × 17 Punkte der Vorhersage
 const NOW = { la1: 45.5, la2: 49.47, lo1: 8.1, lo2: 17.74 }, FC = { la1: 43.01, la2: 51.49, lo1: 5.04, lo2: 22.56 };
-export const STEPS = [DRY, 0.5, 2, 5, 15];               // mm pro Stunde, Untergrenze je Farbstufe
+export const STEPS = [DRY, 0.5, 2.5, 5, 10, 25];         // mm pro Stunde, Untergrenze je Farbstufe. Deutscher Wetterdienst: leicht unter 2,5, mäßig bis 10, stark darüber
 
 /* Österreichische Lambert-Projektion (EPSG:31287), in Kilometern */
 const E = Math.sqrt(2 / 299.1528128 - 1 / 299.1528128 ** 2), rad = d => d * Math.PI / 180;
@@ -108,7 +109,8 @@ function rate(o, j, raw, p50, p90, soon){
 }
 const blank = n => ({ n, mm: new Float32Array(n * n), kind: new Uint8Array(n * n) });
 const rawAt = (now, s, j) => { const a = now && s >= 0 ? now.i[j] : -1, v = a < 0 ? -999 : now.v[s * now.size + a]; return v < -900 ? -1 : Math.max(0, v * now.k); };
-const hourOf = t => Math.ceil(t / HOUR) * HOUR;
+/** Welche Stunde der Vorhersage gilt für diesen Zeitpunkt? −1 = keine. In den ersten Minuten einer Stunde beginnt sie schon mit der nächsten: Dann gilt die erste. */
+const hourOf = t => Math.ceil(t / HOUR) * HOUR, hourIn = (f, t) => !f ? -1 : hourOf(t) < f.t[0] ? 0 : f.t.indexOf(hourOf(t));
 
 function compose(now, ens, center){
   const frames = [], start = Date.now() - 5 * 60000;
@@ -117,8 +119,7 @@ function compose(now, ens, center){
     for(let j = 0; j < o.mm.length; j++){ const b = e < 0 ? -1 : ens.i[j], q = b < 0 ? 0 : e * ens.size + b; rate(o, j, rawAt(now, s, j), b < 0 ? -1 : ens.v[q] * ens.k, b < 0 ? -1 : ens.v90[q] * ens.k, soon); }
     if(o.kind.some(k => k !== 255)) frames.push({ t, live, s, e, o, wet: o.kind.some(k => k === 1 || k === 2) });
   };
-  const eOf = t => ens ? ens.t.indexOf(hourOf(t)) : -1;
-  if(now) now.t.forEach((t, s) => { if(t > start) add(t, true, s, eOf(t)); });
+  if(now) now.t.forEach((t, s) => { if(t > start) add(t, true, s, hourIn(ens, t)); });
   const last = frames.length ? frames[frames.length - 1].t : Date.now();
   if(ens) ens.t.forEach((t, e) => { if(t > last && t <= hourOf(Date.now()) + 11 * HOUR) add(t, false, -1, e); });
   if(!frames.length) throw new Error('keine Zeitschritte');
@@ -127,7 +128,7 @@ function compose(now, ens, center){
 /** Bild des Umkreises, erst wenn man es sieht. Rund um den Ort gelten die genauen Werte, zum Rand hin gehen sie weich in die gröberen über. */
 export function wideFrame(d, i){
   const W = d.wide; if(W.i === i) return W.o;
-  const f = d.frames[i], o = blank(NF), off = (NF - NN) / 2, soon = f.t < Date.now() + HOUR, s = f.live && W.now ? W.now.t.indexOf(f.t) : -1, e = W.ens ? W.ens.t.indexOf(hourOf(f.t)) : -1;
+  const f = d.frames[i], o = blank(NF), off = (NF - NN) / 2, soon = f.t < Date.now() + HOUR, s = f.live && W.now ? W.now.t.indexOf(f.t) : -1, e = hourIn(W.ens, f.t);
   const at = (F, r, c) => { // vier Nachbarpunkte mischen; fehlt einer, fehlt der Wert
     const y = Math.min(SIDE - 1.001, Math.max(0, (r - 0.5) / GAP)), x = Math.min(SIDE - 1.001, Math.max(0, (c - 0.5) / GAP)), r0 = y | 0, c0 = x | 0, u = y - r0, v = x - c0, q = r0 * SIDE + c0, a = F[q], b = F[q + 1], g = F[q + SIDE], h = F[q + SIDE + 1];
     return a < 0 || b < 0 || g < 0 || h < 0 ? -1 : (a * (1 - v) + b * v) * (1 - u) + (g * (1 - v) + h * v) * u; };
@@ -151,17 +152,62 @@ function outline(){
   const line = l => { const p = []; let x = 0, y = 0, a = 1e9, b = 1e9, c = -1e9, e = -1e9; for(let i = 0; i < l.length; i += 2){ x += l[i]; y += l[i + 1]; const q = project(y / 1000, x / 1000); p.push(q); a = Math.min(a, q[0]); b = Math.min(b, q[1]); c = Math.max(c, q[0]); e = Math.max(e, q[1]); } return { p, box: [a, b, c, e] }; };
   return { b: BORDERS.map(line), l: LAKES.map(line), t: TOWNS.split(';').map(s => { const [name, la, lo] = s.split(','); return { name, q: project(la / 1000, lo / 1000) }; }) };
 }
-/** Je Art ein kleines Bild, 1 Punkt = 1 km. Bleibt gemerkt, bis ein anderer Zeitschritt dran ist: So geht Verschieben und Vergrößern flüssig. */
-function pictures(d, i, wide, col){
-  const cls = [1, 2, 3, 4, 5].map(n => col('--rain' + n)), key = [i, wide, cls, col('--line')].join(); if(d.pic && d.pic.key === key) return d.pic;
-  const o = wide ? wideFrame(d, i) : d.frames[i].o, c5 = cls.map(rgb), none = rgb(col('--line'));
-  const make = (want, paint, a) => {
-    const im = new ImageData(o.n, o.n); let used = false;
-    for(let j = 0; j < o.kind.length; j++) if(o.kind[j] === want){ const q = paint(o.mm[j]); im.data[j * 4] = q[0]; im.data[j * 4 + 1] = q[1]; im.data[j * 4 + 2] = q[2]; im.data[j * 4 + 3] = a; used = true; }
-    if(!used) return null; const s = sheet(o.n); s.getContext('2d').putImageData(im, 0, 0); return s;
+/** Farbstufe einer Regenmenge, dazwischen fließend: 1 = erste Farbe, 1,5 = halber Weg zur zweiten … */
+const span = s => (s < 5 ? STEPS[s + 1] : 200) - STEPS[s], level = mm => { let s = 0; while(s < 5 && mm >= STEPS[s + 1]) s++; return s + 1 + Math.min(0.99, Math.max(0, (mm - STEPS[s]) / span(s))); };
+const soft = t => t * (0.6 + t * (1.2 - 0.8 * t));                    // weicher Übergang von Feldmitte zu Feldmitte: Einzelne Felder werden rund statt eckig
+/** Regenbild, S Bildpunkte je km (ungerade). Zuerst wird die Regenmenge zwischen den Nachbarfeldern gemischt, dann eingefärbt:
+    So bleiben die Farben rein (kein Mischton zwischen Gelb und Blau) und die Ränder rund. In der Mitte jedes Feldes steht genau sein Wert.
+    Liefert je Punkt 0 = nichts, 1 bis 6 = Regen wahrscheinlich, 11 bis 16 = Regen möglich, 255 = keine Daten. */
+export function smooth({ n, mm, kind }, S){
+  const N = n * S, out = new Uint8Array(N * N), z = new Float32Array(n * n), m = (S - 1) / 2, W = new Float64Array(S * S * 4);
+  for(let j = 0; j < z.length; j++) if(kind[j] === 1 || kind[j] === 2) z[j] = level(mm[j]);
+  for(let a = 0, i = 0; a < S; a++) for(let b = 0; b < S; b++){ const v = soft(a / S), u = soft(b / S); W[i++] = (1 - v) * (1 - u); W[i++] = (1 - v) * u; W[i++] = v * (1 - u); W[i++] = v * u; }
+  for(let r = -1; r < n; r++) for(let c = -1; c < n; c++){                                                     // Flächen zwischen vier Feldmitten
+    const r0 = Math.max(0, r) * n, r1 = Math.min(n - 1, r + 1) * n, c0 = Math.max(0, c), c1 = Math.min(n - 1, c + 1), k0 = kind[r0 + c0], k1 = kind[r0 + c1], k2 = kind[r1 + c0], k3 = kind[r1 + c1];
+    if(!(k0 | k1 | k2 | k3)) continue;                                                                         // ringsum trocken: der häufigste Fall
+    const z0 = z[r0 + c0], z1 = z[r0 + c1], z2 = z[r1 + c0], z3 = z[r1 + c1], same = k0 === k1 && k0 === k2 && k0 === k3, add = k0 === 1 ? 10 : 0;
+    for(let a = 0, i = 0; a < S; a++) for(let b = 0; b < S; b++, i += 4){
+      const y = r * S + m + a, x = c * S + m + b; if(y < 0 || x < 0 || y >= N || x >= N) continue;
+      const w0 = W[i], w1 = W[i + 1], w2 = W[i + 2], w3 = W[i + 3];
+      if(same){ out[y * N + x] = k0 === 255 ? 255 : add + ((w0 * z0 + w1 * z1 + w2 * z2 + w3 * z3) / (w0 + w1 + w2 + w3) | 0); continue; }
+      let sure = 0, may = 0, none = 0, zs = 0, zm = 0;
+      if(k0 === 2){ sure += w0; zs += w0 * z0; } else if(k0 === 1){ may += w0; zm += w0 * z0; } else if(k0) none += w0;
+      if(k1 === 2){ sure += w1; zs += w1 * z1; } else if(k1 === 1){ may += w1; zm += w1 * z1; } else if(k1) none += w1;
+      if(k2 === 2){ sure += w2; zs += w2 * z2; } else if(k2 === 1){ may += w2; zm += w2 * z2; } else if(k2) none += w2;
+      if(k3 === 2){ sure += w3; zs += w3 * z3; } else if(k3 === 1){ may += w3; zm += w3 * z3; } else if(k3) none += w3;
+      out[y * N + x] = none >= 0.5 ? 255 : sure >= 0.5 ? zs / sure | 0 : sure + may >= 0.5 ? 10 + (may ? zm / may | 0 : zs / sure | 0) : 0;
+    }
+  }
+  return out;
+}
+/** Regen an einer Stelle, dx und dy in km von der Mitte (Osten und Norden positiv). Gleich gemischt wie im Bild.
+    Liefert { kind: 0 trocken, 1 möglich, 2 wahrscheinlich, 255 keine Daten; s: Farbstufe 1 bis 6; mm pro Stunde }. */
+export function rainAt({ n, mm, kind }, dx, dy){
+  const x = n / 2 + dx - 0.5, y = n / 2 - dy - 0.5, c = Math.floor(x), r = Math.floor(y); if(!(x >= -0.5 && y >= -0.5 && x <= n - 0.5 && y <= n - 0.5)) return { kind: 255, s: 0, mm: 0 };
+  const u = soft(x - c), v = soft(y - r), sum = { 0: 0, 1: 0, 2: 0, 255: 0 }, z = { 1: 0, 2: 0 };
+  for(const [a, b, w] of [[r, c, (1 - v) * (1 - u)], [r, c + 1, (1 - v) * u], [r + 1, c, v * (1 - u)], [r + 1, c + 1, v * u]]){
+    const j = Math.min(n - 1, Math.max(0, a)) * n + Math.min(n - 1, Math.max(0, b)), k = kind[j]; sum[k] += w; if(k === 1 || k === 2) z[k] += w * level(mm[j]);
+  }
+  const k = sum[255] >= 0.5 ? 255 : sum[2] >= 0.5 ? 2 : sum[1] + sum[2] >= 0.5 ? 1 : 0; if(k !== 1 && k !== 2) return { kind: k, s: 0, mm: 0 };
+  const from = sum[k] ? k : 2, l = z[from] / sum[from], s = l | 0; return { kind: k, s, mm: STEPS[s - 1] + (l - s) * span(s - 1) };
+}
+/** Regen in Worten, Einteilung nach dem Deutschen Wetterdienst. type: Regen, Schnee … (nur für den eigenen Ort bekannt) */
+export function rainText({ kind, s, mm }, type){
+  if(kind !== 1 && kind !== 2) return kind ? 'keine Daten' : 'trocken';
+  const what = ['leichter', 'mäßiger', 'starker'][(s - 1) >> 1] + ' ' + ({ snow: 'Schneefall', mix: 'Schneeregen', ice: 'gefrierender Regen' }[type] || 'Regen');
+  return kind === 1 ? what + ' möglich' : what + ', ' + (mm < 10 ? mm.toFixed(1).replace('.', ',').replace(',0', '') : Math.round(mm)) + ' mm pro Stunde';
+}
+/** Je Art ein Bild. Bleibt gemerkt, bis ein anderer Zeitschritt dran ist: So geht Verschieben und Vergrößern flüssig. */
+function pictures(d, i, wide, S, col){
+  const cls = [1, 2, 3, 4, 5, 6].map(n => col('--rain' + n)), key = [i, wide, S, cls, col('--line')].join(); if(d.pic && d.pic.key === key) return d.pic;
+  const o = wide ? wideFrame(d, i) : d.frames[i].o, N = o.n * S, p = smooth(o, S), ink = new Uint32Array(256), used = new Uint8Array(256), one = (hex, a) => new Uint32Array(new Uint8Array([...rgb(hex), a]).buffer)[0];
+  cls.forEach((c, n) => { ink[n + 1] = ink[n + 11] = one(c, 230); }); ink[255] = one(col('--line'), 153); for(let j = 0; j < p.length; j++) used[p[j]] = 1;
+  const make = (from, to) => {
+    if(!used.subarray(from, to + 1).includes(1)) return null; const im = new ImageData(N, N), px = new Uint32Array(im.data.buffer);
+    for(let j = 0; j < p.length; j++){ const c = p[j]; if(c >= from && c <= to) px[j] = ink[c]; }
+    const s = sheet(N); s.getContext('2d').putImageData(im, 0, 0); return s;
   };
-  const shade = mm => { let s = 0; while(s < 4 && mm >= STEPS[s + 1]) s++; return c5[s]; };
-  return d.pic = { key, n: o.n, kind: o.kind, none: make(255, () => none, 255), maybe: make(1, shade, 225), sure: make(2, shade, 225) };
+  return d.pic = { key, n: o.n, kind: o.kind, none: make(255, 255), maybe: make(11, 16), sure: make(1, 6) };
 }
 /** Kommt diese Art (kind) im Ausschnitt vor? */
 function shows({ n, kind }, [cx, cy], v, want){
@@ -170,29 +216,35 @@ function shows({ n, kind }, [cx, cy], v, want){
   return false;
 }
 
+/** Regenbild eines Zeitschritts an einer Stelle der Karte (km). Außerhalb der ersten 96 km aus dem Umkreis, sobald er da ist. */
+export function sample(d, i, x, y){
+  const dx = x - d.center[0], dy = y - d.center[1], near = rainAt(d.frames[i].o, dx, dy); return near.kind === 255 && d.wide ? rainAt(wideFrame(d, i), dx, dy) : near;
+}
 /** Zeichnet einen Zeitschritt im Ausschnitt v = { x, y, w } (Mitte und Breite in km). Nur auf Anforderung, keine laufende Animation.
     keep: Flächen unter den Knöpfen, dort steht kein Ortsname. Liefert true, wenn ein Teil ohne Daten zu sehen ist. */
-export function drawRadar(cv, d, i, v, place, keep = []){
+export function drawRadar(cv, d, i, v, place, { keep = [], again = () => {} } = {}){
   const W = cv.clientWidth || 320, dpr = Math.min(2, window.devicePixelRatio || 1), k = W / v.w, px = Math.round(W * dpr), style = getComputedStyle(cv), col = n => style.getPropertyValue(n).trim();
   if(cv.width !== px) cv.width = cv.height = px;
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = true;
   const X = x => (x - v.x) * k + W / 2, Y = y => W / 2 - (y - v.y) * k, [cx, cy] = d.center;
   const seen = b => X(b[2]) > 0 && X(b[0]) < W && Y(b[1]) > 0 && Y(b[3]) < W;
-  g.fillStyle = col('--bg'); g.fillRect(0, 0, W, W);
+  g.fillStyle = col('--land'); g.fillRect(0, 0, W, W);
+  g.setTransform(1, 0, 0, 1, 0, 0); const night = drawRelief(g, v, px, again) && col('--night'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if(night){ g.globalCompositeOperation = 'multiply'; g.fillStyle = night; g.fillRect(0, 0, W, W); g.globalCompositeOperation = 'source-over'; }      // Dunkelmodus: dasselbe Gelände bei Nacht
   shapes = shapes || outline();
   // Ufer abgerundet: Die Vorlage hat nur alle 2 km einen Punkt
-  g.fillStyle = col('--lake'); shapes.l.forEach(({ p, box }) => { if(!seen(box)) return; g.beginPath(); p.forEach((a, j) => { const b = p[(j + 1) % p.length], x = X((a[0] + b[0]) / 2), y = Y((a[1] + b[1]) / 2); j ? g.quadraticCurveTo(X(a[0]), Y(a[1]), x, y) : g.moveTo(x, y); }); g.quadraticCurveTo(X(p[0][0]), Y(p[0][1]), X((p[0][0] + p[1][0]) / 2), Y((p[0][1] + p[1][1]) / 2)); g.fill(); });
+  g.fillStyle = col('--lake'); g.strokeStyle = col('--shore'); g.lineWidth = 1; shapes.l.forEach(({ p, box }) => { if(!seen(box)) return; g.beginPath(); p.forEach((a, j) => { const b = p[(j + 1) % p.length], x = X((a[0] + b[0]) / 2), y = Y((a[1] + b[1]) / 2); j ? g.quadraticCurveTo(X(a[0]), Y(a[1]), x, y) : g.moveTo(x, y); }); g.quadraticCurveTo(X(p[0][0]), Y(p[0][1]), X((p[0][0] + p[1][0]) / 2), Y((p[0][1] + p[1][1]) / 2)); g.fill(); g.stroke(); });
   // Drei Bilder, weich vergrößert: keine Daten, möglich, wahrscheinlich
-  const out = beyond(d, v) > 0, pic = pictures(d, i, !!(out && d.wide), col), side = pic.n * k, left = X(cx - pic.n / 2), top = Y(cy + pic.n / 2), on = kind => shows(pic, d.center, v, kind), none = !!pic.none && on(255);
+  const out = beyond(d, v) > 0, far = !!(out && d.wide), pic = pictures(d, i, far, far ? 3 : v.w < 60 ? 9 : 5, col), side = pic.n * k, left = X(cx - pic.n / 2), top = Y(cy + pic.n / 2), on = kind => shows(pic, d.center, v, kind), none = !!pic.none && on(255);
   if(none) g.drawImage(pic.none, left, top, side, side);
-  if(out && !d.wide){ g.beginPath(); g.rect(0, 0, W, W); g.rect(X(cx - NN / 2), Y(cy + NN / 2), NN * k, NN * k); g.fillStyle = col('--line'); g.fill('evenodd'); }   // Umkreis noch nicht geladen
+  if(out && !d.wide){ g.beginPath(); g.rect(0, 0, W, W); g.rect(X(cx - NN / 2), Y(cy + NN / 2), NN * k, NN * k); g.globalAlpha = 0.6; g.fillStyle = col('--line'); g.fill('evenodd'); g.globalAlpha = 1; }   // Umkreis noch nicht geladen: grauer Schleier
   if(pic.maybe && on(1)){                                        // schräge Streifen ausschneiden; sie wandern mit der Karte mit
     if(!spare || spare.width !== px) spare = sheet(px);
     const x = spare.getContext('2d'), st = 7 * dpr, o = ((X(cx) + Y(cy)) * dpr % st + st) % st; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, px, px); x.drawImage(pic.maybe, left * dpr, top * dpr, side * dpr, side * dpr);
     x.globalCompositeOperation = 'destination-out'; x.lineWidth = st * 0.5; x.beginPath(); for(let a = o - px - st; a < px; a += st){ x.moveTo(a, px); x.lineTo(a + px, 0); } x.stroke(); g.drawImage(spare, 0, 0, W, W);
   }
   if(pic.sure && on(2)) g.drawImage(pic.sure, left, top, side, side);
-  g.strokeStyle = col('--muted'); g.lineWidth = 1.2; g.lineJoin = 'round'; shapes.b.forEach(({ p, box }) => { if(!seen(box)) return; g.beginPath(); p.forEach((q, j) => j ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1]))); g.stroke(); });
+  g.strokeStyle = col('--border'); g.lineWidth = 1.4; g.lineJoin = 'round'; shapes.b.forEach(({ p, box }) => { if(!seen(box)) return; g.beginPath(); p.forEach((q, j) => j ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1]))); g.stroke(); });
   // Orte: der eigene zuerst, dann die wichtigsten Städte, soweit Platz ist. Beim Vergrößern kommen kleinere dazu.
   const fz = parseFloat(style.fontSize) || 12; g.textBaseline = 'middle';                 // wächst mit der Schriftgröße am Handy
   const used = keep.map(b => ({ b, gap: 0 })), ink = col('--ink'), halo = col('--surface'), many = keep.length + Math.round(W / fz / 2.1);

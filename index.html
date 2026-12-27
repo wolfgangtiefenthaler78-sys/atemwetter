@@ -76,7 +76,10 @@
       <div class="verdict"><h1 id="verdict">Einen Moment</h1><span class="aqi-pill" data-day><span class="dot" id="aqi-dot"></span><span>Europäischer Luftqualitätsindex <b class="num" id="aqi-val">–</b></span></span></div>
       <p class="lede" id="lede">Die Werte werden geladen.</p>
       <button class="btn ghost small day-retry" type="button">Nochmals versuchen</button>
-      <div class="scale" aria-hidden="true" data-day><div class="bar" id="scale-bar"></div><div class="marker" id="scale-marker"></div><div class="labels"><span>gut</span><span></span><span>mäßig</span><span></span><span>schlecht</span><span></span></div></div>
+      <details class="scale" id="scale" data-day><summary><span class="sr">Alle Stufen der Luftqualität</span><span class="bar" id="scale-bar" aria-hidden="true"></span><span class="marker" id="scale-marker" aria-hidden="true"></span><span class="labels" aria-hidden="true"><span>gut</span><span></span><span>mäßig</span><span></span><span>schlecht</span><span></span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="rows" id="scale-list"></div>
+        <p class="muted small">So entsteht die Zahl: Für Feinstaub, Stickstoffdioxid und Ozon gibt es je eine Stufe. Es zählt die schlechteste. Die Grenzen stammen von der Europäischen Umweltagentur (2024).</p>
+      </details>
     </section>
 
     <section class="wx-line" id="wx-line" aria-label="Wetter" hidden>
@@ -88,17 +91,20 @@
       <div class="dtip-top"><div class="eyebrow" id="dtip-eyebrow">Dein Tagestipp</div><button class="linkish" id="dtip-set-btn" type="button" aria-expanded="false" aria-controls="dtip-set">Einstellungen</button></div>
       <h2 id="dtip-title"></h2>
       <p id="dtip-text"></p>
+      <p class="small muted" id="dtip-for"></p>
+      <button class="linkish small" id="dtip-ask" type="button" hidden>Asthma, COPD oder Allergie? Hier angeben</button>
       <div><button class="btn ghost small" id="dtip-ex" type="button"></button></div>
       <div class="hint" id="hint-dtip" hidden></div>
       <div class="dtip-set" id="dtip-set" hidden>
         <div class="dtip-sub">
           <div class="eyebrow">Was betrifft dich?</div>
           <div class="chips" id="dtip-prof" role="group" aria-label="Was betrifft dich?">
-            <button class="chip" type="button" data-p="allergy" aria-pressed="false">Allergie</button>
-            <button class="chip" type="button" data-p="asthma" aria-pressed="false">Asthma</button>
-            <button class="chip" type="button" data-p="copd" aria-pressed="false">COPD</button>
+            <button class="chip" type="button" data-care="asthma">Asthma</button>
+            <button class="chip" type="button" data-care="copd">COPD</button>
+            <button class="chip" type="button" data-care="allergy">Allergie</button>
+            <button class="chip" type="button" data-care="none">Nichts davon</button>
           </div>
-          <p class="muted" style="font-size:.85rem;margin:0">Deine Pollenarten wählst du im <button class="linkish" id="dtip-to-al" type="button">Allergie-Check</button>. Diese Angaben bleiben nur auf deinem Gerät.</p>
+          <p class="muted" style="font-size:.85rem;margin:0">Gilt für die ganze App: Tagestipp, Übungen, Eisbad und Mitteilungen. Deine Pollenarten wählst du im <button class="linkish" id="dtip-to-al" type="button">Allergie-Check</button>. Alles bleibt nur auf deinem Gerät.</p>
         </div>
         <label class="check" for="dtip-on"><input type="checkbox" id="dtip-on"><span><b>Jeden Morgen als Mitteilung</b><br><small class="muted" id="dtip-on-help">Der Tagestipp erscheint am Morgen auf deinem Handy oder PC. Jederzeit wieder abschaltbar.</small></span></label>
         <label class="f dtip-hour" for="dtip-hour">Uhrzeit
@@ -122,8 +128,13 @@
 
     <section class="block" aria-labelledby="h-verlauf" data-day>
       <h2 id="h-verlauf">Luftqualität im Tagesverlauf</h2>
-      <div class="spark" id="spark"></div>
-      <div class="rows" id="days"></div>
+      <div class="seg" id="aq-days" role="group" aria-label="Tag wählen"></div>
+      <p class="aq-r" id="aq-r"></p>
+      <div>
+        <div class="aq-ch" id="aq-ch" role="slider" tabindex="0" aria-label="Luftqualität: Stunde wählen" aria-valuemin="0" aria-valuemax="23"></div>
+        <div class="aq-h" id="aq-h" aria-hidden="true"><span>0 Uhr</span><span style="left:25%">6</span><span style="left:50%">12</span><span style="left:75%">18</span><span>24</span></div>
+      </div>
+      <p id="aq-t"></p>
     </section>
     </div>
     <div class="col">
@@ -200,21 +211,26 @@
           <canvas id="wx-map-c" role="img" aria-label="Karte mit dem Regen rund um deinen Ort"></canvas>
           <div class="wx-zoom"><button id="wx-map-in" type="button" aria-label="Karte vergrößern"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button id="wx-map-out" type="button" aria-label="Karte verkleinern, größerer Umkreis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div>
           <button class="wx-home" id="wx-map-home" type="button" aria-label="Mein Ort: normaler Ausschnitt der Karte" hidden>Mein Ort</button>
+          <div class="wx-q" id="wx-map-q" role="status" hidden><span></span></div>
           <div class="wx-note"><span id="wx-map-n" role="status"></span><button id="wx-map-again" type="button" hidden>Nochmals laden</button></div>
         </div>
         <div class="wx-map-h"><span><b class="num" id="wx-map-t"></b> <span class="muted" id="wx-map-d"></span></span><button class="btn small" id="wx-map-p" type="button">Abspielen</button></div>
-        <input type="range" id="wx-map-r" min="0" max="11" step="1" value="0" aria-label="Uhrzeit der Regenkarte">
-        <div class="wx-leg" role="img" aria-label="Farben für die Regenmenge von 0,1 bis über 15 Millimeter pro Stunde, von hell bis dunkel">
-          <div><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r4"></i><i class="r5"></i></div>
-          <div class="n"><span>0,1</span><span>0,5</span><span>2</span><span>5</span><span>15 mm pro Stunde</span></div>
+        <p class="wx-map-o" id="wx-map-o"></p>
+        <div class="wx-time"><div id="wx-map-b" aria-hidden="true"></div><input type="range" id="wx-map-r" min="0" max="11" step="1" value="0" aria-label="Uhrzeit der Regenkarte"></div>
+        <div class="wx-time-x" id="wx-map-x" aria-hidden="true"></div>
+        <div class="wx-leg" role="img" aria-label="Farben für den Regen pro Stunde. Hellblau und Blau: leicht, ab 0,1 Millimeter. Dunkelblau und Gelb: mäßig, ab 2,5 Millimeter. Orange und Rot: stark, ab 10 Millimeter.">
+          <div class="w"><span>leicht</span><span>mäßig</span><span>stark</span></div>
+          <div><i class="r1"></i><i class="r2"></i><i class="r3"></i><i class="r4"></i><i class="r5"></i><i class="r6"></i></div>
+          <div class="n"><span>0,1</span><span>0,5</span><span>2,5</span><span>5</span><span>10</span><span>25 mm</span></div>
         </div>
         <div class="wx-leg2"><span><i class="r2"></i>Regen wahrscheinlich (über 50&nbsp;%)</span><span><i class="r2 maybe"></i>Regen möglich (10 bis 50&nbsp;%)</span><span id="wx-map-none" hidden><i class="none"></i>Keine Daten</span></div>
         <details class="fold" id="wx-map-help"><summary><span>So liest du die Karte</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <p class="muted wx-key">Die Farben zeigen, wie viel Regen in einer Stunde fällt. Ein Millimeter ist ein Liter Wasser auf jeden Quadratmeter. Der Balken unter der Karte zeigt den Regen an deinem Ort. Tippe auf die Karte: Dann siehst du, wie viel Regen dort fällt.</p>
         <p class="muted wx-key by-touch">Karte größer oder kleiner: mit + und − oder mit zwei Fingern. Danach kannst du sie mit einem Finger verschieben.</p>
         <p class="muted wx-key by-mouse">Karte größer oder kleiner: mit + und −. Zum Verschieben ziehst du sie mit der Maus. Nach einem Klick auf die Karte geht auch das Mausrad.</p>
         <p class="muted wx-key">Bis 3 Stunden rechnen wir mit Radar und Messwerten. Danach zeigt die Karte die Vorhersage. Schnee zählt wie Regen.</p>
         </details>
-        <p class="muted wx-key">Karte: © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a>, Städte: GeoNames</p>
+        <p class="muted wx-key">Karte: © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap-Mitwirkende</a>, Städte: GeoNames, Gelände: Copernicus DEM</p>
       </div>
     </section>
     </div>
@@ -224,7 +240,8 @@
       <div class="wx-uv"><b class="num" id="wx-uv-n"></b><span class="aqi-pill"><span class="dot" id="wx-uv-dot"></span><span id="wx-uv-b"></span></span><span class="tag" id="wx-uv-tag"></span></div>
       <p id="wx-uv-t"></p>
       <details class="fold" id="wx-uv-more"><summary><span>Verlauf und Erklärung<small id="wx-uv-m"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
-      <div><div class="wx-bars uv" id="wx-uv-bars" role="img"></div><div class="wx-x" id="wx-uv-x" aria-hidden="true"></div></div>
+      <p id="wx-uv-r"></p>
+      <div><div class="wx-bars uv" id="wx-uv-bars" role="slider" tabindex="0" aria-label="UV-Index: Stunde wählen" aria-valuemin="0" aria-valuemax="15"></div><div class="wx-x" id="wx-uv-x" aria-hidden="true"></div></div>
       <p class="muted" style="font-size:.85rem">Der UV-Index zeigt, wie stark die Sonne die Haut belastet. Ab der Linie (Wert 3) brauchst du Schutz. Wir berechnen ihn aus Sonnenstand, Seehöhe und Wolken. Schnee, Wasser und Berge können ihn erhöhen. Quelle für den Schutz: <a target="_blank" rel="noopener" href="https://www.who.int/news-room/questions-and-answers/item/radiation-the-ultraviolet-(uv)-index">Weltgesundheitsorganisation (WHO)</a></p>
       </details>
     </section>
@@ -245,7 +262,7 @@
     <div class="ex-grid">
     <section class="howto ex-a"><h2 id="ex-name"></h2><p id="ex-desc"></p></section>
     <section class="breath ex-b" id="breath" aria-label="Übung">
-      <div class="orb-box"><div class="orb-ring"></div><div class="orb" id="orb"></div><div class="orb-text"><b id="phase" aria-live="polite">Bereit</b><span id="count" aria-hidden="true"></span></div></div>
+      <div class="orb-box"><div class="orb" id="orb"></div><svg class="orb-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49"/><circle id="ex-ring" cx="50" cy="50" r="49" pathLength="100"/></svg><div class="orb-text"><b id="phase" aria-live="polite">Bereit</b><span id="count" aria-hidden="true"></span></div></div>
       <div class="controls">
         <label for="dur" class="muted" style="font-size:.9rem">Dauer</label>
         <select id="dur"><option value="60">1 Minute</option><option value="180" selected>3 Minuten</option><option value="300">5 Minuten</option><option value="600">10 Minuten</option></select>
@@ -274,6 +291,7 @@
       <h2 id="h-copd-why">Was heute zählt</h2>
       <div class="rows" id="copd-factors"></div>
     </section>
+    <label class="check care"><input type="checkbox" data-care="copd"><span><b>Ich habe COPD</b><small>Tagestipp, Übungen und Eisbad richten sich danach. Bleibt nur auf deinem Gerät.</small></span></label>
 
     <section class="block" aria-labelledby="h-copd-pos">
       <h2 id="h-copd-pos">Wenn die Luft knapp wird</h2>
@@ -321,6 +339,7 @@
       <div class="rows" id="as-factors"></div>
       <div class="go-list" id="as-pollen"></div>
     </section>
+    <label class="check care"><input type="checkbox" data-care="asthma"><span><b>Ich habe Asthma</b><small>Tagestipp, Übungen und Eisbad richten sich danach. Bleibt nur auf deinem Gerät.</small></span></label>
 
     <section class="block" aria-labelledby="h-as-day">
       <h2 id="h-as-day">Gut durch den Tag</h2>
@@ -371,12 +390,14 @@
   <main id="v-allergie" class="block" hidden style="gap:30px">
     <section class="hero" aria-labelledby="al-verdict">
       <div class="eyebrow" id="al-date">Pollen-Check</div>
-      <div class="verdict"><h1 id="al-verdict">–</h1><span class="aqi-pill"><span class="dot" id="al-dot"></span><span id="al-pill"></span></span></div>
+      <div class="verdict"><h1 id="al-verdict">Pollen-Check</h1><span class="aqi-pill"><span class="dot" id="al-dot"></span><span id="al-pill"></span></span></div>
       <p class="lede" id="al-lede"></p>
+      <button class="btn ghost small" id="al-fail" type="button" hidden>Pollen-Check nicht geladen. Nochmals versuchen</button>
     </section>
 
     <section class="block" aria-labelledby="h-al-mine">
       <h2 id="h-al-mine">Meine Allergien</h2>
+      <label class="check care"><input type="checkbox" data-care="allergy"><span><b>Ich habe eine Allergie</b><small id="al-care"></small></span></label>
       <p class="muted" style="font-size:.92rem">Tippe an, worauf du reagierst. Die Auswahl bleibt nur auf deinem Gerät gespeichert.</p>
       <div class="al-groups" id="al-chips" role="group" aria-label="Pollenarten und Sporen wählen"></div>
     </section>
@@ -436,7 +457,7 @@
   <footer class="foot">
     <span id="f-stand"></span>
     <span>Daten: GeoSphere Austria (CC BY 4.0), Copernicus, Deutscher Wetterdienst (CC BY 4.0, verändert).</span>
-    <details class="fold" id="foot-src"><summary><span>Alle Quellen und Lizenzen</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Daten: GeoSphere Austria, Data Hub (Lizenz CC BY 4.0), Prognosen der Luftgüte- und Wettermodelle für den gewählten Ort. Den Luftqualitätsindex berechnet Atemwetter selbst nach den überarbeiteten Bändern der Europäischen Umweltagentur. Pollen: enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service <time id="cams-year"></time> (europäische Ensemble-Prognose); weder die Europäische Kommission noch das ECMWF sind für ihre Verwendung verantwortlich. Wetter: Messstationen, Kurzfrist-Vorhersage und Vorhersage von GeoSphere Austria. Die Tage danach: Deutscher Wetterdienst (Lizenz CC BY 4.0), von Atemwetter auf den Ort umgerechnet. Den UV-Index berechnet Atemwetter selbst. Karte: Grenzen und Seen © OpenStreetMap-Mitwirkende (ODbL), Städte: GeoNames (CC BY 4.0). Wassertemperaturen: Bundesamt für Umwelt BAFU, Schweiz (gemessen); Eawag, Alplakes (berechnet, CC BY 4.0). Modellwerte können von Messstationen abweichen; amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</p></details>
+    <details class="fold" id="foot-src"><summary><span>Alle Quellen und Lizenzen</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Daten: GeoSphere Austria, Data Hub (Lizenz CC BY 4.0), Prognosen der Luftgüte- und Wettermodelle für den gewählten Ort. Den Luftqualitätsindex berechnet Atemwetter selbst nach den überarbeiteten Bändern der Europäischen Umweltagentur. Pollen: enthält veränderte Informationen des Copernicus Atmosphere Monitoring Service <time id="cams-year"></time> (europäische Ensemble-Prognose); weder die Europäische Kommission noch das ECMWF sind für ihre Verwendung verantwortlich. Wetter: Messstationen, Kurzfrist-Vorhersage und Vorhersage von GeoSphere Austria. Die Tage danach: Deutscher Wetterdienst (Lizenz CC BY 4.0), von Atemwetter auf den Ort umgerechnet. Den UV-Index berechnet Atemwetter selbst. Karte: Grenzen und Seen © OpenStreetMap-Mitwirkende (ODbL), Städte: GeoNames (CC BY 4.0). Gelände: Copernicus WorldDEM-90, © DLR e.V. 2010–2014 und © Airbus Defence and Space GmbH 2014–2018, bereitgestellt von der Europäischen Union und der ESA im Programm Copernicus; alle Rechte vorbehalten. Gewässer: Land Vorarlberg, Land Tirol, ehyd.gv.at (alle CC BY 4.0), Bundesamt für Umwelt BAFU, Schweiz, und Wasserstraßen- und Schifffahrtsverwaltung des Bundes, Deutschland (gemessen); Eawag, Alplakes (Bodensee berechnet, CC BY 4.0). Badeplätze: AGES (CC BY 3.0 AT). Modellwerte können von Messstationen abweichen; amtliche Messwerte veröffentlichen die Umweltbehörden der Länder.</p></details>
     <span>Atemwetter gibt allgemeine Hinweise. Es ersetzt keine ärztliche Beratung. Im Notfall: Rettung 144, Euro-Notruf 112.</span>
     <span>Atemwetter wird betrieben von MAYOKA andersch gsund OG, Dornbirn. Hinweise mit „Partner-Angebot“ sind Angebote von MAYOKA.</span>
     <nav class="foot-legal" aria-label="Rechtliches"><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/impressum.html" target="_blank" rel="noopener">Impressum</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/datenschutz.html" target="_blank" rel="noopener">Datenschutz</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/iphone.html" target="_blank" rel="noopener" id="foot-iphone">Fürs iPhone</a><a href="https://wolfgangtiefenthaler78-sys.github.io/atemwetter/android.html" target="_blank" rel="noopener" id="foot-android">Android-App</a></nav>

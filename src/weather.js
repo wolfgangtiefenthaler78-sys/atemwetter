@@ -18,9 +18,13 @@ const NOW = 'nowcast-v1-15min-1km', FC = 'nwp-v2-1h-1km', ENS = 'ensemble-v2-1h-
 const MIN = 60000, HOUR = 3600000, KEY = 'aw-wx2';
 const FC_MS = 2 * HOUR, FAR_MS = 3 * HOUR, RETRY_MS = 2 * MIN, KEEP = 4;
 export const DRY = 0.1;                      // mm pro Stunde: darunter gilt es als trocken
+export const STORM = 60 / 3.6, HEAT = 30;    // Böen in m/s: ab hier gilt es als stürmisch; ab so viel Grad als heiß
 export const FULL = 21;                      // reicht die Vorhersage bis zu dieser Stunde, gilt ein Tag als ganz
 const NEAR = 5;                              // bis zu dieser Entfernung in km gilt der Wind einer Station auch im Ort
 const DAYS = 9, OLD = 48 * HOUR, FADE = 12;   // so viele Tage; so alt darf die Vorhersage für die späteren Tage sein; Übergang in Stunden
+
+/** Sturm oder Hitze in den Stunden, die heute noch kommen (H: Stunden ab jetzt). Dann wäre „ein guter Tag für Bewegung im Freien“ ein falscher Rat. */
+export const rough = (H, date) => { const T = (H || []).filter(h => h.date === date && h.hour > 5 && h.hour < 21); return T.some(h => h.gust >= STORM) ? 'storm' : T.some(h => h.temp >= HEAT) ? 'heat' : ''; };
 
 /* ---------- Sonne und UV-Index ---------- */
 const rad = d => d * Math.PI / 180;
@@ -47,11 +51,12 @@ export function uvHour(t, lat, lon, elev, ssrd){
   const clear = uvClear(t - HOUR / 2, lat, lon, elev), k = sunShare(t, lat, lon, ssrd);
   return ssrd == null ? clear : clear * Math.sqrt(k || 0);   // UV geht durch Wolken besser als Licht (an 1.900 Stunden geprüft)
 }
-/** Anteil der Sonnenstrahlung, der in der Stunde bis t durch die Wolken kommt (0 bis 1). Bei Nacht und Dämmerung null. */
+/** Anteil der Sonnenstrahlung, der in der Stunde bis t durch die Wolken kommt (0 bis 1). Bei Nacht und ganz tiefer Sonne (unter rund 6°) null:
+    Dort ist die Formel für klaren Himmel zu ungenau, auch bei dichten Wolken käme „fast alles durch“ (geprüft an 40 Orten, 27.12.2026). */
 export function sunShare(t, lat, lon, ssrd){
   if(ssrd == null) return null;
   let g = 0; for(let m = 5; m < 60; m += 10){ const mu = sun(t - m * MIN, lat, lon).mu; if(mu > 0) g += 1098 * mu * Math.exp(-0.057 / mu) / 6; }
-  return g < 5 ? null : Math.min(1, Math.max(0, ssrd) / g);
+  return g < 60 ? null : Math.min(1, Math.max(0, ssrd) / g);
 }
 
 /* ---------- Laden und Merken ---------- */
@@ -225,8 +230,9 @@ export function build(p, c, at){
   const m = c.st && at - c.st.t < 40 * MIN && num(c.st.TL) != null ? c.st : null;
   const t0 = m ? m.TL : q.length >= 3 ? q[0].temp : null, h0 = H.find(h => h.t <= at && h.t + HOUR > at);
   if(t0 != null && h0 && h0.temp != null){ const d = t0 - h0.temp; H.forEach(h => { const k = (h.t - h0.t) / HOUR; if(k >= 0 && k < 8 && h.temp != null) h.temp += d * (1 - k / 8); }); }
-  // Dünne hohe Wolken zählen kaum: Bei Tag gilt, wie viel Sonne trotz Wolken durchkommt.
-  for(const h of H) if(h.sun != null && h.tcc != null) h.tcc = Math.min(h.tcc, 120 * (1 - h.sun));
+  // Dünne hohe Wolken zählen kaum: Bei Tag gilt, wie viel Sonne trotz Wolken durchkommt. Steht sie dafür zu tief, gilt das Verhältnis der Stunde daneben.
+  H.forEach(h => { h.thin = h.sun == null || !h.tcc ? null : Math.min(1, 120 * (1 - h.sun) / h.tcc); });
+  H.forEach((h, i) => { const x = h.day && h.tcc != null && [h, H[i + 1], H[i - 1], H[i + 2], H[i - 2]].find(y => y && y.thin != null); if(x) h.tcc *= x.thin; });
   if(n) for(const h of H) if(!h.far){
     const four = [1, 2, 3, 4].map(k => n.t.indexOf(h.t + k * 15 * MIN)).filter(k => k >= 0);
     if(four.length === 4 || (four.length && h.t <= at && h.t + HOUR > at)){ h.near = true; h.mm = four.reduce((s, k) => s + Math.max(0, num(n.rr[k]) || 0), 0); const w = four.find(k => n.rr[k] > 0); if(w != null) h.type = PT[n.pt[w]] || h.type; }
@@ -252,7 +258,7 @@ export function build(p, c, at){
     out.now = { temp: pick('temp'), wind: pick('wind'), gust: pick('gust'), rh: pick('rh') };
     if(m){                                              // echte Messwerte gehen vor
       out.now = { temp: m.TL, wind: num(m.FF), gust: num(m.FFX), rh: num(m.RF), rr: num(m.RR), st: m.name, t: m.t };
-      if(num(m.RR) != null){ const wet = m.RR > 0 || num(m.RRM) > 1; o.mm = wet ? Math.max(DRY, m.RR * 6) : 0; }
+      if(num(m.RR) != null){ const wet = m.RR > 0 || num(m.RRM) > 1; if(wet && o.mm < DRY) o.type = m.TL > 2 ? 'rain' : m.TL > 0.5 ? 'mix' : 'snow'; o.mm = wet ? Math.max(DRY, m.RR * 6) : 0; }      // sagt das Radar nichts, gilt die Temperatur
       if(num(m.SO) != null && sun(at, p.lat, p.lon).mu > 0.1) o.tcc = m.SO >= 480 ? 10 : m.SO >= 90 ? 40 : Math.max(75, o.tcc || 0);   // gemessene Sonnenscheindauer in 10 Minuten
     }
     Object.assign(out.now, { tcc: o.tcc, day: o.day, type: o.type }, sky(o));
@@ -314,7 +320,7 @@ export function outlook(w, n0 = 12){
   if(parts.length){
     const names = { snow: 'Schnee', mix: 'Schneeregen', ice: 'Gefrierender Regen' }, kinds = [...new Set(h.filter(likely).map(x => names[x.type] || 'Regen'))];
     const name = kinds.length > 1 ? 'Regen oder Schnee' : kinds[0], sum = h.reduce((s, x) => s + (likely(x) ? x.rain : 0), 0);
-    const when = ([a, b]) => a === 0 ? (b === h.length - 1 ? 'bis nach ' : 'bis etwa ') + hr(h[b].t + HOUR) : b === h.length - 1 ? 'ab ' + hr(h[a].t) : next(h[a].t) === 'morgen ' ? 'morgen von ' + local(h[a].t).hour + ' bis ' + local(h[b].t + HOUR).hour + ' Uhr' : 'von ' + (local(h[a].t).hour || next(h[a].t) || 0) + ' bis ' + hr(h[b].t + HOUR);
+    const when = ([a, b]) => a === 0 ? (b === h.length - 1 ? 'die nächsten ' + h.length + ' Stunden' : 'bis etwa ' + hr(h[b].t + HOUR)) : b === h.length - 1 ? 'ab ' + hr(h[a].t) : next(h[a].t) === 'morgen ' ? 'morgen von ' + local(h[a].t).hour + ' bis ' + local(h[b].t + HOUR).hour + ' Uhr' : 'von ' + (local(h[a].t).hour || next(h[a].t) || 0) + ' bis ' + hr(h[b].t + HOUR);
     const text = parts.length < 3 ? parts.map(when).join(' und ') : 'mit Pausen ' + (parts[0][0] ? 'ab ' + hr(h[parts[0][0]].t) : 'bis ' + hr(h[parts[parts.length - 1][1]].t + HOUR));
     const count = {}; h.filter(x => !likely(x)).map(skyWord).filter(Boolean).forEach(x => { count[x] = (count[x] || 0) + 1; });
     const rest = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
@@ -335,8 +341,11 @@ export function outlook(w, n0 = 12){
   return big(text) + '. ' + dry;
 }
 
-/** Das Wichtigste davon in einem Satz, für die Startseite. Ist Regen nur möglich oder kann es glatt sein, bleibt auch das stehen. */
-export const brief = w => (outlook(w).match(/[^.]+\./g) || []).filter((x, i) => !i || /möglich|Vorsicht/.test(x)).join('').trim();
+/** Das Wichtigste davon in einem Satz, für die Startseite. Ist Regen nur möglich, kann es glatt sein oder kommt Sturm, bleibt auch das stehen. */
+export function brief(w){
+  const gust = Math.max((w.now && w.now.gust) || 0, ...w.hours.slice(0, 12).map(h => h.gust || 0));
+  return ((outlook(w).match(/[^.]+\./g) || []).filter((x, i) => !i || /möglich|Vorsicht/.test(x)).join('') + (gust >= STORM ? ' Stürmisch, Böen bis ' + Math.round(gust * 3.6) + ' km/h.' : '')).trim();
+}
 
 /** Ein Tag in zwei bis drei kurzen Sätzen, aus seinen vier Teilen. */
 export function dayText(d){

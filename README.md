@@ -16,7 +16,7 @@ und in normaler Sprache beschreiben, was sich ändern soll. Claude Code liest `C
 GeoSphere Austria ──> Datenbank Supabase holt jeden Morgen die Luftwerte selbst (Funktion „daily-air“)
 Copernicus ─────────> GitHub-Lauf „Tägliche Luft- und Pollendaten“ schreibt die Pollen dazu
 Deutscher Wetterdienst ─> Funktion „weather-days“ (Supabase) ─> App: Wetter je Stunde für rund 10 Tage
-Bund der Schweiz, Eawag ─> Funktion „water“ (Supabase) ─> App: Wassertemperaturen in der Ansicht „Eisbad“
+Vorarlberg, Tirol, ehyd.gv.at, AGES, Schweiz, Deutschland ─> Funktion „water“ (Supabase) ─> App: Gewässer und Badeplätze in der Ansicht „Eisbad“
                           │
                           ▼
                 Supabase-Datenbank (Frankfurt) ──> Website, Android- und iPhone-App
@@ -48,7 +48,7 @@ GeoSphere Austria ──> Wetter, Regenradar und Werte für den genauen Standort
 
 ## Einmalige Einrichtung (erledigt)
 1. **Supabase-Projekt** (Region Frankfurt): alle Dateien aus `supabase/migrations/` der Reihe nach und `supabase/seed.sql` ausführen,
-   die drei Funktionen aus `supabase/functions/` bereitstellen.
+   alle Funktionen aus `supabase/functions/` bereitstellen.
    Unter Authentication → URL Configuration die Adresse der Website als Site URL und Redirect URL eintragen.
    Eigenes Konto unter Authentication → Users einladen, dann `insert into public.admins (user_id) values ('<ID>');`
 2. **`src/config.js`**: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (öffentlich) und `SITE_URL` eintragen.

@@ -1,39 +1,77 @@
-// Eisbad: Wassertemperaturen (Edge Function water), Richtwerte für die Dauer, beste Zeit am Tag, Texte und Belege.
-// water_ch.json ist eine echte Antwort des Schweizer Bundes vom 27.12.2026, gekürzt auf acht Messstellen (eine davon seit Mai 2025 veraltet).
+// Eisbad: Gewässer in der Nähe (Edge Function water), Richtwerte für die Dauer, beste Zeit am Tag, Texte und Belege.
+// Die Dateien water_* sind echte Antworten der Quellen vom 27.12.2026, gekürzt auf wenige Messstellen:
+// water_ch.json Schweiz (eine Stelle seit Mai 2025 veraltet), water_v.html und water_see.html Land Vorarlberg, water_t.csv Tirol, water_more.json Österreich, Deutschland, Badeplätze, Schweiz mit Wassermenge.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { lakeKm, lakeNow, lakeOn, lakeUrl, near, stations, swiss } from '../supabase/functions/water/water.js';
+import { around, austria, bathing, baths, bregenz, gauss, germany, km, lakeKm, lakeNow, lakeOn, lakeUrl, near, sources, stations, tirol, vorarlberg } from '../supabase/functions/water/water.js';
 import * as I from '../src/ice.js';
 
 const PLACES = JSON.parse(readFileSync('public/snapshot.json', 'utf8')).places, at = id => PLACES.find(p => p.id === id), H = 3600e3, NOW = Date.parse('2026-12-27T12:00:00Z');
 const CH = JSON.parse(readFileSync('tests/fixtures/water_ch.json', 'utf8')), SEE = { time: [-3, 0, 3].map(h => new Date(NOW + h * H).toISOString()), variables: { T: { data: [6.46, 6.48, null] } } };
+const read = f => readFileSync('tests/fixtures/' + f), V = read('water_v.html').toString(), SEEN = read('water_see.html').toString(), TIR = read('water_t.csv'), MORE = JSON.parse(read('water_more.json')), LATE = Date.parse('2026-12-27T13:20:00Z');
 
 test('Messwerte: nur frische, nur in der Nähe, jedes Gewässer einmal, unmögliche Werte fallen weg', () => {
   const L = stations(CH); assert.equal(L.length, 8);
   const r = near(L, at('dornbirn'), NOW); assert.deepEqual(r.map(x => [x.w, x.s, x.t, x.km]), [['Rhein', 'Diepoldsau', 5.4, 8], ['Rheintaler Binnenkanal', 'St. Margrethen', 7.7, 8], ['Goldach', 'Goldach', 5.8, 22], ['Liechtensteiner Binnenkanal', 'Ruggell', 8.4, 25]]);
   assert.deepEqual(near(L, at('wien'), NOW), []); assert.deepEqual(near(L, at('dornbirn'), NOW + 4 * H), [], 'nach drei Stunden zu alt');
   const odd = structuredClone(CH); odd.results.bindings.forEach(b => { b.t.value = '99.9'; }); assert.deepEqual(stations(odd), []); assert.deepEqual(stations({}), []);
-  assert.ok(swiss(at('dornbirn')) && !swiss(at('wien')));
+});
+test('Vorarlberg: Temperatur, Wassermenge, Vergleich mit dem Schnitt; Stellen ohne Temperatur oder Lage fallen weg', () => {
+  const L = vorarlberg(V); assert.deepEqual(L.map(x => x.id).sort(), ['200196', '200204', '200246', '200261', '200311']);
+  const r = L.find(x => x.id === '200196'); assert.deepEqual([r.w, r.s, r.t, r.q, r.f, new Date(r.at).toISOString()], ['Rhein', 'Lustenau', 5.5, 76, 2, '2026-12-27T13:10:00.000Z'], 'die Tabelle rechnet immer in Winterzeit');
+  assert.equal(L.find(x => x.id === '200311').f, 4, 'über dem Schnitt'); assert.equal(vorarlberg(V.replace('>MQ-HQ1<', '>HQ5-HQ10<')).find(x => x.id === '200311').f, 5, 'Hochwasser');
+  const a = around(L, at('dornbirn'), LATE); assert.deepEqual(a.map(x => [x.w, x.s, x.km]), [['Dornbirnerach', 'Enz', 2], ['Rhein', 'Lustenau', 7], ['Bregenzerach', 'Mellau', 12], ['Rotach', 'Thal', 16]], 'jedes Gewässer einmal, mit der nächsten Stelle');
+  assert.deepEqual(vorarlberg('<html>Wartung</html>'), []); assert.deepEqual(around(L, at('dornbirn'), LATE + 4 * H), []);
+});
+test('Bodensee gemessen: Fällt der obere Fühler aus der Reihe, gilt der untere; der gemessene Wert geht vor dem berechneten', () => {
+  const [b] = bregenz(SEEN); assert.deepEqual([b.t, b.d, new Date(b.at).toISOString()], [6.8, 2.5, '2026-12-27T13:20:00.000Z'], 'oben 12°, unten 6,8°');
+  assert.deepEqual((({ t, d }) => ({ t, d }))(bregenz(SEEN.replace('>12 °C<', '>6,9 °C<'))[0]), { t: 6.9, d: 0.5 }); assert.deepEqual(bregenz(''), []); assert.deepEqual(bregenz(SEEN.replace('>6,8 °C<', '>- °C<')), []);
+  const calc = { by: 'calc', w: 'Bodensee', km: 10, t: 6.5, at: LATE, d: 1 }, L = [...vorarlberg(V), b], r = around(L, at('dornbirn'), LATE, calc);
+  assert.deepEqual([r[0].w, r[0].by, r[0].t, r[0].s], ['Bodensee', 'v', 6.8, 'Bregenz']); assert.equal(r.filter(x => x.w === 'Bodensee').length, 1); assert.equal(around(vorarlberg(V), at('dornbirn'), LATE, calc)[0].by, 'calc'); assert.deepEqual(around([], at('konstanz'), LATE, calc).map(x => x.by), ['calc']);
+});
+test('Tirol, Österreich, Deutschland und Schweiz: Lage, Einheiten, gestörte Fühler, Wassermenge aus einer zweiten Quelle', () => {
+  const T = tirol(new TextDecoder('windows-1252').decode(TIR)), A = austria(MORE.at); assert.deepEqual(T.map(x => [x.w, x.s, x.t]), [['Inn', 'Innsbruck', 3.9], ['Sill', 'Innsbruck Reichenau', 3.2], ['Inn', 'Kufstein', 5.2]], 'je Stelle der letzte Wert');
+  T.forEach(x => { const y = MORE.at.features.find(f => String(f.properties.hzbnr) === x.id); if(y) assert.ok(km(x.lat, x.lon, y.geometry.coordinates[1], y.geometry.coordinates[0]) < 0.3, 'Lage auf 300 m genau'); });
+  assert.deepEqual(gauss(150000, 0).map(x => Math.round(x * 100) / 100), [45.14, 10.33], 'Mittelstreifen 10° 20′ bei 5.000 km Hochwert');
+  const r = around([...T, ...A], at('innsbruck'), LATE)[0]; assert.deepEqual([r.w, r.t, r.q, r.f], ['Inn', 3.9, 37.3, 2]);
+  assert.deepEqual(A.map(x => [x.w, x.q, x.f]), [['Rhein', 72.5, 2], ['Inn', 37.3, 2], ['Sill', 8.08, 2], ['Donau', 1890, 3]], 'Pegel in Zentimetern und der See zählen nicht als Wassermenge');
+  const G = germany(MORE.de); assert.deepEqual(G.map(x => [x.w, x.s, x.t, x.q, x.f]), [['Rhein', 'Köln', 6.3, 1500, 3], ['Donau', 'Passau', 6.7, undefined, 3]], 'genau 0,0° in Hofkirchen ist ein gestörter Fühler'); assert.deepEqual(germany({}), []);
+  const S = stations(MORE.ch); assert.equal(S.find(x => x.w === 'Rietholzbach').q, 0.258, 'der Rietholzbach wird in Litern gemeldet'); assert.equal(S.find(x => x.w === 'Rhein').q, 76.8); assert.ok(S.every(x => x.f === undefined), 'Stufe 1 heißt keine Gefahr');
+  const flood = structuredClone(MORE.ch); flood.results.bindings.forEach(b => { b.d.value = '3'; }); assert.ok(stations(flood).every(x => x.f === 5));
+});
+test('Badeplätze: Alter Rhein in der Nähe, Wasserqualität in Worten, Temperatur nur, wenn sie frisch ist', () => {
+  const L = bathing(MORE.bath), d = baths(L, at('dornbirn'), LATE); assert.deepEqual(d.map(x => [x.w, x.s, x.km, x.a, x.y]), [['Alter Rhein', 'Lustenau', 6, 'A', 2025], ['Riedsee', 'Lauterach', 7, 'A', 2025], ['Bruggerloch', 'Höchst', 8, 'A', 2025]]);
+  assert.ok(d.every(x => !('t' in x)), 'im Dezember misst hier niemand'); const s = baths(L, at('dornbirn'), Date.parse('2026-08-30T10:00:00Z'))[0]; assert.equal(s.t, 24.7); assert.equal(new Date(s.at).toISOString().slice(0, 10), '2026-08-24');
+  assert.equal(baths(L, at('innsbruck'), LATE)[0].s, 'Lans', '„Nord“ ist kein Ort'); assert.deepEqual(baths(L, at('hamburg'), LATE), []);
+});
+test('Nur Quellen, die für den Ort etwas liefern können', () => {
+  const s = (id, t = NOW) => Object.entries(sources(at(id), t)).filter(x => x[1]).map(x => x[0]).join(' ');
+  assert.equal(s('dornbirn'), 'ch v see bath lake'); assert.equal(s('dornbirn', Date.parse('2026-06-15T12:00:00Z')), 'ch v see bath', 'im Sommer keine Rechnung'); assert.equal(s('innsbruck'), 't at bath'); assert.equal(s('wien'), 'at bath'); assert.equal(s('hamburg'), 'de'); assert.equal(s('zuerich'), 'ch'); assert.equal(s('konstanz'), 'ch lake');
 });
 test('Bodensee: berechnet, nur in der Nähe und nur von Oktober bis Februar', () => {
   assert.equal(lakeKm(at('bregenz')) <= 2, true); assert.ok(lakeOn(at('dornbirn'), NOW)); assert.ok(!lakeOn(at('wien'), NOW)); assert.ok(!lakeOn(at('dornbirn'), Date.parse('2026-04-15T12:00:00Z')), 'im Frühling liegt die Rechnung 2 bis 4° daneben');
   assert.deepEqual(lakeNow(SEE, NOW), { t: 6.5, at: NOW }); assert.equal(lakeNow(SEE, NOW + 9 * H), null); assert.match(lakeUrl(NOW), /\/202612270800\/202612291200\/1\?/);
 });
-test('Edge Function: ein Ort je Anfrage, zwei Quellen, Störung bei einer schadet nicht, zweiter Versuch bei langsamer Antwort', async () => {
-  let handler, asked = [], down = new Set(), hang = 0; const real = globalThis.fetch, now = Date.now;
-  Date.now = () => NOW; globalThis.Deno = { env: { get: k => ({ SUPABASE_URL: 'https://db.test', SUPABASE_ANON_KEY: 'k' })[k] }, serve: f => { handler = f; } };
-  globalThis.fetch = async u => { u = String(u); const h = new URL(u).host; asked.push(h); if(h === 'db.test') return Response.json(PLACES); if(down.has(h)) return new Response('', { status: 503 }); if(/eawag/.test(h) && hang-- > 0) return new Promise(() => {}); return Response.json(/lindas/.test(h) ? CH : SEE); };
-  const load = () => { asked = []; return import('../supabase/functions/water/index.ts?neu=' + Math.random()); }, call = (q, o) => handler(new Request('https://x.test/water' + q, o));
+test('Edge Function: ein Ort je Anfrage, Störung bei einer Quelle schadet nicht, Apps bis 2.0.28 bekommen weiter ihre Felder', async () => {
+  let handler, asked = [], down = new Set(), hang = 0; const real = globalThis.fetch, now = Date.now, count = h => asked.filter(x => x.includes(h)).length;
+  Date.now = () => LATE; globalThis.Deno = { env: { get: k => ({ SUPABASE_URL: 'https://db.test', SUPABASE_ANON_KEY: 'k' })[k] }, serve: f => { handler = f; } };
+  const FROM = { 'db.test': () => Response.json(PLACES), 'lindas.admin.ch': () => Response.json(MORE.ch), 'vowis.vorarlberg.at': u => new Response(/bodensee/.test(u) ? SEEN : V), 'hydro.tirol.gv.at': () => new Response(TIR), 'gis.lfrz.gv.at': () => Response.json(MORE.at), 'www.pegelonline.wsv.de': () => Response.json(MORE.de), 'www.ages.at': () => Response.json(MORE.bath), 'alplakes-api.eawag.ch': () => Response.json(SEE) };
+  globalThis.fetch = async u => { u = String(u); const h = new URL(u).host; asked.push(h); if(down.has(h)) return new Response('', { status: 503 }); if(/eawag/.test(h) && hang-- > 0) return new Promise(() => {}); return FROM[h](u); };
+  const load = () => { asked = []; return import('../supabase/functions/water/index.ts?neu=' + Math.random()); }, call = (q, o) => handler(new Request('https://x.test/water' + q, o)), get = async id => (await call('?ort=' + id)).json();
   try {
-    await load(); const r = await call('?ort=dornbirn'), b = await r.json(); assert.equal(r.status, 200); assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*'); assert.equal(b.rows.length, 4); assert.deepEqual(b.lake, { w: 'Bodensee', km: 10, t: 6.5, at: NOW }); assert.ok(!('late' in b)); assert.equal(asked.length, 3);
-    await call('?ort=goetzis'); assert.equal(asked.length, 3, 'aus dem Arbeitsspeicher'); assert.deepEqual(await (await call('?ort=wien')).json(), { rows: [], lake: null });
+    await load(); const r = await call('?ort=dornbirn'), b = await r.json(); assert.equal(r.status, 200); assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*'); assert.ok(!('late' in b)); assert.equal(asked.length, 6);
+    assert.deepEqual(b.near.map(x => x.w), ['Bodensee', 'Dornbirnerach', 'Rhein', 'Bregenzerach', 'Rotach']); assert.equal(b.near[0].t, 6.8); assert.equal(b.bath[0].w, 'Alter Rhein');
+    assert.deepEqual(b.lake, { w: 'Bodensee', km: 10, t: 6.5, at: LATE - 80 * 6e4 }); assert.deepEqual(b.rows, [{ w: 'Rhein', s: 'Diepoldsau', t: 5.5, at: b.rows[0].at, km: 8 }], 'so lesen es Apps bis 2.0.28');
+    await call('?ort=goetzis'); assert.equal(asked.length, 6, 'aus dem Arbeitsspeicher');
+    const w = await get('wien'); assert.deepEqual(w.near, []); assert.deepEqual(w.bath.map(x => x.w), ['Alte Donau']); assert.deepEqual([w.rows, w.lake], [[], null]); assert.equal((await get('innsbruck')).near[0].q, 37.3); assert.equal((await get('koeln')).near[0].t, 6.3);
     for(const q of ['', '?ort=gibtsnicht', '?ort=../geheim']) assert.equal((await call(q)).status, 404); assert.equal((await call('?ort=dornbirn', { method: 'POST' })).status, 405); assert.equal((await call('', { method: 'OPTIONS' })).status, 204);
-    await load(); assert.deepEqual(await (await call('?ort=wien')).json(), { rows: [], lake: null }); assert.deepEqual(asked, ['db.test'], 'weit weg: keine unnötige Abfrage');
-    down.add('alplakes-api.eawag.ch'); await load(); let d = await (await call('?ort=dornbirn')).json(); assert.equal(d.lake, null); assert.equal(d.rows.length, 4); assert.equal(d.late, true);
-    down = new Set(['lindas.admin.ch']); await load(); d = await (await call('?ort=dornbirn')).json(); assert.equal(d.lake.t, 6.5); assert.deepEqual(d.rows, []); assert.equal(d.late, true);
-    down.add('alplakes-api.eawag.ch'); await load(); assert.equal((await call('?ort=dornbirn')).status, 502, 'ehrlich: nicht erreichbar');
-    down.clear(); hang = 1; await load(); d = await (await call('?ort=dornbirn')).json(); assert.equal(d.lake.t, 6.5, 'der zweite Versuch springt ein'); assert.equal(asked.filter(h => /eawag/.test(h)).length, 2);
+    await load(); await call('?ort=zuerich'); assert.deepEqual(asked, ['db.test', 'lindas.admin.ch'], 'keine unnötige Abfrage');
+    down.add('vowis.vorarlberg.at'); await load(); let d = await get('dornbirn'); assert.deepEqual([d.near[0].by, d.near[0].t, d.near[1].w, d.late], ['calc', 6.5, 'Rhein', true], 'der berechnete Wert springt ein');
+    down = new Set(['www.ages.at', 'gis.lfrz.gv.at']); await load(); d = await get('innsbruck'); assert.ok(!('late' in d) && d.near.some(x => x.t === 3.9), 'Badeplätze und Einstufung sind nur Zugabe');
+    down = new Set(Object.keys(FROM).slice(1)); await load(); assert.equal((await call('?ort=dornbirn')).status, 502, 'ehrlich: nicht erreichbar');
+    down.clear(); hang = 1; await load(); d = await get('konstanz'); assert.equal(d.near[0].t, 6.5, 'der zweite Versuch springt ein'); assert.equal(count('eawag'), 2);
+    FROM['vowis.vorarlberg.at'] = () => new Response('<html>Wartung</html>'); await load(); d = await get('dornbirn'); assert.equal(d.late, true, 'geänderte Seite ohne Werte gilt als Störung');
   } finally { globalThis.fetch = real; Date.now = now; delete globalThis.Deno; }
 });
 test('Dauer: je kälter, desto kürzer; Neue nie länger als Geübte; jede Höchstdauer lässt sich einstellen', () => {
