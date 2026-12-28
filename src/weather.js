@@ -13,6 +13,7 @@ import { local, exchange } from './air.js';
 import { enabled, farHours } from './data.js';
 export { local };
 
+const PEAK = 2000;                                       // Seehöhe in m
 const BASE = HUB + 'timeseries/forecast/', ST = HUB + 'station/current/tawes-v1-10min';
 const NOW = 'nowcast-v1-15min-1km', FC = 'nwp-v2-1h-1km', ENS = 'ensemble-v2-1h-1km';
 const MIN = 60000, HOUR = 3600000, KEY = 'aw-wx2';
@@ -133,10 +134,11 @@ async function refresh(p, ll, most){
   const s = station(p), up = slope(p), side = beside(p), ids = [s, up, side].filter(Boolean).map(x => x.id).join(',');     // Tal, Hang und Nachbarort in einer Abfrage
   if(ids && !(c.st && c.st.ids === ids && c.st.slot === stSlot()) && again('st')) jobs.push(getData(ST + '?parameters=TL,RF,FF,FFX,RR,RRM,SO&station_ids=' + ids + '&output_format=geojson').then(d => {
     const P = x => (d.features.find(f => x && f.properties.station === x.id) || { properties: { parameters: {} } }).properties.parameters;
-    const o = Object.assign({ ids, slot: stSlot(), t: Date.parse(d.timestamps[0]) }, s), a = P(s), b = P(up), g = P(side);
-    for(const k in a) o[k] = a[k].data[0];
-    if(up && b.TL) o.up = { name: up.name, elev: up.elev, TL: b.TL.data[0] };
-    if(side && g.FFX) o.side = { name: side.name, FFX: g.FFX.data[0] };
+    const z = d.timestamps.length - 1;                                                                                  // Schweigt eine der Stationen, steht vorne ihre alte Zeit und bei den anderen „leer“: Es gilt die letzte Spalte.
+    const o = Object.assign({ ids, slot: stSlot(), t: Date.parse(d.timestamps[z]) }, s), a = P(s), b = P(up), g = P(side);
+    for(const k in a) o[k] = a[k].data[z];
+    if(up && b.TL) o.up = { name: up.name, elev: up.elev, TL: b.TL.data[z] };
+    if(side && g.FFX) o.side = { name: side.name, FFX: g.FFX.data[z] };
     store.set(ll, { st: o, stErr: 0 });
   }).catch(() => store.set(ll, { stErr: Date.now() })));
   await Promise.all(jobs.map(j => j.then(() => notify())));
@@ -207,9 +209,13 @@ export function build(p, c, at){
   at = at || Date.now();
   const out = { hours: [], days: [], rain: null, now: null, uv: null, at: 0, outNow: !!c.nowOut, outFc: !!c.fcOut };
 
+  const w = c.far && c.far.temp && at - c.far.at < OLD ? c.far : null;
+  // Hoch oben ist die Kurzfrist viel zu warm (über 2.500 m im Schnitt 6°, 28.12.2026): Dort gilt für die Temperatur der Deutsche Wetterdienst, umgerechnet auf die Seehöhe.
+  const peak = w && p.id !== 'gps' && p.elev >= PEAK ? t => w.temp[Math.floor((t - w.t0) / HOUR)] : () => null;
+
   // Kurzfrist: Viertelstunden, die noch nicht vorbei sind (Regen gilt für die 15 Minuten bis zum Zeitpunkt)
   const n = c.now, q = [];
-  if(n) n.t.forEach((t, i) => { if(t > at - 5 * MIN) q.push({ t, mm: Math.max(0, num(n.rr[i]) || 0) * 4, type: PT[n.pt[i]] || 'rain', temp: num(n.t2m[i]), wind: num(n.ff[i]), gust: num(n.fx[i]), rh: num(n.rh2m[i]) }); });
+  if(n) n.t.forEach((t, i) => { if(t > at - 5 * MIN) q.push({ t, mm: Math.max(0, num(n.rr[i]) || 0) * 4, type: PT[n.pt[i]] || 'rain', temp: peak(t) ?? num(n.t2m[i]), wind: num(n.ff[i]), gust: num(n.fx[i]), rh: num(n.rh2m[i]) }); });
   if(q.length >= 3){ out.rain = q; out.at = n.at; }
 
   // Vorhersage: Eintrag je Stunde h bis h+1. Summen und Strahlung stehen am Ende der Stunde.
@@ -220,11 +226,10 @@ export function build(p, c, at){
     const cold = Math.min(...[f['2t'][i], f['2t'][j]].filter(x => num(x) != null)), ice = f.pt && (f.pt[j] === 3 || f.pt[j] === 12) && cold < 1;     // gefrierender Regen oder Sprühregen, und es ist kalt genug dafür
     // Ist der Hauptlauf trocken und Niederschlag nur möglich, kennt er keine Art. Dann zählt die Schneefallgrenze: 100 m darüber Schnee, dazwischen beides, darunter Regen (geprüft an 1.232 nassen Stunden); bei Frost gefriert er am Boden.
     const lim = num((f.snowlmt || [])[j]), over = lim == null || !p.elev ? null : p.elev - lim, dry = over == null ? (cold <= 0 ? 'snow' : 'rain') : over > 100 ? 'snow' : over > -100 ? 'mix' : cold < 0 ? 'ice' : 'rain';
-    H.push({ t, date: l.date, hour: l.hour, temp: num(f['2t'][i]), rh: num(f['2r'][i]), wind: Math.hypot(f['10u'][i] || 0, f['10v'][i] || 0), gust: num(f['10fg'][j]),
+    H.push({ t, date: l.date, hour: l.hour, temp: peak(t) ?? num(f['2t'][i]), rh: num(f['2r'][i]), wind: Math.hypot(f['10u'][i] || 0, f['10v'][i] || 0), gust: num(f['10fg'][j]),
       mm, type: !mm ? dry : sf > mm * 0.7 ? 'snow' : ice ? 'ice' : sf > mm * 0.2 ? 'mix' : 'rain', tcc: num(f.tcc[j]), sun: sunShare(f.t[j], p.lat, p.lon, num(f.ssrd[j])), day: sun(t + HOUR / 2, p.lat, p.lon).mu > 0, uv: uvHour(f.t[j], p.lat, p.lon, p.elev, num(f.ssrd[j])) });
   }
   // Danach, und wenn GeoSphere fehlt, weiter mit dem Deutschen Wetterdienst. Der Unterschied an der Nahtstelle klingt über 12 Stunden aus.
-  const w = c.far && c.far.temp && at - c.far.at < OLD ? c.far : null;
   if(w){
     const last = H[H.length - 1], from = last ? Math.round((last.t + HOUR - w.t0) / HOUR) : 0, gap = last && last.temp != null && w.temp[from - 1] != null ? last.temp - w.temp[from - 1] : 0;
     for(let i = Math.max(0, from); i < w.temp.length; i++){

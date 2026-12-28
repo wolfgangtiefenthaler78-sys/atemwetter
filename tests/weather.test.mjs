@@ -149,6 +149,22 @@ test('Station misst Niederschlag, das Radar nicht: Bei Frost ist es Schnee', () 
 test('Wetterlage in Worten', () => {
   assert.equal(sky({ mm: 0, tcc: 5, day: true }).text, 'Sonnig'); assert.equal(sky({ mm: 0, tcc: 5, day: false }).text, 'Klar'); assert.equal(sky({ mm: 5, type: 'snow' }).text, 'Schneefall'); assert.equal(sky({ mm: .3 }).text, 'Leichter Regen');
 });
+test('Hohe Gipfel: Temperatur vom Deutschen Wetterdienst statt der zu warmen Kurzfrist, Messwerte gehen vor', () => {
+  const t = Array.from({ length: 13 }, (_, i) => JAN + 8 * H + i * H / 4), a = x => t.map(() => x), now = { ref: t[0], at: t[0], t, rr: a(0), pt: a(255), t2m: a(-3), ff: a(1), fx: a(2), rh2m: a(90) }, f = x => Array(80).fill(x), cold = { at: JAN, t0: JAN, temp: f(-8), mm: f(0), p: f(0), type: f(0), tcc: f(100), wind: f(1), gust: f(2), rad: f(0) };
+  const at = (elev, o, id = 'berg') => build({ ...DO, id, elev }, { ...data(JAN, () => 0, () => 100), now, far: cold, ...o }, at8), T = w => [w.now.temp, w.hours[0].temp, w.hours[5].temp];
+  assert.deepEqual(T(at(2902)), [-8, -8, -8]); assert.equal(at(1500).now.temp, -3, 'weiter unten bleibt die Kurzfrist'); assert.equal(at(2902, {}, 'gps').now.temp, -3, 'am genauen Standort gelten die späteren Tage eines anderen Ortes'); assert.equal(at(2902, { far: undefined }).now.temp, -3, 'ohne Deutschen Wetterdienst bleibt die Kurzfrist');
+  assert.equal(at(2902, { st: { t: at8 - 5 * 60000, name: 'Gipfel', elev: 2900, km: 1, TL: -9, RF: 95, FF: 1, FFX: 3, RR: 0 } }).now.temp, -9);
+});
+test('Schweigt eine Station im selben Abruf, zählen bei den anderen trotzdem die neuesten Messwerte', async () => {
+  const real = globalThis.fetch, clock = Date.now, at = Date.parse('2026-12-28T20:15:00Z'); Date.now = () => at;
+  const run = async (n, old) => {
+    globalThis.fetch = async u => { u = new URL(String(u)); if(!/tawes/.test(u.pathname)) return new Response('', { status: 503 });
+      const ids = u.searchParams.get('station_ids').split(','); assert.ok(ids.length > 1); return Response.json({ timestamps: ['2026-12-28T15:10+00:00', '2026-12-28T20:10+00:00'], features: ids.map((id, i) => ({ properties: { station: id, parameters: Object.fromEntries(u.searchParams.get('parameters').split(',').map(k => [k, { data: i === old ? [3, null] : [null, 7] }])) } })) }); };
+    const W = await import('../src/weather.js?stumm' + n); await W.load(DO); return W.cached(DO).st;
+  };
+  try { const a = await run(1, 1); assert.equal(a.TL, 7); assert.equal(a.t, at - 5 * 60000); assert.equal(a.up.TL, null, 'alte Werte gelten nie als „jetzt“'); const b = await run(2, 0); assert.equal(b.TL, null); assert.equal(b.up.TL, 7); }
+  finally { globalThis.fetch = real; Date.now = clock; }
+});
 test('Messstation: nur in der Nähe und auf ähnlicher Höhe', () => {
   assert.equal(station({ lat: 54, lon: 10, elev: 20 }), null); const s = station({ lat: 48.2082, lon: 16.3738, elev: 190 }); assert.ok(s && s.id && /Wien/i.test(s.name));
 });

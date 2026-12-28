@@ -173,6 +173,8 @@ Bewegt werden Verschiebung, Größe und Deckkraft; das erledigt der Grafikteil. 
   Rheintal, 94 Tage gegen Messwerte, 3 Tage voraus: Modell des DWD (ICON) im Schnitt 1,4° daneben, Europäisches Modell (Basis von MET Norway) 1,8°. MOSMIX selbst ist nicht geprüft, davon gibt es kein Archiv.
   MeteoSchweiz ist gut, deckt aber nur Schweiz und Liechtenstein ab. MET Norway gab für Dornbirn Tiefstwerte von −11°, wo alle anderen um 0° lagen. Open-Meteo ist gewerblich kostenpflichtig.
   Dornbirn hat keinen eigenen Punkt: 60 % Bregenz, 40 % Feldkirch (`FIXED` in `mosmix.js`), geprüft mit einem Jahr Messwerten.
+- Temperatur auf hohen Bergen: Ab 2.000 m Seehöhe (`PEAK` in `src/weather.js`) gilt der Deutsche Wetterdienst statt der Kurzfrist von GeoSphere, Messwerte gehen vor. Verglichen am 28.12.2026 um 21 Uhr mit 29 Bergstationen: Kurzfrist bis 2.000 m im Schnitt 0,5° zu warm, bis 2.500 m 1,7°, darüber 6,4° (Zugspitze −3° statt −8°).
+- Messstationen in einem Abruf: Schweigt eine, liefert GeoSphere zwei Zeitspalten, vorne die alte. Immer die letzte Spalte lesen (am 28.12.2026 fehlten sonst die Messwerte in Seefeld, Kitzbühel, Ellmau und Wiener Neustadt).
 - GeoSphere-Datensätze: Luft `chem-v2-1h-3km` (bis ca. 53,7° N), außerhalb `chem-v2-1h-9km` (Europa); Wetter `nwp-v2-1h-1km` (bis ca. 51,5° N, weiter nördlich kein Luftaustausch; v1 im Nov. 2026 eingestellt). Fehlt der Luftaustausch, zuerst `/metadata` des Datensatzes auf `last_forecast_reftime` prüfen.
 - Wetter (direkt vom Gerät, ohne Datenbank): `nowcast-v1-15min-1km` (Regen, Temperatur, Wind alle 15 min für ca. 3 h; nur Österreich und Umgebung, in der Schweiz und
   Süddeutschland teilweise), `nwp-v2-1h-1km` (stündlich, ca. 2,5 Tage),
