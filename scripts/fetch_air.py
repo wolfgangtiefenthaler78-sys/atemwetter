@@ -75,9 +75,11 @@ def sub_index(k, c):
 class OutOfBounds(Exception):
     pass
 
-def get(url):
-    last = None
-    waits = [5, 15, 30, 60, 120, 0]   # kurze Störungen bei GeoSphere (z. B. HTTP 503) abwarten, insgesamt rund 4 Minuten
+WAITS = [5, 15, 30, 60, 120, 0]   # kurze Störungen bei GeoSphere (z. B. HTTP 503) abwarten, insgesamt rund 4 Minuten
+WX_WAITS, WX_BUDGET = [5, 0], 480   # Wetter: höchstens zwei Versuche je Abfrage und 8 Minuten für alle zusammen
+
+def get(url, waits=None):
+    last, waits = None, waits or WAITS
     for attempt, wait in enumerate(waits):
         try:
             r = subprocess.run(["curl", "-sS", "-m", "90", "-w", "\n%{http_code}", url], capture_output=True, text=True, check=True).stdout
@@ -97,15 +99,16 @@ def get(url):
             time.sleep(wait)
     raise SystemExit("Abruf fehlgeschlagen: %s" % last)
 
-def features(dataset, params, pts, start):
+def features(dataset, params, pts, start, waits=None):
     """Liefert je Ort (feature, timestamps) oder None, wenn der Ort außerhalb des Modellgebiets liegt.
     Liegt ein Ort eines Pakets außerhalb, werden die Orte einzeln abgefragt."""
     def one(batch):
         ll = "&".join("lat_lon=%s,%s" % (p[3], p[4]) for p in batch)
         url = BASE + "%s?parameters=%s&%s&output_format=geojson" % (dataset, params, ll)
         try:
-            j = get(url + "&start=" + start)
+            j = get(url + "&start=" + start, waits)
         except SystemExit:
+            if waits: raise
             j = get(url)   # Lauf beginnt erst nach Mitternacht: ohne Startzeit
         return [(f, j["timestamps"]) for f in j["features"]]
     try:
@@ -170,12 +173,24 @@ def build(place, chem, nwp, ctimes, wtimes):
                      "pollen": None, "inversion": inv, "aqi_hourly": aqi_h})
     return {"id": pid, "name": name, "region": region, "lat": lat, "lon": lon, "elev": elev, "days": days}
 
+def weather(pts, start, until):
+    """Wetter für ein Paket Orte, nur für den Luftaustausch. Antwortet der Dienst nicht, bleibt diese eine Angabe leer:
+    Luftwerte und Pollen dürfen daran nicht scheitern (Anlass: Störung am 28.12.2026)."""
+    inside = [p for p in pts if 43.0 <= p[3] <= 51.49 and 5.04 <= p[4] <= 22.56]   # Gebiet des Wettermodells, wie in der Edge Function „daily-air“
+    if not inside or time.monotonic() > until: return [None] * len(pts)
+    try:
+        got = dict(zip([p[0] for p in inside], features("nwp-v2-1h-1km", "2t,2r,10u,10v,10fg,tp", inside, start, WX_WAITS)))
+        return [got.get(p[0]) for p in pts]
+    except SystemExit as e:
+        print("Wetter fehlt für %d Orte: %s" % (len(inside), str(e)[:120]), flush=True)
+        return [None] * len(pts)
+
 def main(path):
     places = places_from_db() or PLACES
     today = datetime.datetime.now(TZ).date()
     start = datetime.datetime.combine(today, datetime.time(0), TZ).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M")
     out = []
-    fine, coarse, no_wx = 0, 0, 0
+    fine, coarse, no_wx, air = 0, 0, 0, []
     for s in range(0, len(places), 20):
         batch = places[s:s+20]
         chem = features("chem-v2-1h-3km", "pm25surf,pm10surf,no2surf,o3surf", batch, start)
@@ -183,7 +198,10 @@ def main(path):
         if missing:   # außerhalb des 3-km-Gebiets: europaweites 9-km-Modell
             wide = iter(features("chem-v2-1h-9km", "pm25surf,pm10surf,no2surf,o3surf", missing, start))
             chem = [c if c is not None else next(wide) for c in chem]
-        nwp = features("nwp-v2-1h-1km", "2t,2r,10u,10v,10fg,tp", batch, start)
+        air.append((batch, chem, missing))
+    until = time.monotonic() + WX_BUDGET   # zuerst alle Luftwerte, dann das Wetter
+    for batch, chem, missing in air:
+        nwp = weather(batch, start, until)
         for p, c, w in zip(batch, chem, nwp):
             if c is None:
                 print("übersprungen (keine Luftdaten):", p[1]); continue

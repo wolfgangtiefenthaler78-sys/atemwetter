@@ -51,3 +51,25 @@ test('Schreiben: Lücken überschreiben keine vorhandenen Werte', { skip }, asyn
   const notes = calls.find(c => c.url.includes('/app_secrets?')).body.map(x => x.name); assert.deepEqual(notes, ['pollen_updated', 'pollen_ahead']);
   assert.ok(calls.some(c => c.url.includes('cleanup_air_days')));
 });
+
+test('Luftwerte: Fällt der Wetterdienst aus, kommen Luftwerte trotzdem, nur der Luftaustausch fehlt', { skip }, () => {
+  const out = python(`
+import fetch_air as f, os, tempfile
+f.time.sleep = lambda s: None; f.print = lambda *a, **k: None
+f.places_from_db = lambda: [('p%d' % i, 'P', 'R', 53.0 if i == 3 else 47.0, 9.7, 400) for i in range(45)]
+raw = json.load(open('tests/fixtures/geosphere.json')); asked = []
+def run(down):
+    asked.clear()
+    def curl(cmd, **k):
+        url = cmd[-1]; n = url.count('lat_lon='); wx = 'nwp' in url; asked.append(('wx' if wx else 'luft', n))
+        if wx and down: raise f.subprocess.CalledProcessError(28, 'curl')
+        r = raw['nwp' if wx else 'chem']
+        return type('R', (), {'stdout': json.dumps({'timestamps': r['timestamps'], 'features': [r['features'][0]] * n}) + '\\n200'})
+    f.subprocess = type('S', (), {'run': staticmethod(curl), 'CalledProcessError': f.subprocess.CalledProcessError})
+    path = os.path.join(tempfile.mkdtemp(), 'air.json'); f.main(path); a = json.load(open(path)); os.remove(path)
+    return {'ids': [p['id'] for p in a['places']], 'luft': sum(p['days'][0]['aqi_max'] is not None for p in a['places']), 'inv': [p['id'] for p in a['places'] if any(d['inversion'] for d in p['days'])], 'asked': list(asked)}
+print(json.dumps({'ok': run(False), 'down': run(True)}))`);
+  assert.equal(out.ok.ids.length, 45); assert.equal(out.ok.inv.length, 44); assert.ok(!out.ok.inv.includes('p3'), 'nördlich des Wettermodells bleibt der Luftaustausch leer');
+  assert.deepEqual(out.ok.asked, [['luft', 20], ['luft', 20], ['luft', 5], ['wx', 19], ['wx', 20], ['wx', 5]], 'zuerst alle Luftwerte, dann das Wetter');
+  assert.equal(out.down.luft, 45); assert.deepEqual(out.down.inv, []); assert.equal(out.down.asked.filter(x => x[0] === 'wx').length, 6, 'höchstens zwei Versuche je Abfrage');
+});

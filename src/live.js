@@ -4,7 +4,7 @@
 import { HUB, getData } from './geo.js';
 import { CHEM, NWP, daysFrom, weatherHours, morningAir, todayAt, local } from './air.js';
 
-const BASE = HUB + 'timeseries/forecast/', H3 = 3 * 3600000;
+const BASE = HUB + 'timeseries/forecast/', H3 = 3 * 3600000, PATIENCE = 6000;
 const pack = d => ({ ref: Date.parse(d.reference_time), t: d.timestamps, P: d.features[0].properties.parameters });
 
 /** Tageswerte für einen Punkt. Orte aus der Liste mit ihrer genauen Lage: So stimmen die Werte mit der Datenbank überein.
@@ -14,8 +14,8 @@ export async function fetchDays(lat, lon){
   const get = async (set, params, extra) => pack(await getData(BASE + set + '?parameters=' + params + ll + extra, 'json', 20000));
   // Luft: 3-km-Modell, außerhalb davon (z. B. Norddeutschland) das europaweite 9-km-Modell
   const chemJob = get('chem-v2-1h-3km', CHEM, start).catch(() => get('chem-v2-1h-9km', CHEM, start));
-  // Wetter für den Luftaustausch: fehlt es, bleibt nur diese eine Angabe leer
-  const metJob = morning(get, start).catch(() => ({}));
+  // Wetter für den Luftaustausch: fehlt es, bleibt nur diese eine Angabe leer. Länger als 6 s wartet niemand darauf (bei Störungen wären es 20 s)
+  let timer; const metJob = Promise.race([morning(get, start).catch(() => ({})), new Promise(ok => { timer = setTimeout(ok, PATIENCE, {}); })]).finally(() => clearTimeout(timer));
   const [chem, met] = await Promise.all([chemJob, metJob]);
   return daysFrom(chem, met).map(d => Object.assign(d, { pollen: null, pollen_hourly: {} }));
 }

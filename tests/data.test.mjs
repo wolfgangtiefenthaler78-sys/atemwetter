@@ -24,6 +24,7 @@ async function app({ store = {}, now = NOON, db = {}, geo = {}, snapshot = null 
     if(u.pathname.endsWith('snapshot.json')) return snapshot ? ok(snapshot) : new Response('', { status: 404 });
     if(u.hostname.includes('geosphere')){
       if(geo.down) throw new TypeError('Failed to fetch');
+      if(geo.noWeather && u.pathname.includes('nwp')) return new Promise((_, no) => o.signal.addEventListener('abort', () => no(new Error('abgebrochen'))));
       const set = u.pathname.includes('chem') ? RAW.chem : RAW.nwp, i = u.search.includes('lat_lon=48.2') ? 1 : 0;
       return ok({ reference_time: '2026-12-24T00:00+00:00', timestamps: set.timestamps, features: [set.features[i]] });
     }
@@ -79,6 +80,11 @@ test('Datenbank ohne Werte für heute: GeoSphere springt ein, Pollen bleiben erh
   const b = await app({ store, now: NOON + 3 * 3600e3, db: { last: '2026-12-23' } }), s = await b.start('dornbirn');
   assert.ok(b.todayOf(s.places[0])); await b.loadPlace(s.places[0], true); assert.equal(b.todayOf(s.places[0]).aqi_max, 20, 'gespeicherte Werte von heute bleiben gültig');
 });
+test('Wetterdienst antwortet nicht: Luftwerte kommen trotzdem nach höchstens 7 Sekunden', async t => {
+  quiet(t); const a = await app({ db: { last: '2026-12-23' }, geo: { noWeather: true } }), t0 = performance.now(), p = { ...PLACES[0] }; await a.loadPlace(p); const d = a.todayOf(p), took = performance.now() - t0;
+  assert.ok(d.aqi_max > 0); assert.equal(d.inversion, null, 'fehlender Luftaustausch bleibt leer'); assert.ok(took < 7500, 'hat ' + Math.round(took) + ' ms gewartet');
+});
+
 test('Datenbank antwortet nicht: Start wartet höchstens 3 Sekunden', async t => {
   quiet(t); const a = await app({ db: { hang: true }, snapshot: { places: PLACES, state: {} } }), t0 = performance.now(); await a.start(null);
   const ms = performance.now() - t0; assert.ok(ms > 2500 && ms < 4000, Math.round(ms) + ' ms');
