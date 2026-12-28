@@ -19,7 +19,7 @@ test('Datei lesen: Zeiten und Werte stimmen, Unbrauchbares fällt auf', async ()
 test('Passende Punkte: Dornbirn aus Bregenz und Feldkirch, sonst die nächsten auf ähnlicher Höhe', () => {
   assert.deepEqual(pick(DO).map(x => x.slice(0, 2)), [['11101', 0.6], ['11105', 0.4]]);
   assert.equal(pick(PLACES.find(p => p.id === 'bregenz'))[0][0], '11101');
-  for(const p of PLACES){ const l = pick(p); assert.ok(l.length >= 1 && l.length <= 3 && Math.abs(l.reduce((s, x) => s + x[1], 0) - 1) < 1e-9, p.id); assert.ok(p.id === 'dornbirn' || cost(p, STATIONS.find(s => s[0] === l[0][0])) < 30, p.id + ' zu weit weg'); }
+  for(const p of PLACES){ const l = pick(p); assert.ok(l.length >= 1 && l.length <= 3 && Math.abs(l.reduce((s, x) => s + x[1], 0) - 1) < 1e-9, p.id); assert.ok(p.id === 'dornbirn' || cost(p, STATIONS.find(s => s[0] === l[0][0])) < (p.kind === 'ort' ? 30 : 70), p.id + ' zu weit weg'); }      // am Berg zählt der Höhenunterschied mit: 1 km je 20 m
 });
 test('Mischen: gewichtet, Höhe berücksichtigt, Regen als „trocken“, „möglich“ oder „erwartet“', () => {
   assert.equal(far.temp.length, 246); for(const k in far) if(Array.isArray(far[k])) assert.ok(far[k].length === 246 && far[k].every(x => typeof x === 'number' && isFinite(x)), k);

@@ -66,3 +66,9 @@ test('Morgenlauf daily-air', async t => {
     const r = await morning(() => 0, database(), 'falsch'); assert.equal(r.status, 401); assert.equal(r.log.length, 0);
   });
 });
+test('Ortsliste: Datenbank und Beilage (snapshot.json) stimmen überein, Kürzel sind eindeutig', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/20261228190000_places_ausflug.sql', import.meta.url), 'utf8'), trips = PLACES.filter(p => p.kind !== 'ort');
+  const rows = [...sql.matchAll(/^  \('([^']+)', '([^']+)', '([^']+)', ([\d.]+), ([\d.]+), (\d+), '(ausflug|berg)', \d+\)/gm)].map(m => ({ id: m[1], name: m[2], region: m[3], lat: +m[4], lon: +m[5], elev: +m[6], kind: m[7] }));
+  assert.deepEqual(rows, trips); assert.ok(trips.length > 150); assert.equal(new Set(PLACES.map(p => p.id)).size, PLACES.length); assert.equal(new Set(PLACES.map(p => p.name)).size, PLACES.length);
+  assert.ok(PLACES.length <= 330, 'weekly-tip liest drei Tage je Ort, die Datenbank gibt höchstens 1.000 Zeilen auf einmal her');
+});

@@ -538,19 +538,23 @@ async function setPlace(id, auto){
 // Suche ohne Rücksicht auf Punkte, Bindestriche und Umlaute: „st gallen“, „goetzis“ und „gotzis“ finden den Ort
 const plain = s => s.toLowerCase().replace(/ß/g,'ss').normalize('NFD').replace(/[^a-z0-9]/g,''), spell = s => plain(s.toLowerCase().replace(/ä/g,'ae').replace(/ö/g,'oe').replace(/ü/g,'ue'));
 const PIN = $('place-btn').querySelector('.pin').outerHTML;   // dieselbe Nadel wie oben
+let openTrips = new Set();                                   // von Hand geöffnete Zeilen „Wandern und Biken“
 function renderPlaces(){
-  const q = plain($('place-search').value), groups = {};
-  PLACES.filter(p => !q || [p.name, p.region || ''].some(s => plain(s).includes(q) || spell(s).includes(q))).forEach(p => { const r = p.region || 'Orte'; (groups[r] = groups[r] || []).push(p); });
-  $('place-list').innerHTML = Object.keys(groups).map(g => '<div class="place-group"><div class="eyebrow">'+esc(g)+'</div><div class="chips">'+groups[g].map(p => '<button class="chip" type="button" data-id="'+esc(p.id)+'" aria-pressed="'+(p.id===placeId)+'">'+(p.id===placeId ? PIN : '')+esc(p.name)+'</button>').join('')+'</div></div>').join('') || '<p class="muted">Kein Ort gefunden. Versuche einen größeren Ort in der Nähe.</p>';
+  const q = plain($('place-search').value), groups = {}, trip = p => p.kind === 'ausflug' || p.kind === 'berg';
+  const chips = l => '<div class="chips">'+l.map(p => '<button class="chip" type="button" data-id="'+esc(p.id)+'" aria-pressed="'+(p.id===placeId)+'">'+(p.id===placeId ? PIN : '')+esc(p.name)+'</button>').join('')+'</div>';
+  // Ausflugsorte sind zugeklappt, damit die Liste kurz bleibt; bei der Suche und beim gewählten Ort stehen sie offen da
+  const trips = (l, g) => { const id = 'pl-'+plain(g); return l.length ? fold(id, 'Wandern und Biken', l.length === 1 ? '1 Ort' : l.length+' Orte: '+esc(l.slice(0, 3).map(p => p.name.replace(/ \(.*/, '')).join(', '))+(l.length > 3 ? ' …' : ''), chips(l), !!q || openTrips.has(id) || l.some(p => p.id === placeId)) : ''; };
+  PLACES.filter(p => !q || [p.name, p.region || '', trip(p) ? 'Wandern und Biken' : ''].some(s => plain(s).includes(q) || spell(s).includes(q))).forEach(p => { const r = p.region || 'Orte'; (groups[r] = groups[r] || []).push(p); });
+  $('place-list').innerHTML = Object.keys(groups).map(g => { const l = groups[g].filter(p => !trip(p)); return '<div class="place-group"><div class="eyebrow">'+esc(g)+'</div>'+trips(groups[g].filter(trip), g)+(l.length ? chips(l) : '')+'</div>'; }).join('') || '<p class="muted">Kein Ort gefunden. Versuche einen größeren Ort in der Nähe.</p>';
 }
-$('place-list').addEventListener('click', async e => { const b = e.target.closest('.chip'); if(!b) return;
+$('place-list').addEventListener('click', async e => { const b = e.target.closest('.chip'), s = e.target.closest('summary'); if(s) openTrips[s.parentNode.open ? 'delete' : 'add'](s.parentNode.id); if(!b) return;
   if($('auto-loc').checked){ $('auto-loc').checked = false; LS.set('aw-auto', null); $('auto-status').className = 'status'; $('auto-status').textContent = 'Automatik ausgeschaltet, weil du einen Ort gewählt hast.'; }
   if(b.dataset.id === placeId || await setPlace(b.dataset.id)) closePicker(); });
 $('place-search').addEventListener('input', renderPlaces);
 /** Die Liste ist lang: gleich beim Öffnen dorthin rollen, wo der gewählte Ort steht */
 function showChosen(){ const l = $('place-list'), on = l.querySelector('[aria-pressed="true"]'); if(on) l.scrollTop = on.offsetTop - l.offsetTop - (l.clientHeight - on.offsetHeight) / 2; }
 // Am Handy nicht gleich die Tastatur öffnen: Sie würde die Standort-Suche und die Liste verdecken
-function openPicker(){ $('picker').hidden = false; $('place-btn').setAttribute('aria-expanded','true'); $('place-search').value = ''; $('place-status').textContent = ''; renderPlaces(); showChosen(); (matchMedia('(pointer: fine)').matches ? $('place-search') : $('picker')).focus({ preventScroll: true }); }
+function openPicker(){ $('picker').hidden = false; $('place-btn').setAttribute('aria-expanded','true'); $('place-search').value = ''; $('place-status').textContent = ''; openTrips.clear(); renderPlaces(); showChosen(); (matchMedia('(pointer: fine)').matches ? $('place-search') : $('picker')).focus({ preventScroll: true }); }
 function closePicker(){ if($('picker').hidden) return; const inside = $('picker').contains(document.activeElement); $('picker').hidden = true; $('place-btn').setAttribute('aria-expanded','false'); if(inside) $('place-btn').focus({ preventScroll: true }); }
 $('place-btn').addEventListener('click', () => $('picker').hidden ? openPicker() : closePicker());
 $('picker-close').addEventListener('click', closePicker);
@@ -566,20 +570,21 @@ function geoHelp(code){
   if(code===2) return 'Der Standort ist am Gerät gerade nicht verfügbar. Ist der Standortdienst (GPS) eingeschaltet? Am Handy: von oben wischen › „Standort“ antippen.';
   return 'Die Standortbestimmung hat zu lange gedauert. Am besten im Freien oder mit eingeschaltetem WLAN nochmals versuchen.';
 }
-function nearest(lat, lon){ let p = null, km = 1e9; PLACES.forEach(q => { if(q.id === 'gps') return; const d = distKm(lat, lon, q.lat, q.lon); if(d < km){ km = d; p = q; } }); return { p, km }; }
+/** Nächster Ort der Liste. Ein Berg zählt nur, wenn man wirklich dort ist: Sonst bekäme jemand in Dornbirn die Seehöhe vom Karren. */
+function nearest(lat, lon){ let p = null, km = 1e9; PLACES.forEach(q => { if(q.id === 'gps') return; const d = distKm(lat, lon, q.lat, q.lon); if(d < km && !(q.kind === 'berg' && d > 0.6)){ km = d; p = q; } }); return { p, km }; }
 /** Werte für den genauen Punkt als eigener „Ort“ ganz vorn. Pollen, Seehöhe und Wochentipp kommen vom nächsten Ort der Liste. */
 function putGps(g){
-  const { p: near, km } = nearest(g.lat, g.lon), i = PLACES.findIndex(q => q.id === 'gps'); if(i >= 0) PLACES.splice(i, 1);
+  const near = PLACES.find(q => q.id === g.near) || nearest(g.lat, g.lon).p, km = distKm(g.lat, g.lon, near.lat, near.lon), i = PLACES.findIndex(q => q.id === 'gps'); if(i >= 0) PLACES.splice(i, 1);
   PLACES.unshift({ id: 'gps', region: 'Dein Standort', name: km < 25 ? 'Bei ' + near.name : 'Mein Standort', lat: g.lat, lon: g.lon, elev: near.elev, nearId: near.id, farId: km < 40 ? near.id : null, farName: near.name,
     days: withPollen(g.days, km < 40 ? near.days : null), updated: g.updated, tip: km < 25 ? near.tip : null });
   placeId = 'gps'; autoInfo = 'automatisch';
 }
-async function showPosition(lat, lon){
-  const my = ++turn, st = $('auto-status'), { p: near, km } = nearest(lat, lon), dist = Math.max(1, Math.round(km));
+async function showPosition(lat, lon, id){                 // id: nächster Ort, wenn er schon bekannt ist (lat und lon sind dann gerundet)
+  const my = ++turn, st = $('auto-status'), near = PLACES.find(q => q.id === id) || nearest(lat, lon).p, km = distKm(lat, lon, near.lat, near.lon), dist = Math.max(1, Math.round(km));
   st.className = 'status'; st.textContent = 'Live-Daten für deinen Standort werden geladen …';
   const around = loadPlace(near).catch(() => {});
   try {
-    const g = await loadGps(lat, lon); await around;
+    const g = await loadGps(lat, lon, near.id); await around;
     if(my !== turn) return;
     putGps(g); renderAll();
     st.textContent = 'Live-Daten für deinen genauen Standort' + (km < 40 ? ' (bei ' + near.name + ')' : '') + '.';
@@ -638,7 +643,7 @@ async function fill(force, pull){                          // pull: herunterzieh
   const p = curPlace(), my = turn;
   if(p.id === 'gps'){
     if(locating) return;
-    if(force || !today() || Date.now() - new Date(p.updated) > 3*36e5) return LS.get('aw-auto') === '1' ? locate(false) : showPosition(p.lat, p.lon);
+    if(force || !today() || Date.now() - new Date(p.updated) > 3*36e5) return LS.get('aw-auto') === '1' ? locate(false) : showPosition(p.lat, p.lon, p.nearId);
     const near = PLACES.find(q => q.id === p.nearId), g = savedGps();   // sonst nur Pollen und Wochentipp vom nächsten Ort
     if(near && g && await loadPlace(near, pull).catch(() => false) && my === turn){ putGps(g); renderAll(); }
     return;

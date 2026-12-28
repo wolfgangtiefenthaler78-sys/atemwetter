@@ -6,7 +6,7 @@ import { isoWeek } from '../src/tips.js';
 import { Q } from '../src/queries.js';
 
 const RAW = JSON.parse(readFileSync(new URL('./fixtures/geosphere.json', import.meta.url), 'utf8'));
-const PLACES = [{ id: 'dornbirn', name: 'Dornbirn', region: 'Vorarlberg', lat: 47.4125, lon: 9.7417, elev: 437 }, { id: 'wien', name: 'Wien', region: 'Österreich', lat: 48.2082, lon: 16.3738, elev: 190 }];
+const PLACES = [{ id: 'dornbirn', name: 'Dornbirn', region: 'Vorarlberg', lat: 47.4125, lon: 9.7417, elev: 437, kind: 'ort' }, { id: 'wien', name: 'Wien', region: 'Österreich', lat: 48.2082, lon: 16.3738, elev: 190, kind: 'ort' }];
 const DAY = 864e5, NOON = Date.parse('2026-12-24T09:00:00Z'), iso = t => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' });
 const zero = { alder: 0, birch: 0, grass: 0, mugwort: 0, ragweed: 0 };
 const row = (date, aqi) => ({ date, aqi_max: aqi, pm25: 2, pm10: 3, no2: 4, o3_max: 60, inversion: { level: 'keine', wind: 3, rh: 60, t2m: 4 }, aqi_hourly: Array(24).fill(aqi), pollen: zero, pollen_hourly: {}, updated_at: date + 'T04:45:00+00:00' });
@@ -103,4 +103,8 @@ test('zurückgestellte Uhr: Werte „aus der Zukunft“ werden neu geholt', asyn
 test('Speicher früherer Versionen wird aufgeräumt', async () => {
   const store = { 'aw-cache-v1': 'x', 'aw-wx1': 'x', 'aw-live-dornbirn': 'x', 'aw-wtip2:2026-W10:wien': 'x', 'aw-place': 'wien' }, a = await app({ store }); await a.start('wien');
   assert.deepEqual(Object.keys(store).sort(), ['aw-cache-v2', 'aw-place']);
+});
+test('Gespeicherte Ortsliste aus älteren Versionen (ohne „kind“) wird gleich erneuert', async () => {
+  const a = await app(), s = await a.start(null), c = JSON.parse(a.store["aw-cache-v2"]); c.places.rows.forEach(r => { delete r.kind; }); a.store["aw-cache-v2"] = JSON.stringify(c);
+  const b = await app({ store: a.store }); assert.equal(await b.loadBase(), true); assert.equal(b.asked('places'), 1); await b.loadBase(); assert.equal(b.asked('places'), 1); assert.ok(b.placesNow().every(p => p.kind === 'ort')); assert.ok(s.places.length);
 });

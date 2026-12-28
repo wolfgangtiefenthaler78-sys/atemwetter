@@ -229,7 +229,7 @@ table.codes td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-alig
 #dtip-for:empty{display:none} #dtip-ask{align-self:flex-start;min-height:32px}
 .place-list{display:flex;flex-direction:column;gap:12px;max-height:46vh;overflow:auto}
 .place-group{display:flex;flex-direction:column;gap:6px}
-.place-group .chips{gap:6px}
+.place-group .chips{gap:6px} .place-group .fold{border-bottom:1px solid var(--line);margin-bottom:4px} .place-group .fold[open]{padding-bottom:12px}
 .place-list .chip[aria-pressed="true"]{display:inline-flex;align-items:center;gap:6px;border-color:var(--ink);background:var(--ink);color:var(--surface)}
 .al-table tbody th{font-size:inherit;font-weight:400;letter-spacing:0;text-transform:none;color:inherit;padding:8px 4px}
 .fold small{display:block;font-size:.85rem;font-weight:400;color:var(--muted)}

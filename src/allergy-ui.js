@@ -24,7 +24,7 @@ function seasonDetail(P, selM, isNow){
     const d = today();
     if(P.k && !(d && d.pollen)) day = '<p class="sd-today muted">Für heute gibt es noch keine Pollenwerte.</p>';
     else if(P.k){ const v = d.pollen[P.k]||0, L = pollenLevel(P.k, v);
-      day = '<p class="sd-today"><span class="dot" style="background:'+L.c+'"></span>Heute in '+curPlace().name+' laut Modell: <b>'+L.name+'</b>'+(v>=1?' <span class="num muted">('+fmt(v)+' Pollen/m³)</span>':'')+'</p>'; }
+      day = '<p class="sd-today"><span class="dot" style="background:'+L.c+'"></span>Heute laut Modell: <b>'+L.name+'</b>'+(v>=1?' <span class="num muted">('+fmt(v)+' Pollen/m³)</span>':'')+'</p>'; }
     else day = '<p class="sd-today muted">Für '+P.n+' gibt es keine Tageswerte. Atemwetter zeigt nur die übliche Blütezeit.</p>';
   }
   return '<div class="sd" id="'+id+'">'+

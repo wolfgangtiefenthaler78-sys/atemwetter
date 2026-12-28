@@ -32,6 +32,7 @@ export const outdoors = rough => rough === 'storm' ? ' Es ist aber stürmisch. B
  * Persönlicher Tagestipp.
  * @param day   Tageswerte eines Ortes: {date, aqi_max, pm25, pm10, no2, o3_max, inversion:{level,t2m,gust}, pollen:{}, pollen_hourly:{}, rough: Sturm, Glätte oder Hitze (weather.js), wenn die App das Wetter kennt}
  * @param prefs {profile:{allergy,asthma,copd}, allergens:[Katalog-IDs]}. Ist „Allergie“ ausgeschaltet (false), zählen die gewählten Arten nicht.
+ * @param placeName  steht nur in der Überschrift, nie im Satz: „in“ passt nicht zu jedem Ort (am Pfänder, bei Dornbirn)
  * @param hour  Stunde, für die der Tipp gilt: Empfohlen werden nur Zeiten, die noch kommen
  * @returns {title, text, level (1 ruhig, 2 achtsam, 3 Vorsicht), why (Hauptgrund: air, ozone, pollen, cold, good), ex:{id,name}}
  */
@@ -69,7 +70,7 @@ export function dailyTip(day, prefs, placeName, hour = 6){
     if(inv.t2m < -5) add(sens ? 8 : 3, 'Eisige Luft', 'Früh ' + fmt(inv.t2m, 1) + ' °C. Schal locker vor Mund und Nase. Durch die Nase atmen und langsam starten.', 'cold');
     else if(inv.t2m < 2 && sens) add(4, 'Kalte Luft', 'Früh ' + fmt(inv.t2m, 1) + ' °C. Vor Bewegung draußen gut aufwärmen. Durch die Nase atmen.', 'cold');
   }
-  if(!items.length) add(1, 'Gute Luft', 'Die Luft ist heute gut' + (placeName ? ' in ' + placeName : '') + '.' + outdoors(day.rough ?? (inv.gust >= 16.6 ? 'storm' : '')));     // Mitteilungen kennen nur die Böen am Morgen, in m/s
+  if(!items.length) add(1, 'Gute Luft', 'Die Luft ist heute gut.' + outdoors(day.rough ?? (inv.gust >= 16.6 ? 'storm' : '')));     // Mitteilungen kennen nur die Böen am Morgen, in m/s
 
   items.sort((a, b) => b.w - a.w);
   const ex = exerciseFor(pr);
@@ -134,22 +135,21 @@ export function weekLabel(week){
 export function weeklyTip(days, placeName, week, today){
   today = today || viennaToday();
   const ahead = (days || []).filter(d => d && d.date >= today).slice(0, 7);
-  return topicTip(ahead, placeName, week || isoWeek(new Date(today + 'T12:00:00')), new Date(today + 'T12:00:00').getMonth());
+  return topicTip(ahead, week || isoWeek(new Date(today + 'T12:00:00')), new Date(today + 'T12:00:00').getMonth());
 }
 
-function topicTip(days, placeName, week, m){
+function topicTip(days, week, m){
   const inv = days.filter(d => d.inversion && d.inversion.level === 'stark' && murky(d)).length;
   const bad = days.filter(d => d.aqi_max > 40 && murky(d)).length;          // Feinstaub oder Abgase. Tage mit Ozon zählen hier nicht, dafür gibt es einen eigenen Tipp
   const cold = days.some(d => d.inversion && typeof d.inversion.t2m === 'number' && d.inversion.t2m < 0);
   const ozone = days.some(d => d.o3_max > 100);
-  const where = placeName ? ' in ' + placeName : '';
   const peaks = SEASON.filter(P => P.pot === 3 && P.pk.includes(m) && P.g !== 3);
   const spores = SEASON.filter(P => P.g === 3 && P.pk.includes(m));
-  if(inv >= 2) return { title: 'Trübe Luft im Tal: richtig lüften und bewegen', text: 'Diese Woche gibt es' + where + ' oft wenig Wind und mäßige Luft. Lüfte am besten zu Mittag. Geh auch zu Mittag ins Freie. Meide große Straßen. Die Werte für jeden Tag findest du unter „Heute“.' };
-  if(bad >= 2) return { title: 'Belastete Luft: richtig lüften und bewegen', text: 'Diese Woche liegen' + where + ' an mehreren Tagen Feinstaub oder Abgase über dem Richtwert. Lüfte kurz und kräftig. Meide große Straßen. Die beste Zeit zum Lüften findest du unter „Heute“.' };
+  if(inv >= 2) return { title: 'Trübe Luft im Tal: richtig lüften und bewegen', text: 'Diese Woche gibt es oft wenig Wind und mäßige Luft. Lüfte am besten zu Mittag. Geh auch zu Mittag ins Freie. Meide große Straßen. Die Werte für jeden Tag findest du unter „Heute“.' };
+  if(bad >= 2) return { title: 'Belastete Luft: richtig lüften und bewegen', text: 'Diese Woche liegen an mehreren Tagen Feinstaub oder Abgase über dem Richtwert. Lüfte kurz und kräftig. Meide große Straßen. Die beste Zeit zum Lüften findest du unter „Heute“.' };
   if(peaks.length) return { title: 'Starke Blüte im ' + MN[m] + ': ' + list(peaks.map(P => P.n)), text: 'Jetzt ist meist Hauptblüte: ' + list(peaks.map(P => P.n)) + '. Mit Allergie: abends die Haare waschen. Kleidung nicht im Schlafzimmer ablegen. Lüften, wenn wenig Pollen fliegen. Wähle deine Arten im Allergie-Check. Dann passen deine Tagestipps genau.' };
   if(ozone) return { title: 'Sommerluft: Sport am Vormittag', text: 'An sonnigen Tagen steigt Ozon bis zum Nachmittag. Mach Sport draußen besser am Vormittag oder am Abend. Empfindliche Atemwege merken den Unterschied oft.' };
-  if(cold) return { title: 'Kalte Luft: sanft starten', text: 'Diese Woche wird es' + where + ' am Morgen frostig. Kalte, trockene Luft reizt empfindliche Atemwege. Vielen hilft ein Schal vor Mund und Nase. Langsam aufwärmen und durch die Nase atmen.' };
+  if(cold) return { title: 'Kalte Luft: sanft starten', text: 'Diese Woche wird es am Morgen frostig. Kalte, trockene Luft reizt empfindliche Atemwege. Vielen hilft ein Schal vor Mund und Nase. Langsam aufwärmen und durch die Nase atmen.' };
   if(spores.length) return { title: 'Schimmelpilzsporen im Sommer', text: 'Im Hochsommer fliegen viele Schimmelpilz-Sporen, zum Beispiel Alternaria. Vor allem an warmen, trockenen und windigen Tagen. Mit Allergie: Ernte-Arbeit und frisch gemähte Wiesen meiden.' };
   const pool = [10, 11, 0, 1].includes(m) ? WINTER.concat(GENERAL) : GENERAL;
   const n = parseInt(String(week || isoWeek()).slice(-2), 10) || 0;

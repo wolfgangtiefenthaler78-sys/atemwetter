@@ -13,7 +13,7 @@ import { getData, HUB } from "./geo.js";
 const BASE = HUB + "timeseries/forecast/";
 const NWP_BOX = { latMin: 43.0, latMax: 51.49, lonMin: 5.04, lonMax: 22.56 };   // nwp-v2-1h-1km (EPSG:4326)
 const CHEM3_LAT_MAX = 53.6;                                                      // darüber gleich das 9-km-Modell
-const LANES = 6;                                                                 // so viele Abfragen (zu je 10 Orten) laufen gleichzeitig
+const PACK = 20, LANES = 6;                                                      // Orte je Abfrage; so viele Abfragen laufen gleichzeitig
 // Supabase beendet eine Funktion nach 150 s. Luftwerte gehen vor und kommen zuerst; auf das Wetter (für den Luftaustausch) wartet sie höchstens 90 s.
 const WAIT_MET = 90000, WAIT_ALL = 130000;
 const SLOW = 8000;                                                               // Pakete brauchen normal 2 bis 5 s: erst danach ein zweites Mal fragen
@@ -86,7 +86,7 @@ async function run(sb: ReturnType<typeof createClient>) {
   const start = todayAt(0), updated = new Date().toISOString(), t0 = Date.now();
   const packs: [Place[], string][] = [], chem: Series[][] = [], met: Series[][] = [];
   for (const [group, set] of [[places.filter((p) => p.lat <= CHEM3_LAT_MAX), "chem-v2-1h-3km"], [places.filter((p) => p.lat > CHEM3_LAT_MAX), "chem-v2-1h-9km"]] as [Place[], string][]) {
-    for (let i = 0; i < group.length; i += 10) packs.push([group.slice(i, i + 10), set]);
+    for (let i = 0; i < group.length; i += PACK) packs.push([group.slice(i, i + PACK), set]);
   }
   const todo = [
     ...packs.map(([batch, set], i) => async () => { chem[i] = await air(batch, set, start, t0 + WAIT_ALL); }),

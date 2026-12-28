@@ -132,7 +132,7 @@ test('Tagestipp: Sturm und Glätte aus der Vorhersage zählen sofort, auch wenn 
   Object.assign(DAYS[0], { aqi_max: 20, pm25: 3, inversion: { level: 'keine', t2m: 8 }, pollen: {} });
   try { for(const [o, say] of [[{ '10fg': 20 }, 'Es ist aber stürmisch. Beweg dich heute lieber drinnen.'], [{ pt: 3, '2t': 0 }, 'Der Regen kann aber gefrieren. Geh nur hinaus, wenn es nicht glatt ist.']]){
     Object.assign(VAL, val, o); const p = await visit({ near: () => 'hang' }); await p.goto(base); await p.until('document.getElementById("wx-line-d").children.length > 2 && /geladen/.test(document.getElementById("inv-best").textContent) && /' + (late ? 'guter Tag' : say.slice(0, 20)) + '/.test(document.getElementById("dtip-text").textContent)', 'Tagestipp');
-    assert.equal(await p.text('dtip-text'), 'Die Luft ist heute gut in Dornbirn. ' + (late ? 'Ein guter Tag für Bewegung im Freien.' : say)); assert.deepEqual(p.errors, []); await p.close(); }
+    assert.equal(await p.text('dtip-text'), 'Die Luft ist heute gut. ' + (late ? 'Ein guter Tag für Bewegung im Freien.' : say)); assert.deepEqual(p.errors, []); await p.close(); }
   } finally { Object.assign(DAYS[0], was); Object.assign(VAL, val); }
 });
 test('Allergie: Arten mit Tageswerten und Arten aus dem Blüh-Kalender sind klar getrennt, der Rest ist zugeklappt', opt, async () => {
@@ -473,6 +473,24 @@ test('Zusatzseiten: am kleinen Handy vollständig, Jahr der Copernicus-Daten sti
     assert.equal(await p.eval('[...document.querySelectorAll(".jahr")].every(e => e.textContent === String(new Date().getFullYear()))'), true, f + ': Jahr');
   }
   assert.deepEqual(p.errors, []); await p.close();
+});
+test('Orte zum Wandern und Biken: je Land in einer Zeile zum Aufklappen, Suche öffnet sie, gewählter Ort steht offen da', opt, async () => {
+  const p = await visit(), open = '[...document.querySelectorAll("#place-list details")].map(d => d.open)', n = '[...document.querySelectorAll("#place-list .chip")].filter(b => !b.closest("details:not([open])")).length';
+  const look = q => p.eval('(() => { const i = document.getElementById("place-search"); i.value = ' + JSON.stringify(q) + '; i.dispatchEvent(new Event("input")); return [...document.querySelectorAll("#place-list .chip")].filter(b => !b.closest("details:not([open])")).map(b => b.dataset.id); })()');
+  await p.goto(base); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute'); await p.eval('document.getElementById("place-btn").click()');
+  assert.deepEqual(await p.eval(open), [false, false, false, false, false]); assert.equal(await p.eval(n), PLACES.filter(x => x.kind === 'ort').length, 'sichtbar sind nur die Orte wie bisher');
+  assert.match(await p.eval('document.querySelector("#place-list summary").textContent'), /^Wandern und Biken\d+ Orte: /);
+  for(const q of ['Bödele', 'boedele', 'bodele']) assert.deepEqual(await look(q), ['boedele'], q); assert.equal((await look('biken')).length, PLACES.filter(x => x.kind !== 'ort').length); assert.ok(!(await look('')).includes('boedele'));
+  await look('bödele'); await p.eval('document.querySelector(\'#place-list [data-id="boedele"]\').click()'); await p.until('document.getElementById("place-label").textContent === "Bödele"', 'Bödele gewählt');
+  await p.eval('document.getElementById("place-btn").click()'); assert.deepEqual(await p.eval(open), [true, false, false, false, false]); assert.ok(await p.eval('(() => { const l = document.getElementById("place-list").getBoundingClientRect(), b = document.querySelector(\'#place-list [aria-pressed="true"]\').getBoundingClientRect(); return b.top >= l.top && b.bottom <= l.bottom; })()'), 'der gewählte Ort ist zu sehen');
+  assert.deepEqual(p.errors, []); await p.close();
+});
+test('Automatischer Standort: im Tal gilt der Ort im Tal, am Berg der Berg', opt, async () => {
+  for(const [lat, lon, name] of [[47.3965, 9.7553, 'Bei Dornbirn'], [47.4232, 9.8088, 'Bei Bödele'], [47.0129, 10.2905, 'Bei Ischgl']]){
+    const p = await visit(); await p.cmd('Page.addScriptToEvaluateOnNewDocument', { source: PHONE.replace('latitude: 47.5031, longitude: 9.7471', 'latitude: ' + lat + ', longitude: ' + lon) });
+    await p.goto(base + 'app.html'); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute'); await p.eval('document.getElementById("place-btn").click()'); await p.eval('document.getElementById("locate-now").click()');
+    await p.until('document.getElementById("place-label").textContent === ' + JSON.stringify(name), name); assert.deepEqual(p.errors, []); await p.close();
+  }
 });
 test('App-Version für Android und iPhone startet aus einer einzigen Datei', opt, async () => {
   const p = await visit(); await p.goto(base + 'app.html'); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte von heute'); await views(p, 'App-Version'); await p.close();

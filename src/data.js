@@ -75,7 +75,7 @@ function tidy(){
 }
 
 /* ---------- Orte und Inhalte ---------- */
-const plain = r => ({ id: r.id, name: r.name, region: r.region || '', lat: r.lat, lon: r.lon, elev: r.elev });
+const plain = r => ({ id: r.id, name: r.name, region: r.region || '', lat: r.lat, lon: r.lon, elev: r.elev, kind: r.kind || 'ort' });     // kind: ort, ausflug (Wandern und Biken, im Tal) oder berg
 export const placesNow = () => ((cache().places || {}).rows || []).map(plain);
 export const stateNow = () => (cache().state || {}).v || null;
 /** Nach dem Speichern in der Verwaltung: sofort auch auf diesem Gerät. */
@@ -87,7 +87,7 @@ export function loadBase(force){ return base || (base = getBase(force).finally((
 async function getBase(force){
   const c = cache(), sig = () => JSON.stringify([c.places && c.places.rows, c.state && c.state.v]), before = sig();
   const old = k => force || !c[k] || age(c[k].at) > TTL[k], jobs = [];
-  if(enabled && old('places')) jobs.push(ask.places().then(r => { if(r && r.length) c.places = { at: Date.now(), rows: r }; up(); }).catch(down));
+  if(enabled && (old('places') || !(c.places.rows[0] || {}).kind)) jobs.push(ask.places().then(r => { if(r && r.length) c.places = { at: Date.now(), rows: r }; up(); }).catch(down));
   if(enabled && old('state')) jobs.push(ask.state().then(r => { if(r && r[0]) c.state = { at: Date.now(), v: stateFromRow(r[0]) }; up(); }).catch(down));
   if(!jobs.length) return false;
   await Promise.all(jobs); save();
@@ -146,13 +146,14 @@ const readGps = () => { try { return JSON.parse(localStorage.getItem(GPS) || 'nu
 /** Zuletzt gespeicherte Werte für den genauen Standort, wenn sie von heute sind. */
 export function savedGps(){ const g = readGps(); return g && typeof g.lat === 'number' && todayOf(g) ? g : null; }
 /** Werte für den genauen Standort: für denselben Punkt (auf rund 1 km) 3 Stunden auf dem Gerät gemerkt. */
-export async function loadGps(lat, lon){
+export async function loadGps(lat, lon, near){        // near: nächster Ort, bestimmt mit dem genauen Punkt vor dem Runden
   // Datenschutz: nur auf 0,01° (rund 1 km) gerundet merken und weitergeben. Das Modell rechnet ohnehin mit 1 bis 9 km großen Feldern.
   lat = Number(lat.toFixed(2)); lon = Number(lon.toFixed(2));
   const ck = lat + ',' + lon, g = savedGps(), same = g && g.ck === ck;
+  if(same) g.near = near;
   if(same && age(new Date(g.updated)) < TTL.live) return g;
   let days; try { days = await fetchDays(lat, lon); } catch(e){ if(same) return g; throw e; }
-  const n = { ck, lat, lon, days, updated: new Date().toISOString() };
+  const n = { ck, lat, lon, near, days, updated: new Date().toISOString() };
   if(!todayOf(n)) throw new Error('keine Werte für heute');
   try { localStorage.setItem(GPS, JSON.stringify(n)); } catch(e){}
   return n;

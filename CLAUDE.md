@@ -55,7 +55,11 @@ Persönlicher Tagestipp, Wetterkarte mit fünf Tagen, Partner-Box), Wetter (jetz
 | iPhone (Capacitor 7, Swift Package Manager, gleiche ID) | `ios/`, `npm run ios`; Bau und TestFlight-Upload über `.github/workflows/ios.yml` (macOS bei GitHub, kein eigener Mac nötig) |
 
 ## Datenbank (Supabase, Region Frankfurt)
-- `places` – Orte (Standardort `dornbirn`). Neue Orte als Zeile einfügen, nicht im Code.
+- `places` – Orte (Standardort `dornbirn`), 296 Stück. Neue Orte als Zeile einfügen, nicht im Code. `kind`: `ort`, `ausflug` (Wandern und Biken, im Tal) oder `berg`.
+  Wunsch von Wolfgang (28.12.2026): Orte zum Wandern und Biken wie Bödele im ganzen Gebiet (165 Stück). In der Ortswahl liegen sie je Land in der Aufklapp-Zeile „Wandern und Biken“, bei der Suche offen.
+  Ein `berg` zählt beim automatischen Standort nur bis 600 m (`nearest()` in `src/app.js`), sonst bekäme jemand in Dornbirn die Seehöhe vom Karren.
+  Lage aus GeoNames, Seehöhe aus dem Höhenmodell (Copernicus DEM GLO-90): Gipfel dort nachprüfen, im Verzeichnis lag der Herzogstand 470 m zu tief. Danach `public/snapshot.json` nachziehen, `node scripts/make_mosmix.mjs`, `weather-days` neu bereitstellen.
+  Grenze: rund 330 Orte. `weekly-tip` liest drei Tage je Ort, die Datenbank gibt höchstens 1.000 Zeilen auf einmal her.
 - `air_days` – je Ort und Tag: `aqi_max`, `pm25`, `pm10`, `no2`, `o3_max`, `inversion`, `aqi_hourly`, `pollen`, `pollen_hourly`.
   Schreiben die Edge Function `daily-air` (Luft) und die GitHub-Action (Luft + Pollen), beide mit service_role. Alte Tage löscht `cleanup_air_days()`.
   Fehlt ein Wert, bleibt er leer (`null`) und wird nie als „0“ oder „gut“ gezeigt; fehlende Teile überschreiben vorhandene nicht.
@@ -76,7 +80,7 @@ Persönlicher Tagestipp, Wetterkarte mit fünf Tagen, Partner-Box), Wetter (jetz
 - Schema nur über **neue** Migrationsdateien ändern (`supabase/migrations/<Zeitstempel>_<name>.sql`), nie alte bearbeiten.
   Jede neue Tabelle bekommt RLS mit Regeln. Nach Änderungen die Advisors (Sicherheit, Performance) prüfen.
 
-- Tägliche Daten starten zuverlässig über pg_cron `atemwetter-daily-data` (04:45–08:45 UTC) → `trigger_daily_data()`: fehlen die Luftwerte von heute, ruft sie die Edge Function `supabase/functions/daily-air` auf (GeoSphere, gleiche Rechnung wie `fetch_air.py`, 6 Abfragen gleichzeitig, zuerst alle Luftwerte; auf das Wetter wartet sie höchstens 90 s, weil Supabase nach 150 s beendet; schreibt die Luftspalten; Ergebnis in `app_secrets.daily_air_result`). Pollen liefert weiter `daily-data.yml` (Copernicus) und setzt `app_secrets.pollen_updated`; dessen Ersatz-Läufe prüfen diesen Merker. Der Pollenlauf legt zusätzlich den vierten Vorhersagetag in `app_secrets.pollen_ahead` ab: `daily-air` füllt damit am Morgen den neuen letzten Tag, bis die frischen Pollen da sind. Optional: mit `app_secrets.github_token` (fine-grained, nur Actions: Read and write, läuft jährlich ab) stößt die Funktion auch den GitHub-Lauf an.
+- Tägliche Daten starten zuverlässig über pg_cron `atemwetter-daily-data` (04:45–08:45 UTC) → `trigger_daily_data()`: fehlen die Luftwerte von heute, ruft sie die Edge Function `supabase/functions/daily-air` auf (GeoSphere, gleiche Rechnung wie `fetch_air.py`, 6 Abfragen zu je 20 Orten gleichzeitig, zuerst alle Luftwerte; auf das Wetter wartet sie höchstens 90 s, weil Supabase nach 150 s beendet; schreibt die Luftspalten; Ergebnis in `app_secrets.daily_air_result`). Pollen liefert weiter `daily-data.yml` (Copernicus) und setzt `app_secrets.pollen_updated`; dessen Ersatz-Läufe prüfen diesen Merker. Der Pollenlauf legt zusätzlich den vierten Vorhersagetag in `app_secrets.pollen_ahead` ab: `daily-air` füllt damit am Morgen den neuen letzten Tag, bis die frischen Pollen da sind. Optional: mit `app_secrets.github_token` (fine-grained, nur Actions: Read and write, läuft jährlich ab) stößt die Funktion auch den GitHub-Lauf an.
 
 ## Geheimnisse – nie in Code, Commits oder Antworten
 - `SUPABASE_SERVICE_ROLE_KEY`, `ADS_API_KEY` (Copernicus), `ANDROID_KEYSTORE_B64`/`ANDROID_KEYSTORE_PASSWORD` (App-Signatur, Sicherung bei Wolfgang),

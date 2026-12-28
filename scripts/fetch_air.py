@@ -176,8 +176,8 @@ def main(path):
     start = datetime.datetime.combine(today, datetime.time(0), TZ).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M")
     out = []
     fine, coarse, no_wx = 0, 0, 0
-    for s in range(0, len(places), 10):
-        batch = places[s:s+10]
+    for s in range(0, len(places), 20):
+        batch = places[s:s+20]
         chem = features("chem-v2-1h-3km", "pm25surf,pm10surf,no2surf,o3surf", batch, start)
         missing = [p for p, c in zip(batch, chem) if c is None]
         if missing:   # außerhalb des 3-km-Gebiets: europaweites 9-km-Modell
