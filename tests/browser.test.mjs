@@ -247,7 +247,7 @@ test('Herunterziehen: ganz oben holt es neue Werte und sagt den Stand, sonst scr
 });
 test('Stand auf „Heute“: ohne Internet bleibt die Zeit des letzten Abrufs stehen', opt, async () => {
   const p = await visit({ down: true }), at = Date.now() - 9e5, day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Vienna' }).format(new Date()), e = { at, used: at, updated: new Date(at).toISOString(), days: [{ ...DAYS[0], date: day }], tip: null };
-  await p.goto(base); await p.eval('localStorage.setItem("aw-cache-v2", ' + JSON.stringify(JSON.stringify({ days: { dornbirn: e } })) + ')'); await p.goto(base + '?neu'); await p.until('document.getElementById("aqi-val").textContent === "47"', 'gespeicherte Werte'); await pause(600);
+  await p.goto(base + 'version.json'); await p.eval('localStorage.setItem("aw-cache-v2", ' + JSON.stringify(JSON.stringify({ days: { dornbirn: e } })) + ')'); await p.goto(base + '?neu'); await p.until('document.getElementById("aqi-val").textContent === "47"', 'gespeicherte Werte'); await pause(600);
   const d = new Date(at), o = { timeZone: 'Europe/Vienna' }; assert.equal(await p.text('hero-date'), 'Dornbirn · Stand ' + d.toLocaleDateString('de-AT', { ...o, day: 'numeric', month: 'long' }) + ', ' + d.toLocaleTimeString('de-AT', { ...o, hour: '2-digit', minute: '2-digit' }) + ' Uhr'); assert.deepEqual(p.errors, []); await p.close();
 });
 test('Eisbad im Sommer: zu warmes Wasser gilt nicht als Vorgabe', opt, async () => {
