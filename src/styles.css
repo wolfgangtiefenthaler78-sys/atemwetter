@@ -1,6 +1,6 @@
 /* Grundgerüst (vorher vom Artifact-Rahmen geliefert) */
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px);overscroll-behavior-y:none}      /* none: Herunterziehen übernimmt src/pull.js, sonst lüde der Browser die ganze Seite neu */
 body{margin:0;padding:0}
 img{max-width:100%}
 [hidden]:not([hidden=until-found i]){display:none!important}
@@ -335,6 +335,9 @@ table.codes td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-alig
 #ice-notes:empty{display:none} #ice-edit{margin-left:4px;min-height:32px}
 .ice-run{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:14px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line)} .ice-run .num{font-size:min(6.4rem,23vw);line-height:1.1;letter-spacing:-.06em} .ice-run .meter{width:100%;height:10px;margin:4px 0} .ice-run p{margin:0;font-size:1.1rem} .ice-run .eyebrow{font-size:1rem;color:var(--ink)} .ice-run.end{background:var(--ink);color:var(--surface)} .ice-run.end .eyebrow{color:inherit}
 .ice-folds .fold:last-child{border-bottom:1px solid var(--line)} .ice-folds .fold[open]{padding-bottom:14px} .ice-folds .src{margin:4px 0 0}
+/* Aussagen als kurze Zeilen auf eigener Fläche: Zeit, Ergebnis, Einzelheiten zum Antippen (facts() in ice-ui.js) */
+.facts{background:var(--surface);border-radius:var(--r);padding:0 min(14px,3vw)} .facts .fold:first-child{border-top:0} .ice-folds .facts .fold{border-bottom:0} .ice-folds .facts .fold[open]{padding-bottom:12px} .ice-folds p + .facts,.ice-folds .al-tips ~ .facts{margin-top:10px}
+.fact-f summary{color:inherit;min-height:56px} .fact-f summary > span{flex:1;min-width:0;overflow-wrap:anywhere;hyphens:auto} .fact-f summary svg{color:var(--accent)} .fact-f .num{flex:none;width:4.3rem;font-family:var(--font-display);font-size:1.1rem;line-height:1.25;white-space:nowrap} .fact-f .num small{font-family:var(--font-body)}
 .ice-main{display:grid;grid-template-columns:minmax(0,1fr);gap:26px} #ice-w{display:flex;flex-direction:column;gap:10px} #ice-w.wait{min-height:20rem} #ice-w > .fold,.wts .fold:last-child{border-bottom:1px solid var(--line)} #ice-w > .fold[open]{padding-bottom:14px} #ice-w > .fold + .fold{border-top:0;margin-top:-10px}
 .wt summary{justify-content:flex-start;min-height:56px;color:inherit} .wt summary .num{flex:none;min-width:3.1em;font-size:1.35rem;white-space:nowrap} .wt summary span{flex:1;min-width:0;overflow-wrap:anywhere} .wt summary svg{color:var(--accent)} .wt[open]{padding-bottom:14px} .wt .btn{margin:2px 0 8px}
 .lvl{display:grid;grid-template-columns:1fr auto 1fr;gap:4px;margin:2px 0 12px;font-size:.8rem;color:var(--muted)} .lvl > div{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,1fr);gap:3px} .lvl i{height:8px;border-radius:2px;background:var(--line)} .lvl i.on{background:var(--accent)} .lvl small:last-child{text-align:right}
@@ -543,6 +546,10 @@ i.none{background:var(--line)}
 i.maybe{-webkit-mask:repeating-linear-gradient(135deg,#000 0 3px,transparent 3px 6px);mask:repeating-linear-gradient(135deg,#000 0 3px,transparent 3px 6px)}
 .wx-uv{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .wx-uv > b{font-size:3rem;line-height:1}
+/* Herunterziehen (src/pull.js): Der Kreis folgt dem Finger, dreht sich beim Laden und sagt danach, wie es ausging */
+#pull{position:fixed;z-index:30;left:50%;top:calc(env(safe-area-inset-top,0px) - 50px);transform:translate(-50%,var(--y,0px));opacity:0;pointer-events:none;display:flex;align-items:center;width:max-content;max-width:calc(100vw - 24px);min-height:44px;padding:0 11px;border:1px solid var(--line);border-radius:22px;background:var(--surface);color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.18);font-size:.9rem;font-weight:700;transition:transform .25s,opacity .25s}
+#pull.pull{transition:none} #pull span:not(:empty){padding:0 5px 0 9px} #pull i{display:flex;flex:none;transform:rotate(var(--r,0deg));color:var(--muted)} #pull.far i,#pull.go i,#pull.done i{color:var(--accent)}
+#pull svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round} #pull .k,#pull.done .a,#pull.end i{display:none} #pull.done .k{display:inline} #pull.done i{transform:none} #pull.go i{animation:pull-go .9s linear infinite} @keyframes pull-go{to{transform:rotate(1turn)}}
 /* ---------- Bewegung ---------- */
 /* Kurz und genau einmal: beim Öffnen einer Ansicht, beim Aufklappen, beim Wechseln des Tages (Klasse „play“, siehe app.js). Nichts läuft dauerhaft.
    Stromsparen: Bewegt werden Verschiebung, Größe und Deckkraft (transform, opacity). Das erledigt der Grafikteil, die Seite wird nicht neu angeordnet.

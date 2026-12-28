@@ -16,7 +16,7 @@ export { local };
 const BASE = HUB + 'timeseries/forecast/', ST = HUB + 'station/current/tawes-v1-10min';
 const NOW = 'nowcast-v1-15min-1km', FC = 'nwp-v2-1h-1km', ENS = 'ensemble-v2-1h-1km';
 const MIN = 60000, HOUR = 3600000, KEY = 'aw-wx2';
-const FC_MS = 2 * HOUR, FAR_MS = 3 * HOUR, RETRY_MS = 2 * MIN, KEEP = 4;
+const FC_MS = 2 * HOUR, FAR_MS = 3 * HOUR, ASKED_MS = 30 * MIN, RETRY_MS = 2 * MIN, KEEP = 4;
 export const DRY = 0.1;                      // mm pro Stunde: darunter gilt es als trocken
 export const STORM = 60 / 3.6, HEAT = 30;    // Böen in m/s: ab hier gilt es als stürmisch; ab so viel Grad als heiß
 export const FULL = 21;                      // reicht die Vorhersage bis zu dieser Stunde, gilt ein Tag als ganz
@@ -102,17 +102,18 @@ export const onPart = f => { notify = f; };
 /** Zuletzt gespeicherte Werte ohne Abruf. */
 export const cached = p => store.get(llOf(p));
 
-/** Holt nur, was fehlt oder veraltet ist. Gleichzeitige Aufrufe für denselben Ort teilen sich einen Abruf. */
+/** Holt nur, was fehlt oder veraltet ist. Gleichzeitige Aufrufe für denselben Ort teilen sich einen Abruf.
+    retry: ausdrücklich verlangt (Knopf oder Herunterziehen). Dann zählt eine Vorhersage schon nach einer halben Stunde als alt. */
 export function load(p, retry){
   const ll = llOf(p);
-  if(retry) store.set(ll, { nowErr: 0, fcErr: 0, ensErr: 0, stErr: 0 });
-  return busy[ll] || (busy[ll] = refresh(p, ll).finally(() => { delete busy[ll]; }));
+  if(retry) store.set(ll, { nowErr: 0, fcErr: 0, ensErr: 0, stErr: 0, farErr: 0 });
+  return busy[ll] || (busy[ll] = refresh(p, ll, retry ? ASKED_MS : Infinity).finally(() => { delete busy[ll]; }));
 }
-async function refresh(p, ll){
+async function refresh(p, ll, most){
   const c = store.get(ll), jobs = [], now = Date.now();
   const young = (at, ms) => !!at && now >= at && now - at < ms, again = k => !young(c[k + 'Err'], RETRY_MS), AWAY = 30 * 24 * HOUR;   // AWAY: so lange gilt „außerhalb des Gebiets“
   const nowOld = !(c.now && c.now.slot === slot()) && !young(c.nowOut, AWAY);
-  const fcOld = !young(c.fc && c.fc.at, FC_MS) && !young(c.fcOut, AWAY);
+  const fcOld = !young(c.fc && c.fc.at, Math.min(FC_MS, most)) && !young(c.fcOut, AWAY);
   if(nowOld && again('now')) jobs.push(series(NOW, 'rr,pt,t2m,ff,fx,rh2m', ll)
     .then(d => store.set(ll, { now: Object.assign(d, { slot: slot(), at: Date.now() }), nowErr: 0 }), e => store.set(ll, e.outside ? { nowOut: Date.now() } : { nowErr: Date.now() })));
   if(fcOld && again('fc')){
@@ -124,10 +125,10 @@ async function refresh(p, ll){
       store.set(ll, { fc: Object.assign(d, { at: Date.now() }), fcErr: 0 });
     }).catch(e => store.set(ll, e.outside ? { fcOut: Date.now() } : { fcErr: Date.now() })));
   }
-  if(!young(c.ens && c.ens.at, FC_MS) && !young(c.fcOut, AWAY) && again('ens')) jobs.push(series(ENS, 'tp_p10,tp_p50,tp_p90', ll, iso(now))
+  if(!young(c.ens && c.ens.at, Math.min(FC_MS, most)) && !young(c.fcOut, AWAY) && again('ens')) jobs.push(series(ENS, 'tp_p10,tp_p50,tp_p90', ll, iso(now))
     .then(d => store.set(ll, { ens: Object.assign(d, { at: Date.now() }), ensErr: 0 }), () => store.set(ll, { ensErr: Date.now() })));
   const far = p.id === 'gps' ? p.farId : p.id;            // am genauen Standort gelten die späteren Tage des nächsten Ortes (höchstens 40 km entfernt)
-  if(enabled && far && !(c.far && c.far.id === far && c.far.temp && young(c.far.got, FAR_MS)) && again('far')) jobs.push(farHours(far)
+  if(enabled && far && !(c.far && c.far.id === far && c.far.temp && young(c.far.got, Math.min(FAR_MS, most))) && again('far')) jobs.push(farHours(far)
     .then(r => store.set(ll, { far: Object.assign(r, { id: far, got: Date.now() }), farErr: 0 }), () => store.set(ll, { farErr: Date.now() })));
   const s = station(p), up = slope(p), side = beside(p), ids = [s, up, side].filter(Boolean).map(x => x.id).join(',');     // Tal, Hang und Nachbarort in einer Abfrage
   if(ids && !(c.st && c.st.ids === ids && c.st.slot === stSlot()) && again('st')) jobs.push(getData(ST + '?parameters=TL,RF,FF,FFX,RR,RRM,SO&station_ids=' + ids + '&output_format=geojson').then(d => {

@@ -47,6 +47,8 @@ export function stateFromRow(row){
 }
 // Zuletzt gescheitert? Dann 20 Sekunden lang nicht wieder darauf warten, sondern gleich den Ersatzweg nehmen.
 const net = { ok: true, at: 0 }, up = () => { net.ok = true; }, down = () => { net.ok = false; net.at = Date.now(); };
+/** Hat die letzte Abfrage der Datenbank geklappt? */
+export const reached = () => net.ok;
 const skip = () => !net.ok && age(net.at) < 20000;
 
 /* ---------- Speicher auf dem Gerät ---------- */
@@ -193,9 +195,9 @@ export const push = {
 };
 
 /** Wassertemperaturen in der Nähe eines Ortes (Ansicht „Eisbad“), Aufbau: supabase/functions/water/water.js. Eine halbe Stunde auf dem Gerät gemerkt, bei einer Störung helfen Werte bis 3 Stunden aus. */
-export async function waterTemps(id){
+export async function waterTemps(id, force){
   const K = 'aw-water'; let c = null; try { c = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e){}
-  const mine = c && c.id === id && age(c.got) < 3 * HOUR; if(mine && age(c.got) < (c.late ? 2 : 30) * MIN) return c;      // late: ein Teil der Werte fehlte
+  const mine = c && c.id === id && age(c.got) < 3 * HOUR; if(mine && age(c.got) < (c.late ? 2 : force ? 10 : 30) * MIN) return c;      // late: ein Teil der Werte fehlte
   try { c = Object.assign(await rest('/functions/v1/water?ort=' + enc(id)), { id, got: Date.now() }); } catch(e){ if(mine) return c; throw e; }
   try { localStorage.setItem(K, JSON.stringify(c)); } catch(e){}
   return c;

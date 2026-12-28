@@ -15,7 +15,9 @@ const winter = () => { const m = new Date().getMonth(); return m > 8 || m < 3; }
 const hm = t => new Date(t).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vienna' });
 const link = s => s[1] ? '<a target="_blank" rel="noopener" href="https://doi.org/' + s[1] + '">doi.org/' + s[1] + '</a>' : '<a target="_blank" rel="noopener" href="https://pubmed.ncbi.nlm.nih.gov/' + s[2] + '/">PubMed ' + s[2] + '</a>';
 const src = (list, kind) => '<p class="src">' + (kind ? kind + '. ' : '') + (list.length > 1 ? 'Quellen: ' : 'Quelle: ') + list.map(s => s[0] + ', ' + link(s)).join('; ') + '</p>';
-const facts = list => '<dl class="how">' + list.map(([h, t, kind, ...s]) => '<div><dt>' + h + '</dt><dd>' + t + src(s, kind) + '</dd></div>').join('') + '</dl>';
+/** Aussagen als kurze Zeilen: links die Zeit, daneben das Ergebnis in einem Satz. Text und Quelle erst nach dem Antippen. */
+const facts = list => '<div class="facts">' + list.map(([h, brief, t, kind, ...s]) => { const [a, b] = h.split('|'), m = b && /^(.+) (\S+)$/.exec(a);
+  return '<details class="fold fact-f"><summary>' + (m ? '<b class="num">' + m[1] + '<small>' + m[2] + '</small></b>' : '') + '<span>' + (b || a) + '<small>' + brief + '</small></span>' + MORE + '</summary><p>' + t + '</p>' + src(s, kind) + '</details>'; }).join('') + '</div>';
 const bullets = list => '<ul class="al-tips">' + list.map(x => '<li>' + x + '</li>').join('') + '</ul>';
 
 /** @param ctx { calm, esc, fold, goRow, hint, hours, markCare, murky, place, pollen, profile, today, water } aus app.js */
@@ -96,7 +98,7 @@ function bathRow(x){
 }
 function waters(){
   const L = list(), B = (W && W.bath) || [], box = $('ice-w'), warm = L.some(x => x.t != null), river = L.some(x => !x.d), open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.w || d.id));
-  box.className = W === null ? 'wait' : ''; const more = L.slice(OPEN), names = a => a.slice(0, 2).map(x => esc(x.w)).join(', ') + (a.length > 2 ? ' und ' + (a.length === 3 ? '1 weiteres' : a.length - 2 + ' weitere') : '');
+  box.className = W === null ? 'wait' : ''; const more = L.slice(OPEN), names = a => a.slice(0, 3).map(x => esc(x.w)).join(', ') + (a.length > 3 ? ' und ' + (a.length === 4 ? '1 weiteres' : a.length - 3 + ' weitere') : '');
   box.innerHTML = W === null ? '<p class="muted">Die Messwerte werden geladen …</p>'
     : (!W ? '<p>Die Messwerte sind gerade nicht erreichbar.</p><button class="btn ghost" type="button" data-again>Nochmals versuchen</button>' : warm ? '' : '<p>Bei dir misst niemand laufend, wie warm das Wasser ist.</p>')
     + (L.length ? '<div class="wts">' + L.slice(0, OPEN).map(x => waterRow(x, open)).join('') + '</div>' : '')
@@ -112,10 +114,10 @@ function waters(){
 $('ice-w').addEventListener('click', e => { if(e.target.closest('[data-again]')){ W = null; waters(); return look(); } const b = e.target.closest('[data-use]'); if(!b || on()) return;
   pick = b.dataset.use; mine = false; temp = given(source().t); dur = limit(temp, level); save(); form();
   const f = $('ice-set'); f.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' }); f.classList.add('flash'); setTimeout(() => f.classList.remove('flash'), 1600); });      // zeigt, wo sich etwas geändert hat
-async function look(){
+async function look(force){
   looked = Date.now();
   const id = place().nearId || place().id; if(forPlace !== id){ forPlace = id; W = null; waters(); }
-  let n; try { n = await water(id); } catch(e){}
+  let n; try { n = await water(id, force); } catch(e){}
   if(forPlace === id){ W = n && (n.near || n.rows) ? n : W || undefined; waters(); }
 }
 
@@ -172,5 +174,5 @@ $('ice-go').addEventListener('click', () => {
 });
 
 waters(); reset();
-return { render(){ day(); if(!on()){ if(was !== 'fertig') hint(); if(forPlace !== (place().nearId || place().id)) look(); } }, day, awake, running: on, stop(){ asking = false; if(on() || was) reset(); } };
+return { look: () => look(true), render(){ day(); if(!on()){ if(was !== 'fertig') hint(); if(forPlace !== (place().nearId || place().id)) look(); } }, day, awake, running: on, stop(){ asking = false; if(on() || was) reset(); } };
 }

@@ -24,6 +24,10 @@ test('Vorarlberg: Temperatur, Wassermenge, Vergleich mit dem Schnitt; Stellen oh
   const a = around(L, at('dornbirn'), LATE); assert.deepEqual(a.map(x => [x.w, x.s, x.km]), [['Dornbirnerach', 'Enz', 2], ['Rhein', 'Lustenau', 7], ['Bregenzerach', 'Mellau', 12], ['Rotach', 'Thal', 16]], 'jedes Gewässer einmal, mit der nächsten Stelle');
   assert.deepEqual(vorarlberg('<html>Wartung</html>'), []); assert.deepEqual(around(L, at('dornbirn'), LATE + 4 * H), []);
 });
+test('Götzis: Die Bregenzerach steht in der Liste, Entwässerungskanäle kommen nach den Flüssen', () => {
+  const at0 = LATE - 6e5, S = [['Rhein', 47.35, 9.65, 60], ['Frutz', 47.29, 9.65, 1], ['Ill', 47.26, 9.58, 17], ['Rheintaler Binnenkanal', 47.45, 9.63, 9], ['Dornbirnerach', 47.41, 9.72, 1.6], ['Rheintalbinnenkanal', 47.43, 9.66, 1], ['Liechtensteiner Binnenkanal', 47.24, 9.53, 2.7], ['Bregenzerach', 47.48, 9.77, 48], ['Sitter', 47.33, 9.41, 2], ['Lauterachbach', 47.49, 9.7, 0.1], ['Goldach', 47.48, 9.46, 0.9], ['Leiblach', 47.54, 9.73, 4]].map(([w, lat, lon, q], i) => ({ by: 'v', id: String(i), w, s: 'Ort', lat, lon, t: 5, q, at: at0 }));
+  const w = around(S, at('goetzis'), LATE).map(x => x.w); assert.equal(w.length, 10); assert.ok(w.indexOf('Bregenzerach') > 0 && w.indexOf('Bregenzerach') < 6, w.join()); assert.ok(w.findIndex(x => /kanal/i.test(x)) > w.indexOf('Bregenzerach'), w.join());
+});
 test('Bodensee gemessen: Fällt der obere Fühler aus der Reihe, gilt der untere; der gemessene Wert geht vor dem berechneten', () => {
   const [b] = bregenz(SEEN); assert.deepEqual([b.t, b.d, new Date(b.at).toISOString()], [6.8, 2.5, '2026-12-27T13:20:00.000Z'], 'oben 12°, unten 6,8°');
   assert.deepEqual((({ t, d }) => ({ t, d }))(bregenz(SEEN.replace('>12 °C<', '>6,9 °C<'))[0]), { t: 6.9, d: 0.5 }); assert.deepEqual(bregenz(''), []); assert.deepEqual(bregenz(SEEN.replace('>6,8 °C<', '>- °C<')), []);
@@ -94,8 +98,8 @@ test('Beste Zeit: bei Tageslicht, wenig Wind; bei Sturm raten wir ab', () => {
   for(const s of [I.fit(day()).text, r.text]) s.split(/(?<=[.!?])\s+/).forEach(x => assert.ok(x.split(' ').length <= 16, x));
 });
 test('Belege: jede Aussage nennt Studienart und Quelle, auch was nicht belegt ist', () => {
-  for(const [h, t, kind, ...s] of [...I.BODY, ...I.DOSE, ...I.USE]){ assert.ok(h && t && kind && s.length, h); s.forEach(x => assert.match(x[1], /^10\.\d{4,}\/\S+$/, h)); }
-  [...I.HABIT_SRC, ...I.WARM_SRC, ...I.SAFE_SRC, ...I.HABIT_FACTS.flatMap(f => f.slice(3))].forEach(x => assert.ok(/^10\.\d{4,}\//.test(x[1]) || /^\d{7,8}$/.test(x[2]), x[0]));
+  for(const [h, brief, t, kind, ...s] of [...I.BODY, ...I.DOSE, ...I.USE]){ assert.ok(h && t && kind && s.length, h); assert.ok(brief && brief.length <= 50 && !brief.endsWith('.'), 'kurz genug für eine Zeile: ' + brief); s.forEach(x => assert.match(x[1], /^10\.\d{4,}\/\S+$/, h)); }
+  [...I.HABIT_SRC, ...I.WARM_SRC, ...I.SAFE_SRC, ...I.HABIT_FACTS.flatMap(f => f.slice(4))].forEach(x => assert.ok(/^10\.\d{4,}\//.test(x[1]) || /^\d{7,8}$/.test(x[2]), x[0]));
   assert.match(I.HABIT.join(' '), /Füßen.*Unterschenkel.*Bauch/); assert.match(I.WARM.join(' '), /nicht gleich Auto/);
-  assert.equal(I.USE.filter(x => /nicht belegt|nicht untersucht/.test(x[0])).length, 4); assert.doesNotMatch(JSON.stringify([I.BODY, I.DOSE, I.USE, I.HABIT, I.WARM]), /heilt|garantiert|gesund machen|stärkt das Immun/i);
+  assert.equal(I.USE.filter(x => /^Nicht (belegt|untersucht)$/.test(x[1])).length, 4); assert.doesNotMatch(JSON.stringify([I.BODY, I.DOSE, I.USE, I.HABIT, I.WARM]), /heilt|garantiert|gesund machen|stärkt das Immun/i);
 });

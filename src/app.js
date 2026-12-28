@@ -10,7 +10,7 @@ import { airing, airingLine, airingWhy } from './airing.js';
 import { drawAir, levels, spot } from './air-chart.js';
 import { scrub } from './scrub.js';
 import { distKm } from './live.js';
-import { enabled, push, loadBase, loadPlace, loadGps, savedGps, withPollen, placesNow, stateNow, rememberState, todayOf, waterTemps, weekNow } from './data.js';
+import { enabled, push, loadBase, loadPlace, loadGps, savedGps, withPollen, placesNow, stateNow, rememberState, todayOf, waterTemps, weekNow, reached } from './data.js';
 import { SITE_URL, DEFAULT_PLACE } from './config.js';
 
 /**
@@ -122,9 +122,9 @@ function renderToday(){
   // Sichtbar bleibt, was über dem Richtwert liegt. Alles andere steht hinter der Aufklapp-Zeile.
   const over = P.filter(p => t[p.k] > p.lim), rest = P.filter(p => !over.includes(p)), gaps = rest.filter(p => t[p.k] == null).map(p => p.n);
   $('air-sum').textContent = (over.length ? 'Über dem Richtwert der Weltgesundheitsorganisation (WHO):' : gaps.length === P.length ? 'Heute fehlen die einzelnen Werte.' : 'Alle ' + (gaps.length ? 'vorhandenen ' : '') + 'Werte liegen unter den Richtwerten der Weltgesundheitsorganisation (WHO).') + (gaps.length && gaps.length < P.length ? ' Kein Wert: ' + gaps.join(', ') + '.' : '');
-  $('pollutants').hidden = !over.length; put('pollutants', over.map(row).join(''));
+  $('pollutants').hidden = !over.length; put('pollutants', over.map(row).join('') + (over.length ? UNIT : ''));
   $('air-more-t').innerHTML = (over.length ? 'Übrige Werte' : 'Einzelne Werte') + '<small>' + rest.map(p => p.n).join(', ') + '</small>';
-  put('pollutants-ok', rest.map(row).join(''));
+  put('pollutants-ok', rest.map(row).join('') + (over.length ? '' : UNIT));
 
   renderAir(true);
   const pol = t.pollen || {}, active = Object.keys(POLLEN_NAMES).filter(k => (pol[k]||0) >= 1);
@@ -255,10 +255,12 @@ function showCheck(id, F, V, pill){
   $(id+'-pill').textContent = n ? pill(n) : gaps ? (gaps > 1 ? 'Zwei Werte fehlen' : 'Ein Wert fehlt') + ', sonst nichts zu beachten' : 'Nichts Besonderes zu beachten';
   // Sichtbar bleibt, was heute zu beachten ist oder fehlt. Was in Ordnung ist, steht hinter der Aufklapp-Zeile.
   const row = f => '<div class="row fact"><span class="dot"'+(f[0] === null ? '' : ' style="background:'+color[f[0]]+'"')+'></span><div class="name"><b>'+f[1]+'</b><small>'+f[3]+'</small></div><div class="val num">'+f[2]+'</div></div>';
-  const see = F.filter(f => f[0] !== 0).sort((a,b)=>b[0]-a[0]), ok = F.filter(f => !see.includes(f)), open = wasOpen(id+'-ok');
-  $(id+'-factors').innerHTML = see.map(row).join('') + (ok.length ? fold(id+'-ok', see.length ? 'Das passt heute' : 'Alles in Ordnung', ok.map(f=>f[1]).join(', '), ok.map(row).join(''), open) : '');
+  const see = F.filter(f => f[0] !== 0).sort((a,b)=>b[0]-a[0]), ok = F.filter(f => !see.includes(f)), open = wasOpen(id+'-ok'), unit = L => L.some(f => f[2].includes('µg')) ? UNIT : '';
+  $(id+'-factors').innerHTML = see.map(row).join('') + unit(see) + (ok.length ? fold(id+'-ok', see.length ? 'Das passt heute' : 'Alles in Ordnung', ok.map(f=>f[1]).join(', '), ok.map(row).join('') + (unit(see) ? '' : unit(ok)), open) : '');
 }
 const checkDate = (id, title) => { $(id+'-date').textContent = title + ' · ' + curPlace().name + ' · ' + dayName(todayKey()); };
+/** Was die Einheit heißt, einmal je Karte unter den Werten. */
+const UNIT = '<p class="muted small unit"><b>µg/m³</b> heißt Mikrogramm pro Kubikmeter: So viele Millionstel Gramm davon sind in 1.000 Litern Luft.</p>';
 const pmVal = t => fmt(t.pm25,1)+' µg/m³';
 
 function renderCopd(){
@@ -403,7 +405,7 @@ const paint = () => { if(stale.delete(view)) VIEWS[view](); };
 // Stromsparen: Wetter und Wind lädt nur, wer sie gerade sieht. In den anderen Ansichten merkt sich die App das und holt es beim Wechsel nach.
 const LIVE = ['heute', 'wetter', 'copd', 'asthma', 'eis'];
 let due = false;
-function weather(){ due = !LIVE.includes(view); if(!due) WX.update(); }
+function weather(retry){ due = !LIVE.includes(view); if(!due) return WX.update(retry); }
 function show(v){
   if(!Object.keys(VIEWS).includes(v)) v = 'heute';
   if(v === view) return;
@@ -627,17 +629,17 @@ async function initGeo(){
 
 /* ---------- Auffrischen ---------- */
 /** Holt die Werte des gewählten Ortes, wenn sie fehlen oder alt sind, und zeichnet nur bei Änderungen neu. */
-async function fill(force){
+async function fill(force, pull){                          // pull: herunterziehen fragt die Datenbank in jedem Fall, der Standort bleibt
   const p = curPlace(), my = turn;
   if(p.id === 'gps'){
     if(locating) return;
     if(force || !today() || Date.now() - new Date(p.updated) > 3*36e5) return LS.get('aw-auto') === '1' ? locate(false) : showPosition(p.lat, p.lon);
     const near = PLACES.find(q => q.id === p.nearId), g = savedGps();   // sonst nur Pollen und Wochentipp vom nächsten Ort
-    if(near && g && await loadPlace(near).catch(() => false) && my === turn){ putGps(g); renderAll(); }
+    if(near && g && await loadPlace(near, pull).catch(() => false) && my === turn){ putGps(g); renderAll(); }
     return;
   }
   if(!todayOf(p)){ loading = true; renderAll(); }
-  let changed = loading; try { changed = await loadPlace(p, force) || loading; } catch(e){}
+  let changed = loading; try { changed = await loadPlace(p, force || pull) || loading; } catch(e){}
   loading = false;
   if(my === turn && changed) renderAll();
 }
@@ -651,18 +653,26 @@ function applyBase(){
   renderAll();
 }
 /** Beim Öffnen, beim Zurückkehren und je Viertelstunde (timer). Geladen wird nur, was veraltet ist. */
-async function refresh(timer){
+async function refresh(timer, pull){
   if(document.visibilityState === 'hidden') return;
-  const texts = !timer || shownHour !== hourNow();         // Orte und Partner-Texte ändern sich selten: bei offener App genügt einmal je Stunde
+  let wx; const texts = !timer || shownHour !== hourNow(); // Orte und Partner-Texte ändern sich selten: bei offener App genügt einmal je Stunde
   if(shownDay && shownDay !== todayKey()) renderAll();     // seit gestern offen: sofort auf den neuen Tag umstellen
   else {
     if(shownHour !== hourNow()){ shownHour = hourNow(); if(view === 'heute') renderToday(); else stale.add('heute'); }   // „Jetzt“ gilt für die laufende Stunde
-    weather();
+    wx = weather(pull);
   }
-  const [base] = await Promise.all([texts && loadBase(), fill()]);
+  const [base] = await Promise.all([texts && loadBase(), fill(false, pull), pull && wx, pull && view === 'eis' && ice && ice.look()]);
   if(base) applyBase();
   maybePopup();
 }
+/** Am Seitenanfang herunterziehen: nachsehen, ob es Neues gibt, und sagen, wie es ausging. Zweimal in einer halben Minute fragt nicht zweimal.
+    Eigener Programmteil, nur für Geräte mit Fingerbedienung und erst nach dem Start. */
+let pulled = 0;
+async function pullLoad(){
+  if(Date.now() - pulled > 3e4){ await refresh(false, true); if(!reached() || (!due && WX.failed())) return { text: navigator.onLine === false ? 'Kein Internet. Letzter Stand bleibt' : 'Gerade nicht alles erreichbar' }; pulled = Date.now(); }
+  return { ok: true, text: 'Neuester Stand, ' + new Date().toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit' }) + ' Uhr' };
+}
+if(matchMedia('(any-pointer:coarse)').matches) setTimeout(() => import('./pull.js').then(m => m.initPull({ ready: () => !busy() && $('picker').hidden && !document.querySelector('dialog[open]'), load: pullLoad }), () => {}), 1200);
 // Solange die App zu sehen ist, sieht sie einmal je Viertelstunde nach neuen Werten: So oft gibt es neue Messungen und Regendaten.
 // Stromsparen: Im Hintergrund und im Datensparmodus des Handys ruht der Wecker, und während einer Atemübung oder eines Eisbads lädt nichts nach.
 let wake = null;

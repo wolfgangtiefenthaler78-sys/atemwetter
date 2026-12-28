@@ -109,13 +109,14 @@ const fresh = now => x => now - x.at < YOUNG && x.at - now < 3600e3;
 /** Die nächsten vier Messstellen der Schweiz, jedes Gewässer nur einmal: So fragen Apps bis 2.0.28. */
 export const near = (list, p, now) => once(away(list.filter(fresh(now)), p, FAR)).slice(0, 4).map(x => ({ w: x.w, s: x.s, t: x.t, at: x.at, km: x.km }));
 /** Alle Gewässer der Umgebung, jedes einmal mit der nächsten Stelle. Zuerst der See, dann die nahen und die großen Flüsse: Der Rhein in 7 km kommt vor dem Kanal in 4 km, aber nach der Ache im Ort.
+    Entwässerungskanäle zählen, als wären sie 10 km weiter weg: Gefragt sind Flüsse wie die Bregenzerach (Rückmeldung aus der Praxis, 28.12.2026).
     Stellen ohne Temperatur nur, wenn es keine einzige mit Temperatur gibt. Die Einstufung aus ganz Österreich ergänzt die Tiroler Stellen (gleiche Nummer).
     lake: berechneter Wert für den Bodensee, gilt nur ohne Messwert. d: Tiefe der Messung in Metern. */
 export function around(list, p, now, lake){
   const all = away(list.filter(fresh(now)), p, FAR), more = new Map(all.filter(x => x.by === 'at').map(x => [x.id, x])), t = all.filter(x => x.t !== undefined), see = t.find(x => x.d) || lake;
-  const size = x => x.km - 2 * Math.log10(Math.max(x.q || 1, 0.1)), river = (t.length ? t : lake ? [] : all).filter(x => !x.d);
+  const size = x => x.km - 2 * Math.log10(Math.max(x.q || 1, 0.1)) + (/kanal/i.test(x.w) ? 10 : 0), river = (t.length ? t : lake ? [] : all).filter(x => !x.d);
   const near = once(river).map(x => x.by === 't' && more.has(x.id) ? { ...x, q: more.get(x.id).q, f: more.get(x.id).f } : x).sort((a, b) => size(a) - size(b));
-  return [see, ...near].filter(Boolean).slice(0, t.length ? 8 : 3).map(({ by, w, s, km, at, t, d, q, f, v }) => ({ by, w, s, km, at, t, d, q, f, v }));
+  return [see, ...near].filter(Boolean).slice(0, t.length ? 10 : 3).map(({ by, w, s, km, at, t, d, q, f, v }) => ({ by, w, s, km, at, t, d, q, f, v }));
 }
 export const baths = (list, p, now) => once(away(list, p, BATH_FAR)).slice(0, 6).map(({ w, s, km, a, y, t, at, shut }) => ({ w, s, km, a, y, shut, ...(t !== undefined && now - at < BATH_DAYS * 864e5 && { t, at }) }));
 

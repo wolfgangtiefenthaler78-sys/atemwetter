@@ -17,7 +17,7 @@ console.log('app.html + version.json', version, appVersion());
 // Was die Startseite selbst nennt (Programm, Gestaltung), die Schriften, dazu Allergie, Atemübungen und Eisbad: Die braucht man auch dort, wo es kein Netz gibt.
 // Regenradar und Verwaltung erst, wenn jemand sie öffnet.
 const page = readFileSync('dist/index.html', 'utf8');
-const files = readdirSync('dist/assets').filter(f => page.includes('assets/' + f) || f.endsWith('.woff2') || /^(allergy|breath|ice)-ui-.*\.js$/.test(f)).map(f => 'assets/' + f);
+const files = readdirSync('dist/assets').filter(f => page.includes('assets/' + f) || f.endsWith('.woff2') || /^((allergy|breath|ice)-ui|pull)-.*\.js$/.test(f)).map(f => 'assets/' + f);
 const FILES = ['./', ...files, 'manifest.webmanifest', 'favicon.png', 'icon-192.png'];
 await build({ entryPoints: ['src/sw.js'], bundle: true, format: 'iife', minify: true, target: 'es2019', outfile: 'dist/sw.js', logLevel: 'warning',
   define: { __VERSION__: JSON.stringify(sum(page)), __FILES__: JSON.stringify(FILES) } });

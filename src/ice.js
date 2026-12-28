@@ -63,26 +63,26 @@ export const CARE = {
   copd: ['COPD', 'Kalte Luft kann die Atemnot verstärken. Geh nur hinein, wenn es deine Praxis erlaubt.'],
   allergy: ['Allergie', 'Bekommst du durch Kälte juckende Schwellungen (Quaddeln)? Das kann eine Kälte-Allergie sein. Im kalten Wasser wird sie lebensgefährlich. Geh dann nicht hinein und lass es ärztlich abklären.'] };
 
-/* ---------- Texte: [Überschrift, Text, Art der Studie, [Quelle, DOI] …] ---------- */
+/* ---------- Texte: [Überschrift, Kurzfassung, Text, Art der Studie, [Quelle, DOI] …] ---------- */
 const KNECHTLE = ['Knechtle 2020', '10.3390/ijerph17238984'], CAIN = ['Cain 2025', '10.1371/journal.pone.0317615'], TIPTON = ['Tipton 1998', '10.1007/s004210050416'];
 export const BODY = [
-  ['Erste 30 Sekunden: Kälteschock', 'Du schnappst nach Luft und atmest sehr schnell. Dein Herz rast. Das ist der gefährlichste Moment.', 'Übersicht', KNECHTLE],
-  ['Nach rund 2 Minuten', 'Der Schock lässt nach. Du kannst wieder ruhig atmen.', 'Übersicht', KNECHTLE],
-  ['Etwa 3 bis 30 Minuten', 'Haut, Muskeln und Nerven kühlen aus. Finger und Beine gehorchen schlechter. Auch gute Schwimmer verlieren Kraft. In 10° kaltem Wasser hielten nur 5 von 10 Schwimmern 90 Minuten durch. Bei 25° waren es alle.', 'Versuch, 10 Menschen', ['Tipton 1999', '10.1016/S0140-6736(99)07273-6']],
-  ['Ab rund 30 Minuten', 'Der ganze Körper kühlt aus (Unterkühlung). In eiskaltem Wasser geht es schneller.', 'Übersicht', KNECHTLE],
-  ['Nach dem Bad', 'Dir wird oft noch kälter. Ein geübter Eisschwimmer war erst 40 bis 56 Minuten danach am kältesten.', 'Bericht über einen Menschen', ['Knechtle 2015', '10.1186/s40064-015-1197-y']]];
+  ['0–30 Sekunden|Kälteschock', 'Der gefährlichste Moment', 'Du schnappst nach Luft und atmest sehr schnell. Dein Herz rast.', 'Übersicht', KNECHTLE],
+  ['nach 2 Minuten|Der Schock lässt nach', 'Du kannst wieder ruhig atmen', 'Der Schock lässt nach rund 2 Minuten nach. Dann beruhigt sich auch der Atem.', 'Übersicht', KNECHTLE],
+  ['3–30 Minuten|Die Kraft lässt nach', 'Finger und Beine gehorchen schlechter', 'Haut, Muskeln und Nerven kühlen aus, etwa von der 3. bis zur 30. Minute. Auch gute Schwimmer verlieren Kraft. In 10° kaltem Wasser hielten nur 5 von 10 Schwimmern 90 Minuten durch. Bei 25° waren es alle.', 'Versuch, 10 Menschen', ['Tipton 1999', '10.1016/S0140-6736(99)07273-6']],
+  ['ab 30 Minuten|Unterkühlung', 'Der ganze Körper kühlt aus', 'Das beginnt nach rund 30 Minuten. In eiskaltem Wasser geht es schneller.', 'Übersicht', KNECHTLE],
+  ['bis 1 Stunde|Nach dem Bad', 'Dir wird oft noch kälter', 'Ein geübter Eisschwimmer war erst 40 bis 56 Minuten danach am kältesten.', 'Bericht über einen Menschen', ['Knechtle 2015', '10.1186/s40064-015-1197-y']]];
 export const DOSE = [
-  ['30 bis 90 Sekunden kalt duschen', 'Wer das 30 Tage lang tat, fehlte 29 Prozent weniger in der Arbeit. Krank waren sie aber gleich viele Tage.', 'Studie mit Zufalls-Gruppen, 3.018 Menschen', ['Buijze 2016', '10.1371/journal.pone.0161749']],
-  ['3 Minuten bei 15°, sechs Mal', 'Danach war der Kälteschock deutlich schwächer, sogar in 10° kaltem Wasser.', 'Versuch, 13 Männer', TIPTON],
-  ['10 bis 15 Minuten bei 11 bis 15°', 'Nach dem Sport half das am besten gegen Muskelkater. Direkt nach dem Krafttraining bremst es aber den Aufbau der Muskeln.', 'Übersicht mit 55 Studien, Versuch mit 21 Männern', ['Wang 2025', '10.3389/fphys.2025.1525726'], ['Roberts 2015', '10.1113/JP270570']],
-  ['1 Stunde bei 14°', 'Der Körper verbrauchte viereinhalb Mal so viel Energie. Ein Botenstoff, der wach macht, stieg auf das Sechsfache. Das war ein Versuch unter Aufsicht. Mach das nicht nach.', 'Versuch, junge Männer', ['Šrámek 2000', '10.1007/s004210050065']]];
+  ['30–90 Sekunden|Kalt duschen', 'Weniger Fehltage, aber nicht weniger krank', 'Wer das 30 Tage lang tat, fehlte 29 Prozent weniger in der Arbeit. Krank waren sie aber gleich viele Tage.', 'Studie mit Zufalls-Gruppen, 3.018 Menschen', ['Buijze 2016', '10.1371/journal.pone.0161749']],
+  ['3 Minuten|Sechs Mal bei 15°', 'Der Kälteschock wird schwächer', 'Danach war der Kälteschock deutlich schwächer, sogar in 10° kaltem Wasser.', 'Versuch, 13 Männer', TIPTON],
+  ['10–15 Minuten|Bei 11 bis 15°', 'Hilft nach dem Sport gegen Muskelkater', 'Nach dem Sport half das am besten gegen Muskelkater. Direkt nach dem Krafttraining bremst es aber den Aufbau der Muskeln.', 'Übersicht mit 55 Studien, Versuch mit 21 Männern', ['Wang 2025', '10.3389/fphys.2025.1525726'], ['Roberts 2015', '10.1113/JP270570']],
+  ['1 Stunde|Bei 14°', 'Nur ein Versuch. Nicht nachmachen', 'Der Körper verbrauchte viereinhalb Mal so viel Energie. Ein Botenstoff, der wach macht, stieg auf das Sechsfache. Das war ein Versuch unter Aufsicht. Mach das nicht nach.', 'Versuch, junge Männer', ['Šrámek 2000', '10.1007/s004210050065']]];
 export const USE = [
-  ['Stress: vielleicht', 'Zwölf Stunden nach dem Bad waren Menschen weniger gestresst. Gleich danach und am nächsten Tag war kein Unterschied da.', 'Übersicht, 11 Studien, 3.177 Menschen', CAIN],
-  ['Schlaf und Wohlbefinden: vielleicht', 'Es gibt erste gute Hinweise, aber nur aus wenigen kleinen Studien. Winterschwimmer fühlten sich nach vier Monaten tatkräftiger. Das kann auch an der Bewegung im Freien liegen.', 'Übersicht und Vergleich ohne Zufalls-Gruppen', CAIN, ['Huttunen 2004', '10.3402/ijch.v63i2.17700']],
-  ['Stimmung: nicht belegt', 'Die Studien reichen dafür nicht aus. Kaltes Wasser ersetzt keine Behandlung bei einer Depression.', 'Übersicht, 13 Studien, 4.105 Menschen', ['Ngandeu Schepanski 2026', '10.3389/fphys.2026.1926423']],
-  ['Abwehrkräfte: nicht belegt', 'Ein klarer Nutzen war nicht zu sehen. In der ersten Stunde nach dem Bad stiegen die Entzündungswerte sogar.', 'Übersicht, 11 Studien, 3.177 Menschen', CAIN],
-  ['Abnehmen: nicht belegt', 'Geübte Winterschwimmer erzeugen in der Kälte mehr Wärme. Dass man dadurch abnimmt, hat die Studie nicht gezeigt.', 'Vergleich, junge Männer', ['Søberg 2021', '10.1016/j.xcrm.2021.100408']],
-  ['Asthma und COPD: nicht untersucht', 'Wir haben nur den Bericht über eine Frau gefunden. Ihr Asthma verschwand, als sie regelmäßig im Freien schwamm. Ein einzelner Fall ist kein Beweis. Kalte Luft kann die Atemwege verengen.', 'Bericht über einen Menschen und Übersicht zu kalter Luft', ['Greenfield 2023', '10.3389/fmed.2023.1169639'], ['Millqvist 2015', '10.1080/23328940.2015.1012979']]];
+  ['Stress', 'Vielleicht: zwölf Stunden später weniger', 'Zwölf Stunden nach dem Bad waren Menschen weniger gestresst. Gleich danach und am nächsten Tag war kein Unterschied da.', 'Übersicht, 11 Studien, 3.177 Menschen', CAIN],
+  ['Schlaf und Wohlbefinden', 'Vielleicht: erst wenige kleine Studien', 'Es gibt erste gute Hinweise, aber nur aus wenigen kleinen Studien. Winterschwimmer fühlten sich nach vier Monaten tatkräftiger. Das kann auch an der Bewegung im Freien liegen.', 'Übersicht und Vergleich ohne Zufalls-Gruppen', CAIN, ['Huttunen 2004', '10.3402/ijch.v63i2.17700']],
+  ['Stimmung', 'Nicht belegt', 'Die Studien reichen dafür nicht aus. Kaltes Wasser ersetzt keine Behandlung bei einer Depression.', 'Übersicht, 13 Studien, 4.105 Menschen', ['Ngandeu Schepanski 2026', '10.3389/fphys.2026.1926423']],
+  ['Abwehrkräfte', 'Nicht belegt', 'Ein klarer Nutzen war nicht zu sehen. In der ersten Stunde nach dem Bad stiegen die Entzündungswerte sogar.', 'Übersicht, 11 Studien, 3.177 Menschen', CAIN],
+  ['Abnehmen', 'Nicht belegt', 'Geübte Winterschwimmer erzeugen in der Kälte mehr Wärme. Dass man dadurch abnimmt, hat die Studie nicht gezeigt.', 'Vergleich, junge Männer', ['Søberg 2021', '10.1016/j.xcrm.2021.100408']],
+  ['Asthma und COPD', 'Nicht untersucht', 'Wir haben nur den Bericht über eine Frau gefunden. Ihr Asthma verschwand, als sie regelmäßig im Freien schwamm. Ein einzelner Fall ist kein Beweis. Kalte Luft kann die Atemwege verengen.', 'Bericht über einen Menschen und Übersicht zu kalter Luft', ['Greenfield 2023', '10.3389/fmed.2023.1169639'], ['Millqvist 2015', '10.1080/23328940.2015.1012979']]];
 export const HABIT = [
   'Beginne daheim: 30 Sekunden kalt duschen.',
   'Dann Wasser mit rund 15°, höchstens 3 Minuten.',
@@ -91,7 +91,7 @@ export const HABIT = [
   'Nach vier bis sechs Bädern ist der Kälteschock deutlich schwächer. Erst dann wird es kälter.',
   'Geh nur, wenn du dich sicher fühlst. Angst bremst die Gewöhnung.'];
 export const HABIT_FACTS = [
-  ['Stück für Stück ist sanfter', 'Im Versuch gingen Menschen auf zwei Arten ins kalte Wasser. Einmal gleich bis zum Hals, einmal zuerst 30 Sekunden nur bis zur Hüfte. Mit der Pause atmeten sie im ersten Schreck rund ein Drittel weniger heftig.', 'Versuch', ['Hayward 1989', '', '2604671']]];
+  ['Stück für Stück ist sanfter', 'Ein Drittel weniger heftiges Atmen im ersten Schreck', 'Im Versuch gingen Menschen auf zwei Arten ins kalte Wasser. Einmal gleich bis zum Hals, einmal zuerst 30 Sekunden nur bis zur Hüfte. Mit der Pause atmeten sie im ersten Schreck rund ein Drittel weniger heftig.', 'Versuch', ['Hayward 1989', '', '2604671']]];
 export const HABIT_SRC = [TIPTON, ['Barwood 2024', '10.1016/j.jtherbio.2023.103775'], ['Barwood 2017', '10.1016/j.physbeh.2017.02.026']];
 export const WARM = [
   'Nasses ausziehen, abtrocknen, trocken anziehen. Haube und Handschuhe zuerst bereitlegen.',
@@ -103,5 +103,5 @@ export const WARM = [
 export const WARM_SRC = [['Read 2024', '10.1136/bmjsem-2024-001934'], ['Giesbrecht 1998', '', '9451529'], ['Cheung 2003', '', '14503680']];
 export const SAFE_SRC = [['Tipton 2017', '10.1113/EP086283'], ['Shattock 2012', '10.1113/jphysiol.2012.229864'], ['Lindholm 2009', '10.1152/japplphysiol.90991.2008'], ['Hårdstedt 2020', '10.1016/j.chest.2020.04.028'], ['Leuci 2026', '10.1152/japplphysiol.00578.2026']];
 export const CARE_FACTS = [
-  ['Asthma und COPD', 'Kalte Luft kann die Atemwege in wenigen Minuten verengen. Das kann schon geschehen, wenn nur die Haut oder die Nase kalt wird. In einem Versuch fuhren 14 Menschen mit COPD bei −20° Rad. Sie hatten mehr Atemnot als im warmen Raum.', 'Übersicht und Versuch', ['Koskela 2007', '10.3402/ijch.v66i2.18237'], ['Koskela 1998', '10.1378/chest.113.6.1560']],
-  ['Kälte-Allergie', 'Von 412 Betroffenen hatten 37 Prozent schon eine schwere Reaktion im ganzen Körper. Der häufigste Auslöser war das Eintauchen in kaltes Wasser.', 'Beobachtungs-Studie aus 32 Zentren', ['Bizjak 2022', '10.1111/all.15194']]];
+  ['Asthma und COPD', 'Kälte kann die Atemwege verengen', 'Kalte Luft kann die Atemwege in wenigen Minuten verengen. Das kann schon geschehen, wenn nur die Haut oder die Nase kalt wird. In einem Versuch fuhren 14 Menschen mit COPD bei −20° Rad. Sie hatten mehr Atemnot als im warmen Raum.', 'Übersicht und Versuch', ['Koskela 2007', '10.3402/ijch.v66i2.18237'], ['Koskela 1998', '10.1378/chest.113.6.1560']],
+  ['Kälte-Allergie', 'Kaltes Wasser löst oft schwere Reaktionen aus', 'Von 412 Betroffenen hatten 37 Prozent schon eine schwere Reaktion im ganzen Körper. Der häufigste Auslöser war das Eintauchen in kaltes Wasser.', 'Beobachtungs-Studie aus 32 Zentren', ['Bizjak 2022', '10.1111/all.15194']]];
