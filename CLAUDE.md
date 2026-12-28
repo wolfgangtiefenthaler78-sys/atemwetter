@@ -6,7 +6,7 @@ Erkläre Änderungen in Alltagssprache, ohne Fachjargon, und sag am Ende, was er
 ## Was die App ist
 Kostenlose Atem- und Luftqualitäts-App für Österreich, Deutschland, die Schweiz und Liechtenstein (Schwerpunkt Rheintal) unter neutralem Namen, MAYOKA als Partner.
 Ziel: Reichweite für MAYOKA über Ärzte, Selbsthilfegruppen, Kneippvereine und Unternehmen.
-Ansichten: Heute (Luftqualitätsindex, Schadstoffe vs. WHO 2021, Luftaustausch, Pollen, Tagesverlauf, Tipp der Woche,
+Ansichten: Heute (oben Ort und Stand mit Datum und Uhrzeit = letzter gelungener Abruf, `drawStand()`; wann die Luftwerte berechnet wurden, steht bei „Einzelne Werte“; Luftqualitätsindex, Schadstoffe vs. WHO 2021, Luftaustausch, Pollen, Tagesverlauf, Tipp der Woche,
 Persönlicher Tagestipp, Wetterkarte mit fünf Tagen, Partner-Box), Wetter (jetzt gemessen, Verlauf eines Tages als Grafik, darunter sieben Tage zum Antippen, am PC neun, Regenradar 12 Stunden zum Vergrößern und Verschieben, UV-Index), Allergie (Pollen-Check, Auswahl und Blühkalender mit rund 30 Pollen- und Sporenarten), Atmen (zehn geführte Übungen in vier Gruppen: Ruhe, Asthma, COPD, Summen; mit Evidenz-Etikett), COPD, Asthma, Eisbad (passt das Wetter, Wassertemperaturen, Zeitgeber, Wirkung nach Dauer mit Studien). Dashboard „Verwaltung“ für Admins.
 
 ## Aufbau

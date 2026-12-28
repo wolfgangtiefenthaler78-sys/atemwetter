@@ -87,14 +87,19 @@ function renderHead(){
   $('place-label').textContent = p.name;
   $('place-btn').setAttribute('aria-label','Ort: '+p.name+' ändern'+(autoInfo?' (automatisch erkannt)':''));   // enthält den sichtbaren Text „… ändern“ (Sprachsteuerung)
   app.toggle('no-day', !t); app.toggle('busy', loading); if((t || !loading) && app.contains('start')){ app.remove('start'); play($('v-' + (view || 'heute'))); }
-  $('f-stand').textContent = 'Ort: ' + p.name + (p.region?' ('+p.region+')':'') + (t && p.updated ? ' · Stand der Daten: ' + new Date(p.updated).toLocaleString('de-AT',{dateStyle:'medium',timeStyle:'short'}) : '');
+  $('f-stand').textContent = 'Ort: ' + p.name + (p.region?' ('+p.region+')':'') + (t && p.updated ? ' · Luftwerte vom ' + new Date(p.updated).toLocaleString('de-AT',{timeZone:'Europe/Vienna',dateStyle:'medium',timeStyle:'short'}) : '');
   $('cams-year').textContent = todayKey().slice(0, 4); markCare();
   const partner = (STATE.partner || {}).name;
   $('foot-actions').replaceChildren(...[el('button','linkish','Atemwetter weiterempfehlen', e => share(e.currentTarget)), partner && el('button','linkish','Kontakt ' + firstWord(partner), goPartner)].filter(Boolean));
 }
+/** Ort, Datum und Uhrzeit des letzten gelungenen Abrufs (Datenbank oder Wetter). Ohne Internet bleibt also die alte Zeit stehen. */
+function drawStand(){
+  const p = curPlace(), near = PLACES.find(q => q.id === p.nearId) || {}, at = Math.max(p.at || 0, near.at || 0, p.id === 'gps' && Date.parse(p.updated) || 0, WX.at()), d = new Date(at);
+  $('hero-date').textContent = p.name + ' · ' + (today() && at ? 'Stand ' + d.toLocaleDateString('de-AT', { timeZone: 'Europe/Vienna', day: 'numeric', month: 'long' }) + ', ' + d.toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit' }) + '\u00a0Uhr' : dayName(todayKey())) + (autoInfo ? ' · ' + autoInfo : '');
+}
 function renderToday(){
   const p = curPlace(), t = today();
-  $('hero-date').textContent = p.name + ' · ' + dayName(todayKey()) + (autoInfo ? ' · ' + autoInfo : '');
+  drawStand();
   if(!t){ emptyHero('verdict', 'lede'); renderHint('heute', 'Für eine bewusste Pause:'); return; }
   const b = band(t.aqi_max);
   $('verdict').textContent = b.name;
@@ -102,7 +107,7 @@ function renderToday(){
   $('aqi-val').textContent = t.aqi_max;
   const v = (t.aqi_hourly || [])[hourNow()];
   $('lede').textContent = b.text + ' Die Zahl ist der höchste Wert von heute.' + (v == null ? '' : ' Jetzt liegt sie bei ' + v + '.');
-  $('air-stand').textContent = p.updated ? 'Vorhersage, Stand ' + stamp(p.updated) + '. Neue Werte gibt es einmal am Tag, am Morgen.' : '';
+  $('air-stand').textContent = p.updated ? 'Vorhersage von ' + stamp(p.updated) + '. Neue Werte gibt es einmal am Tag, am Morgen.' : '';
   put('scale-bar', BANDS.map(x => '<i'+(x===b?' class="on"':'')+' style="background:'+x.color+'"></i>').join(''));
   put('scale-list', BANDS.map((x, i) => '<div class="row fact"><span class="dot" style="background:'+x.color+'"></span><div class="name"><b>'+x.name+(x===b?' (heute)':'')+'</b><small>'+x.text+'</small></div><div class="val num">'+(i > 4 ? 'über 100' : i ? BANDS[i-1].max+1+'–'+x.max : 'bis 20')+'</div></div>').join(''));
   $('scale-marker').style.setProperty('--x', Math.min(100, t.aqi_max / 1.2).toFixed(1));
@@ -398,7 +403,7 @@ const VIEWS = {
   allergie: () => renderAllergy(), copd: () => renderCopd(), asthma: () => renderAsthma(),
   atmen: () => renderEx(), eis: () => renderIce() };
 const TITLES = { heute:'Luft, Pollen und Wetter heute', wetter:'Wetter und Regenradar', allergie:'Pollen-Check bei Allergie', atmen:'Geführte Atemübungen', copd:'Tageshinweise bei COPD', asthma:'Tageshinweise bei Asthma', eis:'Eisbaden und Kaltwasserschwimmen' };
-const WX = initWeather({ place: curPlace, go: v => go(v), onAir: () => onAir() });
+const WX = initWeather({ place: curPlace, go: v => go(v), onAir: () => { onAir(); if(view === 'heute') drawStand(); } });
 let view = '';
 const stale = new Set(Object.keys(VIEWS));
 const paint = () => { if(stale.delete(view)) VIEWS[view](); };
@@ -641,7 +646,7 @@ async function fill(force, pull){                          // pull: herunterzieh
   if(!todayOf(p)){ loading = true; renderAll(); }
   let changed = loading; try { changed = await loadPlace(p, force || pull) || loading; } catch(e){}
   loading = false;
-  if(my === turn && changed) renderAll();
+  if(my === turn){ if(changed) renderAll(); else drawStand(); }
 }
 document.querySelectorAll('.day-retry').forEach(b => b.addEventListener('click', () => fill(true)));
 /** Neue Orte oder Inhalte aus der Datenbank übernehmen, ohne geladene Tageswerte zu verlieren. */

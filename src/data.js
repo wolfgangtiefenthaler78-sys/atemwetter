@@ -118,7 +118,7 @@ export function withPollen(days, from){
   days.forEach(d => { const o = (from || []).find(x => x.date === d.date); if(o && o.pollen){ d.pollen = o.pollen; d.pollen_hourly = o.pollen_hourly || {}; } });
   return days;
 }
-const put = (p, e) => { p.days = e.days; p.updated = e.updated; p.tip = e.tip; return p; };
+const put = (p, e) => { p.days = e.days; p.updated = e.updated; p.at = e.at; p.tip = e.tip; return p; };      // at: zuletzt abgerufen, updated: vom Dienst berechnet
 
 /**
  * Sorgt dafür, dass ein Ort Werte für heute hat. Reihenfolge: gespeichert → Datenbank → direkt von GeoSphere.

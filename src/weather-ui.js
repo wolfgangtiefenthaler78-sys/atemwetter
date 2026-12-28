@@ -158,5 +158,5 @@ export function initWeather({ place, go, onAir }){
     return busy && (!h.length || h[0].far || (!soon && !w.rain && !w.outNow)) ? undefined : h;
   }
 
-  return { air, hours, update: retry => update(retry), failed: () => failed, setOpen(v){ if(v === open) return; open = v; if(v) update(); else if(map) map.stop(); } };   // Auffrischen beim Zurückkehren: src/app.js
+  return { air, hours, update: retry => update(retry), failed: () => failed, at(){ const c = cached(place()); return Math.max(0, ...[c.now, c.fc, c.far].map(x => x && (x.got || x.at) || 0)); }, setOpen(v){ if(v === open) return; open = v; if(v) update(); else if(map) map.stop(); } };   // Auffrischen beim Zurückkehren: src/app.js
 }
