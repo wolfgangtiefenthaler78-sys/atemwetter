@@ -35,16 +35,17 @@ export async function openPicture(box, o){
   c.width = W; c.height = H; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Vorschau: ' + [t.top, t.big, t.sub].join(', ')); tick.type = 'checkbox'; say.setAttribute('role', 'status');
   lab.append(tick, el('span', '', 'Ort zeigen (' + o.place + ')')); row.append(send, save); row.hidden = true; box.replaceChildren(c, lab, row, say);
   const text = 'Mit Atemwetter, der kostenlosen App für Luft, Wetter und Atemübungen: ' + o.url; let file = null;
-  const draw = async () => { paint(c.getContext('2d'), t, tick.checked && o.place, o.handle, o.kind === 'eis'); const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)); file = new File([b], 'atemwetter.jpg', { type: 'image/jpeg' }); };
+  // Geteilt wird immer genau das Bild, das man sieht: Beim Umschalten ist die Datei kurz ungültig, Teilen und Speichern warten darauf (job)
+  let job; const draw = () => (file = null, job = make()), make = async () => { paint(c.getContext('2d'), t, tick.checked && o.place, o.handle, o.kind === 'eis'); const on = tick.checked, b = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)); if(on === tick.checked) file = new File([b], 'atemwetter.jpg', { type: 'image/jpeg' }); };
   try { await Promise.all(['700 64px "Familjen Grotesk"', '400 44px "Atkinson Hyperlegible"'].map(f => document.fonts.load(f))); } catch(e){}
-  await draw(); tick.addEventListener('change', draw);
+  tick.addEventListener('change', draw); draw(); while(!file) await job;
   const web = !o.native && navigator.canShare && navigator.canShare({ files: [file] }), app = o.native && o.native.canPicture;
   send.hidden = !web && !app; save.hidden = !!o.native; row.hidden = false;      // erst jetzt ist das Bild fertig
   if(o.native && !app){ say.textContent = 'Zum Teilen braucht dein Handy die neueste App-Version. Bis dahin hilft ein Bildschirmfoto.'; row.hidden = true; }
   send.addEventListener('click', async () => {
-    say.textContent = '';
+    say.textContent = ''; while(!file) await job;
     try { if(app) await o.native.sharePicture(c.toDataURL('image/jpeg', .9), text); else await navigator.share({ files: [file], text }); }
     catch(e){ if(!/abort|cancel/i.test((e && (e.name + ' ' + e.message)) || '')) say.textContent = 'Das Teilen hat nicht geklappt. Mach stattdessen ein Bildschirmfoto.'; }      // abgebrochen: nichts sagen
   });
-  save.addEventListener('click', () => { const a = el('a'), u = URL.createObjectURL(file); a.href = u; a.download = 'atemwetter.jpg'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1e4); say.textContent = 'Das Bild liegt in deinen Downloads.'; });
+  save.addEventListener('click', async () => { while(!file) await job; const a = el('a'), u = URL.createObjectURL(file); a.href = u; a.download = 'atemwetter.jpg'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1e4); say.textContent = 'Das Bild liegt in deinen Downloads.'; });
 }
