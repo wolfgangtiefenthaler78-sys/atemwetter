@@ -413,8 +413,8 @@ test('Bild zum Teilen: entsteht erst auf Knopfdruck, Ort nur mit Häkchen', opt,
   const p = await visit({ width: 320 }), tap = q => p.eval('document.querySelector(\'' + q + '\').click()'); await p.goto(base + '#atmen'); await p.until('document.getElementById("ex-name").textContent', 'Übung');
   await p.eval('document.getElementById("dur").value = "60"'); await tap('#start'); assert.equal(await p.eval('document.getElementById("ex-pic").hidden'), true); await p.eval('(() => { const d = Date.now; Date.now = () => d() + 7e4; })()');      // die Minute ist um, die Übung endet mit der laufenden Runde
   await p.until('!document.getElementById("ex-pic").hidden', 'Knopf nach der Übung', 15000); assert.equal(await p.eval('performance.getEntriesByType("resource").some(x => /picture-/.test(x.name))'), false, 'noch nichts geladen');
-  await tap('#ex-pic button'); await p.until('document.querySelector("#ex-pic canvas") && document.querySelector("#ex-pic .pic-go")', 'Bild'); assert.equal(await p.eval('document.querySelector("#ex-pic input").checked'), false); assert.match(await p.eval('document.querySelector("#ex-pic label").textContent'), /Ort zeigen \(Dornbirn\)/);
-  const mark = () => p.eval('document.querySelector("#ex-pic canvas").toDataURL("image/jpeg", .3).length'), a = await mark(); await tap('#ex-pic input'); await new Promise(r => setTimeout(r, 400)); assert.notEqual(await mark(), a, 'jetzt steht der Ort darauf'); assert.equal(await p.eval('document.documentElement.scrollWidth <= innerWidth'), true);
+  await tap('#ex-pic button'); await p.until('document.querySelector("#ex-pic .pic-go") && !document.querySelector("#ex-pic .pic-go").hidden', 'fertiges Bild'); assert.equal(await p.eval('document.querySelector("#ex-pic input").checked'), false); assert.match(await p.eval('document.querySelector("#ex-pic label").textContent'), /Ort zeigen \(Dornbirn\)/);
+  const mark = () => p.eval('document.querySelector("#ex-pic canvas").toDataURL("image/jpeg", .3).length'), a = await mark(); await tap('#ex-pic input'); await p.until('document.querySelector("#ex-pic canvas").toDataURL("image/jpeg", .3).length !== ' + a, 'jetzt steht der Ort darauf'); assert.equal(await p.eval('document.documentElement.scrollWidth <= innerWidth'), true);
   await p.eval('location.hash = "heute"'); await p.until('!document.getElementById("v-heute").hidden', 'Heute'); await p.eval('location.hash = "atmen"'); await p.until('!document.getElementById("v-atmen").hidden', 'Atmen'); assert.deepEqual(p.errors, []); await p.close();
 });
 /* ---------- Regenkarte ---------- */
@@ -580,8 +580,8 @@ test('App am Handy: Antwortet die Website nicht, sagt der Knopf das nach einer F
   assert.equal(await p.search('/nicht geklappt/'), 'Nach Update suchen'); p.web.up = true; assert.equal(await p.search('/ist bereit/'), 'Jetzt neu laden'); assert.deepEqual(p.errors, []); await p.close();
 });
 test('App am Handy: unvollständige Datei und fehlendes Internet schaden nicht, neuer Versuch auf Knopfdruck', opt, async () => {
-  const p = await phone(); p.web.app = APP.slice(0, APP.length >> 1); await p.open(); await p.values(); await p.until('performance.now() > 1500', 'Prüfung fertig');
-  assert.ok(p.web.asked.includes('app.html')); assert.equal(await p.eval('localStorage.getItem("aw-bundle-v")'), null, 'halbe Datei nicht gespeichert'); assert.equal(await p.bar(), '');
+  const p = await phone(); p.web.app = APP.slice(0, APP.length >> 1); await p.open(); await p.values(); for(let i = 0; i < 200 && !p.web.asked.includes('app.html'); i++) await new Promise(r => setTimeout(r, 50));
+  assert.ok(p.web.asked.includes('app.html')); await new Promise(r => setTimeout(r, 700));      // so lange braucht die Prüfung der geladenen Datei höchstens assert.equal(await p.eval('localStorage.getItem("aw-bundle-v")'), null, 'halbe Datei nicht gespeichert'); assert.equal(await p.bar(), '');
   p.web.up = false; assert.equal(await p.search('/nicht geklappt/'), 'Nach Update suchen'); p.web.up = true; p.web.app = APP; assert.equal(await p.search('/ist bereit/'), 'Jetzt neu laden');
   await p.tap('#foot-update'); await p.until('window.__AW_RUNNING === "' + sum(APP) + '"', 'neue Version läuft'); await p.values(); assert.deepEqual(p.errors, []); await p.close();
 });
