@@ -9,7 +9,7 @@ type Page = { t: number; bad: number; html?: string; job?: Promise<string | null
 const box: Record<string, Page> = {};
 
 async function load(url: string): Promise<string> {
-  const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; Atemwetter/1.0)", Accept: "text/html" }, signal: AbortSignal.timeout(12000) });
+  const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; site-reader/1.0)", Accept: "text/html" }, signal: AbortSignal.timeout(12000) });
   if (!r.ok) throw new Error("HTTP " + r.status);
   const html = await r.text(); if (html.length < 5000) throw new Error("Seite unvollständig");
   return html;
