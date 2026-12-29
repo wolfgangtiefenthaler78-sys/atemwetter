@@ -39,11 +39,11 @@ function station(id: string) {
 /** Werte der passenden Punkte eines Orts. Fällt einer der Punkte aus, reichen die anderen. */
 const parts = async (p: Place) => (await Promise.all(pick(p).map(([s, w, h]) => station(s).then((d) => [d, w, h], (e) => { console.warn(s + ": " + e); return null; })))).filter(Boolean);
 
-const MANY = 25;
+const MANY = 25, LANES = 3;                                   // Orte je Aufruf; so viele gleichzeitig: Der DWD liefert uns rund 5 Dateien pro Sekunde, 30 auf einmal laufen ins Zeitlimit
 async function mornings(ids: string[]) {
   const list: Place[] = [], out: Record<string, unknown> = {};
   for (const id of ids) { const p = await place(id); if (p) list.push(p); }          // der Reihe nach: Die Ortsliste kommt so nur einmal
-  await Promise.all(list.map(async (p) => { const got = await parts(p); if (got.length) out[p.id] = morning(p, got); }));
+  await Promise.all(Array.from({ length: LANES }, async () => { for (let p; (p = list.shift());) { const got = await parts(p); if (got.length) out[p.id] = morning(p, got); } }));
   return out;
 }
 

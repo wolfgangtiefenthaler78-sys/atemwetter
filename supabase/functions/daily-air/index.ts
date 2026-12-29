@@ -17,6 +17,8 @@ const CHEM3_LAT_MAX = 53.6;                                                     
 const PACK = 20, LANES = 6;                                                      // Orte je Abfrage; so viele Abfragen laufen gleichzeitig
 // Supabase beendet eine Funktion nach 150 s. Luftwerte gehen vor und kommen zuerst; auf das Wetter (für den Luftaustausch) wartet sie höchstens 90 s.
 const WAIT_MET = 90000, WAIT_ALL = 130000;
+// Fehlt das Wetter nach 40 s noch, fragt sie nebenher den Ersatz: ein Paket nach dem anderen, alle Orte brauchen rund 60 s (gemessen am 29.12.2026).
+const WAIT_SPARE = 40000, END_SPARE = 115000, SPARE = 10;
 const SLOW = 8000;                                                               // Pakete brauchen normal 2 bis 5 s: erst danach ein zweites Mal fragen
 type Place = { id: string; name: string; lat: number; lon: number };
 // deno-lint-ignore no-explicit-any
@@ -67,18 +69,18 @@ async function weather(batch: Place[], start: string, until: number): Promise<Se
 
 /** Ersatz für den Luftaustausch, wenn das Wettermodell von GeoSphere ausfällt: Deutscher Wetterdienst über die Edge Function „weather-days“. Fehlt auch er, bleibt die Angabe leer. */
 type Backup = Record<string, Record<string, unknown>>;
-async function backup(ids: string[], until: number): Promise<Backup> {
-  const lists: string[][] = [], out: Backup = {};
-  for (let i = 0; i < ids.length; i += PACK) lists.push(ids.slice(i, i + PACK));
-  await Promise.all(Array.from({ length: 3 }, async () => {
-    for (let list; (list = lists.shift());) {
-      try {
-        const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/weather-days?morgen=${list.join(",")}`, { signal: AbortSignal.timeout(Math.max(1, Math.min(20000, until - Date.now()))) });
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        Object.assign(out, await r.json());
-      } catch (e) { console.warn("Ersatz fehlt: " + e); }
-    }
-  }));
+async function backup(open: () => string[], until: number): Promise<Backup> {
+  const out: Backup = {}, tries = new Map<string, number>();
+  while (Date.now() < until) {
+    const list = open().filter((id) => !out[id] && (tries.get(id) || 0) < 2).sort((a, b) => (tries.get(a) || 0) - (tries.get(b) || 0)).slice(0, SPARE);   // was fehlt, bekommt am Ende einen zweiten Versuch
+    if (!list.length) break;
+    for (const id of list) tries.set(id, (tries.get(id) || 0) + 1);
+    try {
+      const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/weather-days?morgen=${list.join(",")}`, { signal: AbortSignal.timeout(Math.max(1, Math.min(20000, until - Date.now()))) });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      Object.assign(out, await r.json());
+    } catch (e) { console.warn("Ersatz fehlt: " + e); }
+  }
   return out;
 }
 
@@ -110,15 +112,17 @@ async function run(sb: ReturnType<typeof createClient>) {
     ...packs.map(([batch, set], i) => async () => { chem[i] = await air(batch, set, start, t0 + WAIT_ALL); }),
     ...packs.map(([batch], i) => async () => { met[i] = await weather(batch, start, t0 + WAIT_MET); }),
   ];
-  await Promise.all(Array.from({ length: LANES }, async () => { for (let job; (job = todo.shift());) await job(); }));
+  const lanes = Promise.all(Array.from({ length: LANES }, async () => { for (let job; (job = todo.shift());) await job(); }));
+  const need = () => packs.flatMap(([batch], i) => batch.filter((p, k) => (!chem[i] || chem[i][k]) && inBox(p) && !met[i]?.[k]).map((p) => p.id));   // kommt das Wetter doch noch, fällt der Ort hier weg
+  const extra = Promise.race([lanes, sleep(WAIT_SPARE)]).then(() => backup(need, t0 + END_SPARE), () => ({} as Backup));
+  await lanes;
   // Das Luftmodell rechnet einmal am Tag. Käme der neue Lauf verspätet, stammen die Werte noch von gestern: Dann steht auch der Stand von gestern dabei,
   // und trigger_daily_data() fragt in der nächsten Stunde noch einmal.
   const runs = chem.flat().filter((c) => c?.ref).map((c) => c!.ref).sort(), late = runs.length > 0 && local(runs[0]).date < local(updated).date;
   const stand = late ? new Date(runs[0]).toISOString() : updated;
   const rows: Record<string, unknown>[] = [];
   let ok = 0, skipped = 0, noMet = 0, helped = 0;
-  const need = packs.flatMap(([batch], i) => batch.filter((p, k) => chem[i][k] && inBox(p) && !met[i][k]).map((p) => p.id));
-  const spare = need.length ? await backup(need, t0 + WAIT_ALL) : {};
+  const spare = await extra;
   packs.forEach(([batch], i) => batch.forEach((p, k) => {
     if (!chem[i][k]) { skipped++; return; }
     ok++; if (inBox(p) && !met[i][k]) { if (spare[p.id]) helped++; else noMet++; }

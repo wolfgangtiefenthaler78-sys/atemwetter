@@ -7,7 +7,7 @@ import { daysFrom, weatherHours } from '../src/air.js';
 
 const read = f => JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8')), RAW = read('./fixtures/geosphere.json'), PLACES = read('../public/snapshot.json').places;
 const FAST = 40, later = setTimeout, now = performance.now.bind(performance), p0 = now(), d0 = Date.now(), clock = () => (now() - p0) * FAST;
-globalThis.setTimeout = (f, ms, ...a) => later(f, ms / FAST, ...a); performance.now = () => p0 + clock(); Date.now = () => d0 + clock();
+globalThis.setTimeout = (f, ms, ...a) => later(f, ms / FAST, ...a); performance.now = () => p0 + clock(); Date.now = () => Math.round(d0 + clock());
 registerHooks({ resolve: (s, c, next) => s.startsWith('jsr:') ? { url: 'data:text/javascript,export const createClient = () => globalThis.fakeDb;', format: 'module', shortCircuit: true } : next(s, c) });
 
 /** Kleine Datenbank im Arbeitsspeicher: nur, was die Funktion braucht. */
@@ -23,9 +23,10 @@ function database(secrets = {}, old = []){
 const pick = lat => Math.round(lat * 1000) % 2;
 /** delay(Datensatz, Nummer) = Wartezeit in ms, Infinity = keine Antwort, Zahl unter 0 = Fehler 503 */
 async function morning(delay, db = database(), key = 'schluessel-test', run = null, spare = null){
-  const log = [], t0 = clock(); let handler; globalThis.fakeDb = db; globalThis.Deno = { env: { get: () => 'https://db.test' }, serve: h => { handler = h; } };
+  const log = [], t0 = clock(); let handler, busy = 0; globalThis.fakeDb = db; globalThis.Deno = { env: { get: () => 'https://db.test' }, serve: h => { handler = h; } };
   globalThis.fetch = (url, { signal }) => new Promise((ok, no) => {
-    if(url.includes('/weather-days?')){ const ids = new URL(url).searchParams.get('morgen').split(','); log.push({ at: clock(), set: 'ersatz', n: ids.length }); return ok(spare ? Response.json(Object.fromEntries(ids.map(id => [id, spare]))) : new Response('', { status: 502 })); }
+    if(url.includes('/weather-days?')){ const ids = new URL(url).searchParams.get('morgen').split(','); busy++; log.push({ at: clock(), set: 'ersatz', n: ids.length, busy });
+      const nr = log.filter(x => x.set === 'ersatz').length; return void setTimeout(() => { busy--; ok(spare && nr !== 3 ? Response.json(Object.fromEntries(ids.map(id => [id, spare]))) : new Response('', { status: 502 })); }, ids.length * 210); }   // so schnell wie in echt; der dritte Aufruf scheitert immer
     const u = new URL(url), set = u.pathname.split('/').pop(), pts = u.searchParams.getAll('lat_lon').map(x => x.split(',').map(Number)); log.push({ at: clock(), set, n: pts.length });
     const ms = delay(set, log.filter(x => x.set === set).length), stop = () => no(new DOMException('abgebrochen', 'AbortError')); if(signal.aborted) return stop(); signal.addEventListener('abort', stop);
     if(ms === Infinity) return; const raw = set.startsWith('chem') ? RAW.chem : RAW.nwp, out = set === 'chem-v2-1h-3km' && pts.find(p => p[0] < 46.0);
@@ -55,7 +56,7 @@ test('Morgenlauf daily-air', async t => {
     quiet(t); const D = want(PLACES[0]).map(d => d.date), inv = { level: 'leicht', wind: 2, gust: 4, rh: 80, t2m: 3, src: 'dwd' };
     for(const ms of [Infinity, -500]){
       const r = await morning(set => set.startsWith('nwp') ? ms : 1000, database(), 'schluessel-test', null, { [D[0]]: inv, [D[1]]: inv }); assert.ok(r.seconds < 130, Math.round(r.seconds) + ' s');
-      const at = PLACES.filter(p => p.lat <= 51.49), far = PLACES.find(p => p.lat > 51.49); assert.match(r.result, new RegExp('"ohneWetter":0,"ersatz":' + at.length)); assert.ok(r.log.filter(x => x.set === 'ersatz').every(x => x.n <= 25));
+      const at = PLACES.filter(p => p.lat <= 51.49), far = PLACES.find(p => p.lat > 51.49); assert.match(r.result, new RegExp('"ohneWetter":0,"ersatz":' + at.length)); assert.ok(r.log.filter(x => x.set === 'ersatz').every(x => x.n <= 25 && x.busy === 1), 'ein Paket nach dem anderen, sonst bricht der DWD ab');
       for(const p of at){ assert.deepEqual(r.days.get(p.id + D[0]).inversion, inv); assert.ok(!('inversion' in r.days.get(p.id + D[2])), 'ein Tag ohne Ersatz bleibt frei'); } assert.ok(!('inversion' in r.days.get(far.id + D[0])));
     }
     const ok = await morning(() => 500); assert.equal(ok.log.filter(x => x.set === 'ersatz').length, 0, 'läuft GeoSphere, fragt niemand den Ersatz');

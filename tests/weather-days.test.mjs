@@ -47,11 +47,12 @@ test('Ersatz für GeoSphere: Luftaustausch am Morgen aus den Dateien des Deutsch
   assert.ok(Math.abs(m[D[1]].wind - mid('FF')) < 0.051, 'Wind'); assert.ok(Math.abs(m[D[1]].t2m - (0.6 * (a.TTT[i] - 273.15 + 0.078 * -1) + 0.4 * (b.TTT[i] - 273.15))) < 0.2, 'Temperatur um 7 Uhr');
   for(const d of D){ const x = m[d]; assert.ok(['keine', 'leicht', 'stark'].includes(x.level) && x.rh > 20 && x.rh <= 100 && x.gust >= x.wind && x.src === 'dwd', JSON.stringify(x)); }
   assert.deepEqual(morning(DO, [[{ ...a, Td: [] }, 1, 424]]), {}, 'ohne Feuchte keine Angabe');
-  let handler; const real = globalThis.fetch, down = new Set(), asked = []; globalThis.Deno = { env: { get: k => ({ SUPABASE_URL: 'https://db.test', SUPABASE_ANON_KEY: 'k' })[k] }, serve: f => { handler = f; } };
-  globalThis.fetch = async u => { u = String(u); asked.push(u); if(u.startsWith('https://db.test')) return Response.json(PLACES); const id = u.match(/single_stations\/(\w+)\//)[1]; return down.has(id) ? new Response('', { status: 503 }) : new Response(day(id === '11105' ? id : 11101)); };
+  let handler, busy = 0, most = 0; const real = globalThis.fetch, down = new Set(), asked = []; globalThis.Deno = { env: { get: k => ({ SUPABASE_URL: 'https://db.test', SUPABASE_ANON_KEY: 'k' })[k] }, serve: f => { handler = f; } };
+  globalThis.fetch = async u => { u = String(u); asked.push(u); if(u.startsWith('https://db.test')) return Response.json(PLACES); const id = u.match(/single_stations\/(\w+)\//)[1]; most = Math.max(most, ++busy); await new Promise(f => setTimeout(f, 3)); busy--; return down.has(id) ? new Response('', { status: 503 }) : new Response(day(id === '11105' ? id : 11101)); };
   try {
     await import('../supabase/functions/weather-days/index.ts?neu=' + Math.random()); const call = q => handler(new Request('https://x.test/weather-days?morgen=' + q));
     const r = await (await call('dornbirn,bregenz,gibtsnicht')).json(); assert.deepEqual(Object.keys(r).sort(), ['bregenz', 'dornbirn']); assert.deepEqual(r.dornbirn, m); assert.equal(asked.filter(u => u.startsWith('https://db')).length, 1, 'Ortsliste nur einmal');
+    const many = PLACES.slice(0, 25).map(p => p.id); assert.equal(Object.keys(await (await call(many.join())).json()).length, 25); assert.ok(most <= 9, most + ' Dateien gleichzeitig, der DWD liefert rund 5 pro Sekunde');
     assert.equal((await call(PLACES.slice(0, 26).map(p => p.id).join())).status, 400, 'höchstens 25 Orte'); assert.equal((await call('../x')).status, 400);
   } finally { globalThis.fetch = real; delete globalThis.Deno; }
 });
