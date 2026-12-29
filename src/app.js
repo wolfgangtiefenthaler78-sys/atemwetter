@@ -100,7 +100,7 @@ function drawStand(){
 function renderToday(){
   const p = curPlace(), t = today();
   drawStand();
-  if(!t){ emptyHero('verdict', 'lede'); renderHint('heute', 'Für eine bewusste Pause:'); return; }
+  if(!t){ emptyHero('verdict', 'lede'); renderHint('heute', 'Lust auf eine ruhige Pause?'); return; }
   const b = band(t.aqi_max);
   $('verdict').textContent = b.name;
   $('aqi-dot').style.background = b.color; markVerdict('verdict', b.color);
@@ -153,7 +153,7 @@ let hintLead = '';
 function renderAir(all){
   const a = airNow(), t = today(), bad = murky(t), clean = !!t && !bad && t.aqi_max <= 40, box = $('inv-box'), kmh = x => Math.round(x * 3.6);
   box.hidden = a === null; if(!t) return;
-  const lead = stuck() ? 'Bei trüber Luft im Tal:' : t.aqi_max > 40 ? 'Wenn die Luft draußen schwer wirkt:' : 'Für eine bewusste Pause:';
+  const lead = stuck() || t.aqi_max > 40 ? 'Lust auf eine ruhige Pause drinnen?' : 'Lust auf eine ruhige Pause?';
   if(all || lead !== hintLead) renderHint('heute', hintLead = lead);
   $('inv-more').hidden = !a;
   if(!a){ box.className = 'note wait'; $('inv-when').textContent = 'Wind und Luft'; $('h-inv').textContent = 'Luftaustausch'; $('inv-text').textContent = 'Die Messwerte werden geladen …'; $('inv-num').textContent = ''; return; }
@@ -240,7 +240,7 @@ function toggleKind(k){
 // Eigener Programmteil (src/allergy-ui.js), wird erst geladen, wenn jemand „Allergie“ öffnet
 let allergyJob = null;
 function renderAllergy(){
-  allergyJob = allergyJob || import('./allergy-ui.js').then(m => m.initAllergy({ arts: () => myAllergens, calm, curPlace, dayName, fmt, fold, hint: () => renderHint('allergie', 'Zum Abschalten zwischendurch:'), hourNow, markVerdict, monthNow, myModel, nextDays, press, profile: () => profile, shortDay, today, toggle: toggleKind }));
+  allergyJob = allergyJob || import('./allergy-ui.js').then(m => m.initAllergy({ arts: () => myAllergens, calm, curPlace, dayName, fmt, fold, hint: () => renderHint('allergie', 'Zum Abschalten zwischendurch'), hourNow, markVerdict, monthNow, myModel, nextDays, press, profile: () => profile, shortDay, today, toggle: toggleKind }));
   allergyJob.then(a => { $('al-fail').hidden = true; a.render(); }, () => { allergyJob = null; stale.add('allergie'); $('al-fail').hidden = false; });
 }
 $('al-fail').addEventListener('click', renderAllergy);
@@ -269,7 +269,7 @@ const UNIT = '<p class="muted small unit"><b>µg/m³</b> heißt Mikrogramm pro K
 const pmVal = t => fmt(t.pm25,1)+' µg/m³';
 
 function renderCopd(){
-  checkDate('copd', 'Mit COPD'); renderHint('copd', 'Eine ruhige Pause vom Alltag:');
+  checkDate('copd', 'Mit COPD'); renderHint('copd', 'Eine ruhige Pause vom Alltag');
   $('copd-pos').innerHTML = [
     ['Kutschersitz','Im Sitzen leicht nach vorn beugen. Unterarme auf die Oberschenkel stützen. Schultern locker lassen.'],
     ['Torwartstellung','Im Stehen die Knie leicht beugen. Hände über den Knien abstützen. Oberkörper leicht nach vorn.'],
@@ -300,7 +300,7 @@ function renderCopd(){
 }
 
 function renderAsthma(){
-  checkDate('as', 'Mit Asthma'); renderHint('asthma', 'Eine ruhige Pause vom Alltag:');
+  checkDate('as', 'Mit Asthma'); renderHint('asthma', 'Eine ruhige Pause vom Alltag');
   $('as-pollen').innerHTML = goRow('go', 'allergie', 'Pollen-Check', profile.allergy === false ? 'Pollen zählen hier nicht: „Allergie“ ist ausgeschaltet' : myAllergens.length ? 'Hier zählen nur deine gewählten Arten' : 'Wähle deine Arten, dann zählen nur diese');
   const t = today(); if(!t) return emptyHero('as-verdict', 'as-lede');
   const inv = t.inversion || {}, F = [], add = (...f) => F.push(f), index = 'Index '+t.aqi_max;
@@ -352,13 +352,13 @@ function renderContent(){
   $('tip-eyebrow').textContent = 'Tipp der Woche · ' + weekLabel(weekNow()) + (own ? '' : ' · ' + curPlace().name);
   $('tip-title').textContent = w.title || ''; $('tip-text').textContent = w.text || '';
   $('partner').hidden = !p.name && !p.headline;
-  $('p-name').textContent = p.name ? 'Partner-Angebot · ' + p.name : 'Partner-Angebot';
+  $('p-name').textContent = p.name ? 'Partner-Angebot · ' + firstWord(p.name) : 'Partner-Angebot';
   $('p-head').textContent = p.headline || '';
   $('p-logo').hidden = !/mayoka/i.test(p.name || '');
   $('p-text').textContent = p.text || '';
   $('p-codebox').hidden = !p.code; $('p-code').textContent = p.code || '';
-  $('p-note').textContent = p.note || ''; $('p-contact').textContent = p.contact || '';
-  const link = (url, cls, text) => { const a = el('a', cls, text); a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a; }, ctas = [];
+  $('p-note').textContent = p.note || ''; $('p-contact').replaceChildren(...[p.contact && p.contact + ' ', wayLink(p)].filter(Boolean));
+  const link = outLink, ctas = [];
   if(https(p.booking)) ctas.push(link(p.booking, 'btn', 'Termin buchen'));
   if(https(p.url)) ctas.push(link(p.url, ctas.length ? 'btn ghost' : 'btn', p.name ? 'Zur Website von ' + firstWord(p.name) : 'Zur Website'));
   if(p.phone){ const w = el('span','phone'), n = link('tel:' + p.phone.replace(/[^+\d]/g, ''), 'num', p.phone); n.removeAttribute('target'); w.append(n, el('button','btn small ghost','Nummer kopieren', e => copyText(p.phone, e.currentTarget, n))); ctas.push(w); }
@@ -381,25 +381,41 @@ function copyText(text, btn, sel, done){
 
 /* ---------- Dezente Partner-Hinweise ---------- */
 function goPartner(){ go('heute'); $('partner').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block:'start' }); }
-/** Immer als „Partner-Angebot“ gekennzeichnet und für den Tag ausblendbar. */
-function fillHint(box, key, lead, text, note){
-  const x = el('button','x','×', ()=>{ LS.set(key, todayKey()); box.hidden = true; }); x.setAttribute('aria-label','Hinweis für heute ausblenden');
-  box.replaceChildren(...[el('span','eyebrow wide','Partner-Angebot · ' + STATE.partner.name), lead && el('span','lead',lead), el('span','',text), el('button','linkish','Mehr erfahren', goPartner), x, note && el('small','muted wide',note)].filter(Boolean));
-  box.hidden = false;
+const outLink = (url, cls, text) => { const a = el('a', cls, text); a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a; };
+/** Weg zur Adresse des Partners: öffnet die Karten-App des Handys, erst beim Antippen. Ohne Postleitzahl ist es keine Adresse. */
+const wayLink = p => /\b\d{4,5} \S/.test(p.contact || '') ? outLink('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.contact), 'linkish way', 'Weg anzeigen') : null;
+/** Entfernung nach Dornbirn in Luftlinie (km) */
+const toDornbirn = () => { const c = curPlace(), d = PLACES.find(q => q.id === 'dornbirn'); return d ? distKm(c.lat, c.lon, d.lat, d.lon) : Infinity; };
+/** Eine Zeile zum Angebot, passend zum Ort. Steht in der Verwaltung etwas anderes als der Sole-Raum in Dornbirn, gilt der Text von dort. */
+function offer(p){
+  if(!/sole/i.test(p.headline + ' ' + p.hint) || !/dornbirn/i.test(p.contact + ' ' + p.hint)) return p.hint || p.headline;
+  const km = toDornbirn(); return 'Ruhiger Raum mit feinem Solenebel in Dornbirn' + (km < 3 || km > 100 ? '' : ', rund ' + Math.round(km) + ' km entfernt');
+}
+const CARE_NOTE = 'Wellness-Angebot, kein Ersatz für ärztliche Behandlung.';
+/** Immer als „Partner-Angebot“ gekennzeichnet. Zugeklappt zwei kurze Zeilen; Text, Code, Adresse und Website erst nach dem Antippen. × blendet alle Hinweise für heute aus. */
+function fillHint(box, lead, text, note){
+  const p = STATE.partner, sig = JSON.stringify([lead, text, note, p]); if(!box.hidden && box.dataset.sig === sig) return;
+  const x = el('button', 'x', '×', () => { LS.set('aw-hint', todayKey()); document.querySelectorAll('.hint').forEach(h => { h.hidden = true; }); }); x.setAttribute('aria-label', 'Partner-Hinweise für heute ausblenden');
+  const was = box.querySelector('details'), open = !box.hidden && !!was && was.open;      // wer liest, dem klappt beim Auffrischen nichts zu
+  box.innerHTML = '<span class="eyebrow">Partner-Angebot · ' + esc(firstWord(p.name)) + '</span>' + fold(box.id + '-f', esc(lead), esc(text), '<div class="more"></div>', open) + (note ? '<small class="muted">' + note + '</small>' : '');
+  const more = box.querySelector('.more'), code = p.code && el('p', '', 'Code beim Besuch nennen: '), at = p.contact && el('p', '', p.contact + ' '), way = wayLink(p);
+  if(code) code.append(el('b', 'num', p.code)); if(at && way) at.append(way);
+  more.append(...[p.hint && p.hint !== text && el('p', '', p.hint), code, at, https(p.url) ? outLink(p.url, 'btn small', 'Zur Website von ' + firstWord(p.name)) : el('button', 'linkish', 'Mehr erfahren', goPartner), el('p', 'muted small', 'Werbung von ' + p.name + (/mayoka/i.test(p.name) ? '. MAYOKA betreibt Atemwetter.' : '.') + (note ? '' : ' ' + CARE_NOTE))].filter(Boolean));
+  box.append(x); box.dataset.sig = sig; box.hidden = false;
 }
 function renderHint(where, lead){
-  const box = $('hint-'+where), p = STATE.partner || {}, key = 'aw-hint-'+where;
+  const box = $('hint-'+where), p = STATE.partner || {};
   const on = p.showHints !== false && p.name && (p.hint || p.headline);
   // Auf „Heute“ höchstens zwei Partner-Elemente: steht schon ein Hinweis im Tagestipp, entfällt dieser hier.
-  if(!on || (where==='heute' && !$('hint-dtip').hidden) || LS.get(key) === todayKey()){ box.hidden = true; return; }
-  fillHint(box, key, lead, p.hint || p.headline, /copd|asthma|allergie|eis/.test(where) && 'Ein Longevity- und Wellness-Angebot für deine Auszeit, kein Ersatz für ärztliche Behandlung.');
+  if(!on || (where==='heute' && !$('hint-dtip').hidden) || LS.get('aw-hint') === todayKey()){ box.hidden = true; return; }
+  fillHint(box, toDornbirn() > 100 ? 'Einmal in Vorarlberg unterwegs?' : lead, offer(p), /copd|asthma|allergie|eis/.test(where) && CARE_NOTE);
 }
 
 /* ---------- Ansichten ---------- */
 // Gezeichnet wird nur, was gerade zu sehen ist. Die anderen Ansichten folgen beim Umschalten (spart Rechenzeit und Akku).
 const VIEWS = {
   heute: () => { renderDailyTip(); renderToday(); renderContent(); },
-  wetter: () => renderHint('wetter', 'Eine Auszeit bei jedem Wetter:'),
+  wetter: () => renderHint('wetter', 'Eine Auszeit, die bei jedem Wetter geht'),
   allergie: () => renderAllergy(), copd: () => renderCopd(), asthma: () => renderAsthma(),
   atmen: () => renderEx(), eis: () => renderIce() };
 const TITLES = { heute:'Luft, Pollen und Wetter heute', wetter:'Wetter und Regenradar', allergie:'Pollen-Check bei Allergie', atmen:'Geführte Atemübungen', copd:'Tageshinweise bei COPD', asthma:'Tageshinweise bei Asthma', eis:'Eisbaden und Kaltwasserschwimmen' };
@@ -469,13 +485,12 @@ function renderDailyTip(){
 // Dezenter MAYOKA-Hinweis beim Tagestipp: nur in der App, nur an passenden Tagen, nur in der Nähe von Dornbirn,
 // höchstens alle 3 Tage, als Partner-Angebot gekennzeichnet und für den Tag ausblendbar.
 function renderDtipPartner(t){
-  const box = $('hint-dtip'), p = STATE.partner || {}, day = todayKey(), cp = curPlace();
-  const dorn = PLACES.find(q => q.id === 'dornbirn'), near = !!dorn && distKm(cp.lat, cp.lon, dorn.lat, dorn.lon) <= 45;
+  const box = $('hint-dtip'), p = STATE.partner || {}, day = todayKey(), near = toDornbirn() <= 45;
   const last = LS.get('aw-dtip-p-last'), recent = last && last !== day && (new Date(day) - new Date(last)) / 864e5 < 3;
   const line = partnerLine(t);
-  if(!line || !near || recent || !/mayoka/i.test(p.name || '') || p.showHints === false || LS.get('aw-hint-dtip') === day){ box.hidden = true; return; }
+  if(!line || !near || recent || !/mayoka/i.test(p.name || '') || p.showHints === false || LS.get('aw-hint') === day){ box.hidden = true; return; }
   LS.set('aw-dtip-p-last', day);
-  fillHint(box, 'aw-hint-dtip', '', line, 'Eine Wellness-Ergänzung für deine Auszeit. Kein Ersatz für ärztliche Behandlung.');
+  const cut = line.indexOf('? ') + 1; fillHint(box, line.slice(0, cut), line.slice(cut + 1), CARE_NOTE);
 }
 function dtipHelp(){
   const pf = notePlatform(), h = $('dtip-on-help'), link = (page, text) => { const a = el('a', '', text); a.href = page; return a; };

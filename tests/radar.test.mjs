@@ -61,12 +61,15 @@ test('Farben der Regenkarte: hell und dunkel, auch bei Rot-Grün-Schwäche klar 
   }
   const leg = /<div class="wx-leg"[\s\S]*?<div class="n">([\s\S]*?)<\/div>/.exec(readFileSync('index.html', 'utf8'))[1]; assert.deepEqual([...leg.matchAll(/<span>([\d,]+)/g)].map(m => Number(m[1].replace(',', '.'))), STEPS);
 });
-test('Gelände: für jeden Ort ist ein Bild da, alle zusammen bleiben klein', () => {
-  const js = readFileSync('src/relief.js', 'utf8'), [, dir] = /assets\/(berge\d+)\//.exec(js), [X, Y] = [/X = \[(-?\d+), (\d+)\]/, /Y = \[(\d+), (\d+)\]/].map(r => r.exec(js).slice(1).map(Number)), want = [];
-  for(let x = X[0]; x <= X[1]; x++) for(let y = Y[0]; y <= Y[1]; y++) want.push(x + '_' + y + '.webp');
-  const have = readdirSync('public/assets/' + dir); assert.deepEqual(have.sort(), want.sort()); let sum = 0;
-  for(const f of have){ const b = readFileSync('public/assets/' + dir + '/' + f); assert.equal(b.toString('latin1', 0, 4) + b.toString('latin1', 8, 12), 'RIFFWEBP', f); assert.ok(b.length < 12000, f); sum += b.length; } assert.ok(sum < 400000, sum + ' Bytes');
-  for(const f of ['src/sw.js', 'scripts/make_relief.py']) assert.ok(readFileSync(f, 'utf8').includes(dir), f + ' kennt denselben Ordner');
+test('Gelände: für jeden Ort ist ein Bild da, auch zum Vergrößern, und jedes bleibt klein', () => {
+  const js = readFileSync('src/relief.js', 'utf8'), [dir, near] = [...js.matchAll(/'(berge(?:-nah)?\d+)\/'/g)].map(m => m[1]), [X, Y] = [/X = \[(-?\d+), (\d+)\]/, /Y = \[(\d+), (\d+)\]/].map(r => r.exec(js).slice(1).map(Number));
+  for(const [d, n, one, all] of [[dir, 1, 12000, 400000], [near, 4, 24000, 11e6]]){      // Übersicht 100 km je Bild, nah 25 km
+    const want = []; for(let x = X[0] * n; x < (X[1] + 1) * n; x++) for(let y = Y[0] * n; y < (Y[1] + 1) * n; y++) want.push(x + '_' + y + '.webp');
+    const have = readdirSync('public/assets/' + d); assert.deepEqual(have.sort(), want.sort()); let sum = 0;
+    for(const f of have){ const b = readFileSync('public/assets/' + d + '/' + f); assert.equal(b.toString('latin1', 0, 4) + b.toString('latin1', 8, 12), 'RIFFWEBP', f); assert.ok(b.length < one, f + ': ' + b.length); sum += b.length; } assert.ok(sum < all, sum + ' Bytes');
+    assert.ok(readFileSync('scripts/make_relief.py', 'utf8').includes("'" + d + "'"), 'das Skript kennt denselben Ordner');
+  }
+  assert.ok(readFileSync('src/sw.js', 'utf8').includes(dir), 'der Service Worker auch');
   for(const p of JSON.parse(readFileSync('public/snapshot.json', 'utf8')).places){ const [x, y] = project(p.lat, p.lon); if(p.lat > 51.4) continue; assert.ok(x - WIDE / 2 >= X[0] * 100 && x + WIDE / 2 <= (X[1] + 1) * 100 && y - WIDE / 2 >= Y[0] * 100 && y + WIDE / 2 <= (Y[1] + 1) * 100, p.name + ' liegt ganz im Gelände'); }
 });
 test('Umkreis: Regen aus dem Norden steht im Norden, rund um den Ort gelten die genauen Werte, fehlende Teile werden nachgeholt', async () => {

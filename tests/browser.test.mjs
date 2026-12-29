@@ -386,6 +386,16 @@ test('Startseite: einen Tag antippen öffnet „Wetter“ mit diesem Tag', opt, 
   assert.ok(say.includes(', ' + await p.text('wx-day-h') + ': '), 'der angetippte Tag'); assert.match(await p.text('wx-day-t'), /Grad\.$/); assert.equal(await p.eval('document.querySelectorAll("#wx-dlist [aria-pressed=true]").length'), 1);
   await p.eval('document.querySelector("#wx-dlist button").click()'); assert.match(await p.text('wx-day-h'), /^Heute/); assert.deepEqual(p.errors, []); await p.close();
 });
+/* ---------- Partner-Hinweise ---------- */
+test('Partner-Hinweise: kurz und gekennzeichnet, Einzelheiten nach dem Antippen, × gilt für alle Ansichten', opt, async () => {
+  const p = await visit({ width: 320 }), h = 'document.getElementById("hint-copd")'; await p.goto(base + '#copd'); await p.until('!' + h + '.hidden', 'Hinweis bei COPD');
+  const shut = await p.eval(h + '.innerText'); assert.match(shut, /^Partner-Angebot · MAYOKA/i); assert.match(shut, /kein Ersatz für ärztliche Behandlung/, 'steht da, ohne aufzuklappen'); assert.doesNotMatch(shut, /Werbung von/); assert.ok(await p.eval(h + '.offsetHeight') < 160);
+  await p.eval(h + '.querySelector("summary").click()'); await p.until('/Werbung von MAYOKA/.test(' + h + '.innerText)', 'Einzelheiten');
+  await p.eval('document.dispatchEvent(new Event("visibilitychange"))'); await new Promise(r => setTimeout(r, 300)); assert.equal(await p.eval(h + '.querySelector("details").open'), true, 'bleibt beim Auffrischen offen'); assert.equal(await p.eval('document.documentElement.scrollWidth <= innerWidth'), true);
+  await p.eval(h + '.querySelector(".x").click()'); assert.equal(await p.eval(h + '.hidden'), true);
+  for(const v of ['wetter', 'asthma', 'heute']){ await p.eval('location.hash = "' + v + '"'); await p.until('!document.getElementById("v-' + v + '").hidden', v); await new Promise(r => setTimeout(r, 150)); assert.equal(await p.eval('[...document.querySelectorAll(".hint")].every(x => x.hidden)'), true, v); }
+  assert.equal(await p.eval('document.getElementById("partner").hidden'), false, 'die Partner-Box auf „Heute“ bleibt'); assert.deepEqual(p.errors, []); await p.close();
+});
 /* ---------- Regenkarte ---------- */
 async function openMap(o = {}){
   const p = await visit(o); await p.goto(base + (o.page || '') + '#wetter'); await p.until('!document.getElementById("wx-map").hidden', 'Regenkarte im Wetter'); await p.eval('document.getElementById("wx-map").scrollIntoView()');
@@ -398,7 +408,8 @@ async function openMap(o = {}){
 test('Regenkarte: Knöpfe vergrößern, verkleinern und stellen zurück; der Umkreis lädt erst bei Bedarf', opt, async () => {
   const p = await openMap({ width: 320, height: 568 }), start = await p.pic(); assert.deepEqual(p.maps.sort(), ['ensemble', 'nowcast']); assert.equal(await p.shown('home'), false);
   assert.equal(await p.eval('document.documentElement.scrollWidth <= innerWidth'), true); assert.equal(await p.eval('[...document.querySelectorAll("#wx-map button")].filter(b => b.offsetParent && (b.getBoundingClientRect().height < 43.5 || b.getBoundingClientRect().width < 43.5)).length'), 0, 'Knöpfe groß genug');
-  await p.tap('in'); const near = await p.pic(); assert.notEqual(near, start); assert.equal(await p.shown('home'), true, '„Mein Ort“ ist da'); await p.tap('in'); assert.equal(await p.off('in'), true, 'näher geht es nicht'); assert.notEqual(await p.pic(), near);
+  const fine = 'performance.getEntriesByType("resource").filter(r => /berge-nah1/.test(r.name) && r.responseEnd).length'; assert.equal(await p.eval(fine), 0, 'feines Gelände erst beim Vergrößern');
+  await p.tap('in'); await p.until(fine + ' >= 4', 'feines Gelände'); await p.wait(200); assert.ok(await p.eval(fine) <= 9, 'nur was zu sehen ist'); const near = await p.pic(); assert.notEqual(near, start); assert.equal(await p.shown('home'), true, '„Mein Ort“ ist da'); await p.tap('in'); assert.equal(await p.off('in'), true, 'näher geht es nicht'); assert.notEqual(await p.pic(), near);
   await p.tap('home'); assert.equal(await p.pic(), start, 'wieder wie am Anfang'); assert.equal(await p.shown('home'), false); assert.equal(p.maps.length, 2, 'Vergrößern lädt nichts');
   await p.eval(p.$('in') + '.click(); ' + p.$('in') + '.click()'); await p.rest(); assert.equal(await p.off('in'), true, 'zweimal schnell tippen sind zwei Stufen'); await p.tap('home'); assert.equal(await p.pic(), start);
   await p.tap('out'); await p.until($none(p), 'Umkreis geladen'); assert.deepEqual(p.maps.slice(2).sort(), [95, 97, 97, 'nowcast']); const [r, g, b] = await p.color(0.12, 0.75); assert.ok(b > r + 40 && b > g, 'Regen im Umkreis ist blau: ' + [r, g, b]);
