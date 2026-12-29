@@ -21,7 +21,7 @@ const strip = (D, on) => D.map((d, i) => dayCol(d, i, i === D.length - 1, on && 
 
 /** @param ctx { place(): gewählter Ort, go(Ansicht): Ansicht öffnen, onAir(): Luftaustausch neu zeichnen } */
 export function initWeather({ place, go, onAir }){
-  let w = null, wKey = '', busy = false, failed = false, open = false, seen = false, map = null, pick = null, S = [];   // pick: angetippter Tag, null = heute; S: Stunden der Grafik
+  let w = null, wKey = '', busy = false, late = false, failed = false, open = false, seen = false, map = null, pick = null, slow = 0, S = [];   // pick: angetippter Tag, null = heute; S: Stunden der Grafik
   const wide = matchMedia('(min-width:600px)');         // neun Tage nebeneinander, am Handy sieben
   const keyOf = p => p.lat.toFixed(2) + ',' + p.lon.toFixed(2);
 
@@ -29,9 +29,11 @@ export function initWeather({ place, go, onAir }){
     const p = place(), k = keyOf(p);
     busy = document.visibilityState === 'visible'; failed = false; draw(p);
     if(!busy) return;
+    // GeoSphere lässt sich manchmal eine halbe Minute Zeit: Nach 12 Sekunden gilt, was der Deutsche Wetterdienst schon geliefert hat
+    late = false; clearTimeout(slow); slow = setTimeout(() => { if(busy && keyOf(place()) === k){ late = true; draw(p); } }, 12000);
     let c = null; try { c = await load(p, retry); } catch(e){}
     if(keyOf(place()) !== k) return;                    // inzwischen anderer Ort gewählt
-    busy = false; failed = !c || !!(c.nowErr || c.fcErr); draw(p);
+    busy = false; clearTimeout(slow); failed = !c || !!(c.nowErr || c.fcErr); draw(p);
     if(open && seen) loadMap();
   }
 
@@ -65,7 +67,7 @@ export function initWeather({ place, go, onAir }){
     st.className = failed && !now ? 'status err' : 'status';
     st.textContent = busy && !now ? 'Das Wetter wird geladen …' : none ? (d0 ? 'Für diesen Ort gibt es keine Messwerte und keine Regenkarte. Hier siehst du die Vorschau für die nächsten Tage.' : 'Für diesen Ort haben wir leider keine Wetterdaten. Den UV-Index rechnen wir trotzdem aus.')
       : soon ? '' : busy && now && !w.rain && !w.outNow ? 'Genauere Regenwerte werden noch geladen …'
-      : failed ? (now ? w.hours.length ? 'Neue Werte konnten nicht geladen werden. Du siehst den letzten Stand.' : 'Die Vorhersage kann gerade nicht geladen werden.' : 'Das Wetter kann gerade nicht geladen werden.') : '';
+      : failed ? (now ? w.hours.length ? c.fcErr && w.hours[0].far ? 'GeoSphere Austria antwortet gerade nicht. Darum kommt die Vorhersage vom Deutschen Wetterdienst.' : 'Neue Werte konnten nicht geladen werden. Du siehst den letzten Stand.' : 'Die Vorhersage kann gerade nicht geladen werden.' : 'Das Wetter kann gerade nicht geladen werden.') : '';
     st.hidden = !st.textContent; $('wx-retry').hidden = !failed || busy;
     $('wx-map').hidden = !now;
     if(map) map.leave();
@@ -149,13 +151,13 @@ export function initWeather({ place, go, onAir }){
   /** Luftaustausch jetzt (siehe build() in weather.js). undefined: Messwerte kommen noch, null: keine Angabe. */
   function air(){
     const a = wKey === keyOf(place()) ? w.air : null;
-    return a && (a.live || w.outNow || !busy) ? a : busy ? undefined : null;
+    return a && (a.live || w.outNow || !busy || late) ? a : busy ? undefined : null;
   }
   /** Stunden ab jetzt. undefined: Vorhersage oder Regen der nächsten Stunden kommen noch. Der Ersatz (DWD, ohne Kurzfrist) gilt erst, wenn sie ausfallen; sonst würde eine Empfehlung vor den Augen wechseln.
    *  soon: Für Sturm, Glätte und Hitze genügt die Vorhersage; der Regen der nächsten Stunden kommt manchmal erst nach 10 Sekunden. */
   function hours(soon){
     const h = wKey === keyOf(place()) ? w.hours : [];
-    return busy && (!h.length || h[0].far || (!soon && !w.rain && !w.outNow)) ? undefined : h;
+    return busy && (!h.length || !late && (h[0].far || (!soon && !w.rain && !w.outNow))) ? undefined : h;
   }
 
   return { air, hours, update: retry => update(retry), failed: () => failed, at(){ const c = cached(place()); return Math.max(0, ...[c.now, c.fc, c.far].map(x => x && (x.got || x.at) || 0)); }, setOpen(v){ if(v === open) return; open = v; if(v) update(); else if(map) map.stop(); } };   // Auffrischen beim Zurückkehren: src/app.js

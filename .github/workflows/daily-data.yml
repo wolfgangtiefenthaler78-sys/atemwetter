@@ -9,6 +9,11 @@ on:
     - cron: '53 8 * * *'
     - cron: '17 12 * * *'
   workflow_dispatch:
+    inputs:
+      probe:
+        description: 'Übung: so tun, als wären die Luftwerte von GeoSphere ausgefallen (schreibt nichts in die Datenbank)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -67,8 +72,10 @@ jobs:
           cache-dependency-path: scripts/requirements.txt
       - run: pip install -q -r scripts/requirements.txt
       - name: Luftgüte (GeoSphere Austria)
+        env:
+          AW_ERSATZ: ${{ inputs.probe && '1' || '' }}
         run: python3 scripts/fetch_air.py air.json
-      - name: Pollen (Copernicus CAMS)
+      - name: Pollen (Copernicus CAMS), bei Ausfall von GeoSphere auch Luftwerte
         continue-on-error: true
         env:
           ADS_API_KEY: ${{ secrets.ADS_API_KEY }}
@@ -77,4 +84,5 @@ jobs:
           chmod 600 ~/.cdsapirc
           python3 scripts/fetch_pollen.py air.json
       - name: In die Datenbank schreiben
+        if: ${{ !inputs.probe }}
         run: python3 scripts/push_supabase.py air.json

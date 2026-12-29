@@ -68,6 +68,12 @@ Persönlicher Tagestipp, Wetterkarte mit fünf Tagen, Partner-Box), Wetter (jetz
   Die App sieht nach: Tageswerte jede Stunde, vor dem Morgenlauf (Stand noch von gestern) alle 10 min. Kommt der Rechenlauf verspätet, schreibt `daily-air` den Stand des alten Laufs in `updated_at`; dann fragt der Zeitgeber in der nächsten Stunde noch einmal.
 - Die App gibt nie Werte eines anderen Tages als „heute“ aus (`todayOf()` in `src/data.js`): zuerst Speicher am Gerät, dann Datenbank, dann GeoSphere direkt, sonst ehrlicher Hinweis.
 - Fällt der Wetterdienst von GeoSphere aus (so am 28.12.2026 am Abend), dürfen Luft und Pollen nicht mit ausfallen: `fetch_air.py` holt zuerst alle Luftwerte und wartet auf das Wetter höchstens rund 10 Minuten, die App höchstens 6 Sekunden. Leer bleibt dann nur der Luftaustausch.
+- **Ersatz bei Ausfall von GeoSphere** (Wunsch von Wolfgang, 29.12.2026). Anlass: Seit 28.12. abends meldete `nwp-v2-1h-1km` „failure to get a peer from the ring-balancer“ (Fehler 503): Der Eingang lief, dahinter antwortete kein Rechner. Luft, Kurzfrist und Stationen liefen weiter.
+  1. Vorhersage: `farHours()` (Deutscher Wetterdienst) in der App; antwortet GeoSphere gar nicht, gilt sie nach 12 Sekunden auch für Luftaustausch und Lüftungszeit (`late` in `src/weather-ui.js`). Die Ansicht „Wetter“ sagt, woher die Werte kommen.
+  2. Luftaustausch am Morgen (`inversion`): `daily-air` fragt `weather-days?morgen=…` (höchstens 25 Orte, `morning()` in `mosmix.js`), Kennzeichen `src: 'dwd'`. Gleiche Stufe wie GeoSphere in 58 von 100 Fällen, höchstens eine daneben in 97.
+  3. Luftwerte: Der Lauf von GeoSphere reicht drei Tage, ein kurzer Ausfall fällt nicht auf. Fehlen sie im GitHub-Lauf, holt `fetch_pollen.py` sie bei Copernicus (`backup`); `push_supabase.py` füllt damit nur Tage ohne Wert, weil Copernicus im Rheintal gröber rechnet (Dornbirn Index 43 statt 28).
+     Üben, ohne etwas zu schreiben: `daily-data.yml` von Hand mit „probe“ starten.
+  Kein Ersatz: Messstationen, Regenradar, Luftwerte für den genauen Standort (dann gilt der nächste Ort).
 - `content` – genau eine Zeile `id='main'`: `tip`, `partner`, `app_link`, `store_url`. Schreibt das Dashboard (Admins).
   Ein eigener Tipp (`tip.title/text`, `tip.date`) gilt bis Sonntag der Woche, in der er gespeichert wurde; danach automatisch.
 - `weekly_tips` – Tipp der Woche je ISO-Woche und Ort (`week`, `place_id`, `title`, `text`), lesbar für alle.
@@ -93,7 +99,7 @@ Persönlicher Tagestipp, Wetterkarte mit fünf Tagen, Partner-Box), Wetter (jetz
 - Lokal: `npm install`, `npm run dev` (Vorschau), `npm run check`, `npm run build`, danach `npm test`.
 - `public/snapshot.json` enthält Orte und Partner-Texte (keine Luftwerte) als Ersatz, wenn die Datenbank beim ersten Start nicht erreichbar ist oder `src/config.js` leer ist;
   die Luftwerte kommen dann live von GeoSphere, Pollen fehlen. Nach neuen Orten oder geänderter Partner-Box die Datei nachziehen.
-- Geänderte Edge Functions neu bereitstellen: `daily-air` = `index.ts` + `air.js` + `geo.js`, `weekly-tip` = `index.ts` + `tips.js` + `pollen.js`, `weather-days` = `index.ts` + `mosmix.js` + `stations.js` (`verify_jwt` aus), `water` = `index.ts` + `water.js` (`verify_jwt` aus), `send-push` = `index.ts`.
+- Geänderte Edge Functions neu bereitstellen: `daily-air` = `index.ts` + `air.js` + `geo.js`, `weekly-tip` = `index.ts` + `tips.js` + `pollen.js`, `weather-days` = `index.ts` + `mosmix.js` + `stations.js` + `air.js` (`verify_jwt` aus), `water` = `index.ts` + `water.js` (`verify_jwt` aus), `send-push` = `index.ts`.
 - Nach jeder Änderung an der Oberfläche: `npm run build`, dann im Browser bei 390 px und 1280 px Breite, hell und dunkel,
   prüfen (Playwright-Screenshot). Kein horizontales Scrollen am Handy.
 - Push auf `main` veröffentlicht die Web-App automatisch (GitHub Pages). Die Android-App lädt neue Programmversionen

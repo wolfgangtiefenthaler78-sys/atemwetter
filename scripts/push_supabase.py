@@ -5,19 +5,23 @@ Aufruf: python3 scripts/push_supabase.py air.json"""
 import datetime, json, os, sys, urllib.request, urllib.error
 from zoneinfo import ZoneInfo
 
-def rows_of(air):
+AIR = ("aqi_max", "pm25", "pm10", "no2", "o3_max")
+
+def rows_of(air, have=()):
     """Zeilen für air_days. Was in diesem Lauf fehlt (Luftaustausch, Pollen), steht nicht in der Zeile:
-    So bleibt in der Datenbank der vorhandene Wert erhalten, statt mit „leer“ überschrieben zu werden."""
+    So bleibt in der Datenbank der vorhandene Wert erhalten, statt mit „leer“ überschrieben zu werden.
+    have: (Ort, Tag) mit vorhandenen Luftwerten. Ersatzwerte von Copernicus („backup“) füllen nur Lücken."""
     out = []
     for p in air["places"]:
         for d in p["days"]:
-            row = {"place_id": p["id"], "date": d["date"], "aqi_max": d.get("aqi_max"), "pm25": d.get("pm25"), "pm10": d.get("pm10"),
-                   "no2": d.get("no2"), "o3_max": d.get("o3_max"), "aqi_hourly": d.get("aqi_hourly") or [], "updated_at": air["updated"]}
+            row = {"place_id": p["id"], "date": d["date"]}
+            if "aqi_max" in d and not (d.get("backup") and (p["id"], d["date"]) in have):
+                row.update({k: d.get(k) for k in AIR}, aqi_hourly=d.get("aqi_hourly") or [], updated_at=air["updated"])   # Stand nur mit Luftwerten: Sonst hielte der Zeitgeber sie für aktuell
             if d.get("inversion"):
                 row["inversion"] = d["inversion"]
             if d.get("pollen") is not None:
                 row["pollen"] = d["pollen"]; row["pollen_hourly"] = d.get("pollen_hourly") or {}
-            out.append(row)
+            if len(row) > 2: out.append(row)
     return out
 
 def batches(rows, size=200):
@@ -47,7 +51,12 @@ def main(path):
             raise SystemExit("Supabase %s: %s" % (e.code, e.read().decode("utf-8", "replace")[:300]))
 
     air = json.load(open(path, encoding="utf-8"))
-    rows = rows_of(air)
+    spare, have = sorted({d["date"] for p in air["places"] for d in p["days"] if d.get("backup")}), set()
+    for date in spare:
+        req = urllib.request.Request(url + "/rest/v1/air_days?select=place_id&aqi_max=not.is.null&date=eq." + date, headers=head)
+        with urllib.request.urlopen(req, timeout=60) as r: have |= {(x["place_id"], date) for x in json.load(r)}
+    rows = rows_of(air, have)
+    if not rows: raise SystemExit("Weder Luftwerte noch Pollen bekommen, nichts geschrieben")
     for part in batches(rows):
         call("/rest/v1/air_days?on_conflict=place_id,date", part)
     call("/rest/v1/rpc/cleanup_air_days", {"keep_days": 7}, "return=minimal")
@@ -56,7 +65,7 @@ def main(path):
         if air.get("pollen_ahead"):   # vierter Tag für morgen früh (setzt die Edge Function „daily-air“ ein)
             notes.append({"name": "pollen_ahead", "value": json.dumps(air["pollen_ahead"], separators=(",", ":"))})
         call("/rest/v1/app_secrets?on_conflict=name", notes)
-    print("ok", len(rows), "Tageszeilen geschrieben")
+    print("ok", len(rows), "Tageszeilen geschrieben" + (", davon %d mit Luftwerten von Copernicus" % sum(1 for p in air["places"] for d in p["days"] if d.get("backup") and (p["id"], d["date"]) not in have) if spare else ""))
 
 if __name__ == "__main__":
     main(sys.argv[1])

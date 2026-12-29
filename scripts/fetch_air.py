@@ -7,7 +7,8 @@ und schreibt air.json.
 Der Luftqualitätsindex wird nach den 2024 überarbeiteten EEA-Bändern selbst berechnet. Gleiche Rechnung wie src/air.js
 (App und Edge Function „daily-air“); tests/air.test.mjs vergleicht beide mit denselben Rohdaten.
 Grundregel: Fehlt ein Wert, bleibt er leer (null). Eine Lücke darf nie als „0“ oder „gut“ erscheinen.
-Pollen kommen danach aus scripts/fetch_pollen.py.
+Pollen kommen danach aus scripts/fetch_pollen.py. Antwortet das Luftmodell von GeoSphere gar nicht, stehen hier nur die Orte mit leeren Tagen:
+Dann holt fetch_pollen.py auch die Luftwerte bei Copernicus. Zum Üben: AW_ERSATZ=1 tut so, als wäre das Luftmodell ausgefallen.
 Orte: aus der Datenbank (Tabelle places), wenn SUPABASE_URL und SUPABASE_SERVICE_ROLE_KEY gesetzt sind,
 sonst aus der eingebauten Liste PLACES unten.
 Aufruf: python3 scripts/fetch_air.py [ausgabe.json]"""
@@ -107,8 +108,8 @@ def features(dataset, params, pts, start, waits=None):
         url = BASE + "%s?parameters=%s&%s&output_format=geojson" % (dataset, params, ll)
         try:
             j = get(url + "&start=" + start, waits)
-        except SystemExit:
-            if waits: raise
+        except SystemExit as e:
+            if waits or "HTTP 4" not in str(e): raise   # antwortet der Dienst gar nicht, hilft auch die andere Frage nicht
             j = get(url)   # Lauf beginnt erst nach Mitternacht: ohne Startzeit
         return [(f, j["timestamps"]) for f in j["features"]]
     try:
@@ -185,33 +186,45 @@ def weather(pts, start, until):
         print("Wetter fehlt für %d Orte: %s" % (len(inside), str(e)[:120]), flush=True)
         return [None] * len(pts)
 
+def air_of(batch, start):
+    """Luftwerte für ein Paket Orte: (Reihen, Orte außerhalb des 3-km-Gebiets)."""
+    chem = features("chem-v2-1h-3km", "pm25surf,pm10surf,no2surf,o3surf", batch, start)
+    missing = [p for p, c in zip(batch, chem) if c is None]
+    if missing:   # außerhalb des 3-km-Gebiets: europaweites 9-km-Modell
+        wide = iter(features("chem-v2-1h-9km", "pm25surf,pm10surf,no2surf,o3surf", missing, start))
+        chem = [c if c is not None else next(wide) for c in chem]
+    return chem, missing
+
 def main(path):
     places = places_from_db() or PLACES
     today = datetime.datetime.now(TZ).date()
     start = datetime.datetime.combine(today, datetime.time(0), TZ).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M")
     out = []
-    fine, coarse, no_wx, air = 0, 0, 0, []
+    fine, coarse, no_wx, air, down = 0, 0, 0, [], os.environ.get("AW_ERSATZ") == "1"
     for s in range(0, len(places), 20):
         batch = places[s:s+20]
-        chem = features("chem-v2-1h-3km", "pm25surf,pm10surf,no2surf,o3surf", batch, start)
-        missing = [p for p, c in zip(batch, chem) if c is None]
-        if missing:   # außerhalb des 3-km-Gebiets: europaweites 9-km-Modell
-            wide = iter(features("chem-v2-1h-9km", "pm25surf,pm10surf,no2surf,o3surf", missing, start))
-            chem = [c if c is not None else next(wide) for c in chem]
+        chem, missing = None, []
+        if not down:
+            try: chem, missing = air_of(batch, start)
+            except SystemExit as e:
+                down = True; print("Luftmodell von GeoSphere antwortet nicht: %s" % str(e)[:120], flush=True)
         air.append((batch, chem, missing))
     until = time.monotonic() + WX_BUDGET   # zuerst alle Luftwerte, dann das Wetter
+    blank = [{"date": (today + datetime.timedelta(days=i)).isoformat()} for i in range(3)]
     for batch, chem, missing in air:
+        if chem is None:   # leere Tage: Pollen und Ersatz trägt fetch_pollen.py ein
+            out += [dict(zip(("id", "name", "region", "lat", "lon", "elev"), p), days=[dict(d) for d in blank]) for p in batch]; continue
         nwp = weather(batch, start, until)
         for p, c, w in zip(batch, chem, nwp):
             if c is None:
                 print("übersprungen (keine Luftdaten):", p[1]); continue
             fine += 1 if p not in missing else 0; coarse += 1 if p in missing else 0; no_wx += 1 if w is None else 0
             out.append(build(p, c[0], w and w[0], c[1], w[1] if w else []))
-    print("Luftgüte 3 km: %d, 9 km: %d, ohne Wetterdaten: %d" % (fine, coarse, no_wx))
+    print("Luftgüte 3 km: %d, 9 km: %d, ohne Wetterdaten: %d, ohne Luftwerte: %d" % (fine, coarse, no_wx, len(out) - fine - coarse))
     data = {"updated": datetime.datetime.now(TZ).isoformat(timespec="minutes"),
             "source": "GeoSphere Austria (CC BY 4.0)", "default": "dornbirn", "places": out}
     json.dump(data, open(path, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-    print("ok", path, len(out), "Orte;", [(p["name"], p["days"][0]["aqi_max"], p["days"][0]["inversion"]) for p in out[:3]])
+    print("ok", path, len(out), "Orte;", [(p["name"], p["days"][0].get("aqi_max"), p["days"][0].get("inversion")) for p in out[:3]])
 
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "air.json")

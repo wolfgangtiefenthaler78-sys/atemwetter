@@ -3,6 +3,7 @@
 // (Migration 20261119190000_daily_air_function.sql), sobald am Morgen noch keine Daten von heute da sind.
 // GeoSphere Austria (CC BY 4.0): Luft chem-v2-1h-3km bzw. -9km, Wetter nwp-v2-1h-1km (bis ca. 51,5° N).
 // Gleiche Rechnung und gleicher Abruf wie in der App: air.js und geo.js sind Kopien aus src/ (scripts/sync_shared.mjs).
+// Antwortet das Wettermodell nicht, kommt der Luftaustausch vom Deutschen Wetterdienst (Edge Function „weather-days“).
 // Schreibt nur Luftspalten. Pollen kommen aus dem GitHub-Lauf mit Copernicus; nur den dritten Tag, den dieser Lauf
 // schon gestern mitgeliefert hat (app_secrets.pollen_ahead), setzt die Funktion ein, solange er noch leer ist.
 // Schutz: Aufruf nur mit dem Kopf „x-cron-key“ (app_secrets.cron_key).
@@ -64,6 +65,23 @@ async function weather(batch: Place[], start: string, until: number): Promise<Se
   return batch.map((p) => list[pts.indexOf(p)] ?? null);
 }
 
+/** Ersatz für den Luftaustausch, wenn das Wettermodell von GeoSphere ausfällt: Deutscher Wetterdienst über die Edge Function „weather-days“. Fehlt auch er, bleibt die Angabe leer. */
+type Backup = Record<string, Record<string, unknown>>;
+async function backup(ids: string[], until: number): Promise<Backup> {
+  const lists: string[][] = [], out: Backup = {};
+  for (let i = 0; i < ids.length; i += PACK) lists.push(ids.slice(i, i + PACK));
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    for (let list; (list = lists.shift());) {
+      try {
+        const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/weather-days?morgen=${list.join(",")}`, { signal: AbortSignal.timeout(Math.max(1, Math.min(20000, until - Date.now()))) });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        Object.assign(out, await r.json());
+      } catch (e) { console.warn("Ersatz fehlt: " + e); }
+    }
+  }));
+  return out;
+}
+
 /** Pollen für den dritten Tag einsetzen, die der gestrige Copernicus-Lauf schon kannte. Vorhandene Werte bleiben. */
 async function addPollen(sb: ReturnType<typeof createClient>) {
   const { data } = await sb.from("app_secrets").select("value").eq("name", "pollen_ahead").maybeSingle();
@@ -98,11 +116,13 @@ async function run(sb: ReturnType<typeof createClient>) {
   const runs = chem.flat().filter((c) => c?.ref).map((c) => c!.ref).sort(), late = runs.length > 0 && local(runs[0]).date < local(updated).date;
   const stand = late ? new Date(runs[0]).toISOString() : updated;
   const rows: Record<string, unknown>[] = [];
-  let ok = 0, skipped = 0, noMet = 0;
+  let ok = 0, skipped = 0, noMet = 0, helped = 0;
+  const need = packs.flatMap(([batch], i) => batch.filter((p, k) => chem[i][k] && inBox(p) && !met[i][k]).map((p) => p.id));
+  const spare = need.length ? await backup(need, t0 + WAIT_ALL) : {};
   packs.forEach(([batch], i) => batch.forEach((p, k) => {
     if (!chem[i][k]) { skipped++; return; }
-    ok++; if (inBox(p) && !met[i][k]) noMet++;
-    for (const d of daysFrom(chem[i][k], weatherHours(met[i][k]))) rows.push({ place_id: p.id, ...d, updated_at: stand });
+    ok++; if (inBox(p) && !met[i][k]) { if (spare[p.id]) helped++; else noMet++; }
+    for (const d of daysFrom(chem[i][k], weatherHours(met[i][k]))) rows.push({ place_id: p.id, ...d, inversion: d.inversion ?? spare[p.id]?.[d.date] ?? null, updated_at: stand });
   }));
   // Fehlt der Luftaustausch, bleibt die Spalte ganz weg: So überschreibt eine Lücke nie einen vorhandenen Wert
   const full = rows.filter((r) => r.inversion), bare = rows.filter((r) => !r.inversion).map(({ inversion: _, ...r }) => r);
@@ -114,7 +134,7 @@ async function run(sb: ReturnType<typeof createClient>) {
   }
   await sb.rpc("cleanup_air_days", { keep_days: 7 });
   const pollen = await addPollen(sb).catch((e) => String(e).slice(0, 80));   // Pollen sind Beiwerk: Ein Fehler hier darf die Luftwerte nicht aufhalten
-  return { ok, skipped, rows: rows.length, ohneWetter: noMet, lauf: runs[0] ?? null, pollen, sekunden: Math.round((Date.now() - t0) / 1000) };
+  return { ok, skipped, rows: rows.length, ohneWetter: noMet, ersatz: helped, lauf: runs[0] ?? null, pollen, sekunden: Math.round((Date.now() - t0) / 1000) };
 }
 
 Deno.serve(async (req: Request) => {

@@ -20,7 +20,7 @@ class V:                                   # kleiner Ersatz für den Copernicus-
 class DS:
     def sel(s, latitude, **k): return {v: V([float('nan') if latitude == 60 and i == 5 else 100.0 if v == 'bpg_conc' and i == 30 else 0.0 for i in range(96)]) for v in f.VARS.values()}
     def __getitem__(s, k): return V([float(i) for i in range(96)])
-air = {'places': [{'id': i, 'lat': lat, 'lon': 9, 'days': [{'date': '2026-04-0%d' % d} for d in (1, 2, 3)]} for i, lat in (('a', 47), ('b', 60))]}
+air = {'places': [{'id': i, 'lat': lat, 'lon': 9, 'days': [{'date': '2026-04-0%d' % d, 'aqi_max': 20} for d in (1, 2, 3)]} for i, lat in (('a', 47), ('b', 60))]}
 f.add(air, DS(), datetime.datetime(2026, 4, 1, tzinfo=datetime.timezone.utc))
 print(json.dumps(air))`);
   const [d1, d2, d3] = out.places[0].days;
@@ -52,6 +52,34 @@ test('Schreiben: Lücken überschreiben keine vorhandenen Werte', { skip }, asyn
   assert.ok(calls.some(c => c.url.includes('cleanup_air_days')));
 });
 
+test('Fällt das Luftmodell von GeoSphere aus: Pollen kommen trotzdem, Luftwerte von Copernicus füllen nur Lücken', { skip }, () => {
+  const out = python(`
+import fetch_air as a, fetch_pollen as f, push_supabase as s, os, tempfile
+a.time.sleep = lambda s: None; a.print = lambda *x, **k: None; asked = []
+a.places_from_db = lambda: [('p%d' % i, 'P', 'R', 47.0, 9.7, 400) for i in range(45)]
+def curl(cmd, **k): asked.append(cmd[-1]); raise RuntimeError('keine Antwort')
+a.subprocess = type('S', (), {'run': staticmethod(curl)})
+path = os.path.join(tempfile.mkdtemp(), 'air.json'); a.main(path); air = json.load(open(path)); os.remove(path)
+bare = s.rows_of(json.loads(json.dumps(air)))
+days = [d['date'] for d in air['places'][0]['days']]; base = datetime.datetime.fromisoformat(days[0] + 'T00:00:00+00:00') - datetime.timedelta(days=0)
+class V:
+    def __init__(s, v): s.values = s; s.v = v
+    def reshape(s, _): return s.v
+    def __iter__(s): return iter(s.v)
+ug = {'pm2p5_conc': 10.0, 'pm10_conc': 12.0, 'no2_conc': 5.0, 'o3_conc': 30.0}
+class DS:
+    def sel(s, **k): return {v: V([float('nan') if v == 'pm2p5_conc' and i == 30 else ug.get(v, 0.0) for i in range(96)]) for v in list(ug) + list(f.VARS.values())}
+    def __getitem__(s, k): return V([float(i) for i in range(96)])
+class Few(DS):
+    def sel(s, **k): return {v: V([0.0] * 96) for v in f.VARS.values()}
+only = {'places': [{'id': 'x', 'lat': 47, 'lon': 9, 'days': [{'date': days[0]}]}]}; f.print = lambda *x, **k: None; f.add(only, Few(), base)
+f.add(air, DS(), base); have = {('p0', days[0])}; rows = s.rows_of(air, have)
+print(json.dumps({'only': only['places'][0]['days'][0], 'asked': len(asked), 'n': len(air['places']), 'bare': len(bare), 'days': air['places'][0]['days'], 'rows': rows[:3], 'batches': all(len({tuple(sorted(r)) for r in b}) == 1 for b in s.batches(rows))}))`);
+  assert.equal(out.n, 45); assert.equal(out.asked, 6, 'nach dem ersten vergeblichen Paket fragt niemand weiter'); assert.equal(out.bare, 0, 'ohne Werte wird nichts geschrieben');
+  const [d1, d2] = out.days; assert.equal(d2.aqi_max, 30, '10 µg/m³ Feinstaub PM2,5 = Index 30'); assert.equal(d2.pm25, 10); assert.equal(d2.no2, 5); assert.ok(d1.pollen && d1.backup);
+  const [r1, r2] = out.rows; assert.ok(r1.pollen && !('aqi_max' in r1) && !('updated_at' in r1), 'vorhandene Luftwerte von GeoSphere bleiben'); assert.equal(r2.aqi_max, 30); assert.ok(r2.updated_at && out.batches);
+  assert.ok(out.only.pollen && !('aqi_max' in out.only), 'fehlen die Luftwerte auch dort, kommen die Pollen trotzdem');
+});
 test('Luftwerte: Fällt der Wetterdienst aus, kommen Luftwerte trotzdem, nur der Luftaustausch fehlt', { skip }, () => {
   const out = python(`
 import fetch_air as f, os, tempfile

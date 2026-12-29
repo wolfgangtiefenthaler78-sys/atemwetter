@@ -1,6 +1,7 @@
 /* Atemwetter – liest die Punktvorhersage „MOSMIX_L“ des Deutschen Wetterdienstes und rechnet sie auf unsere Orte um.
    Je Vorhersagepunkt eine gepackte Datei (rund 19 KB) mit gut 10 Tagen in Stundenschritten, neu alle 6 Stunden.
    Läuft in der Edge Function „weather-days“ und in den Tests (Deno und Node). */
+import { local, morningAir } from './air.js';
 import { STATIONS } from './stations.js';
 
 const rad = d => d * Math.PI / 180;
@@ -30,11 +31,27 @@ async function unzip(buf){
 /** Werte eines Vorhersagepunkts: { at: Rechenlauf, t0: erste Stunde (ms), n: Anzahl, TTT: […], RR1c: […], … }; fehlende Werte sind null. */
 export async function read(buf){
   const s = await unzip(buf), T = [...s.matchAll(/<dwd:TimeStep>(.*?)</g)].map(m => Date.parse(m[1])), at = s.match(/<dwd:IssueTime>(.*?)</), o = { at: at ? Date.parse(at[1]) : 0, t0: T[0], n: T.length };
-  for(const k of ['TTT', 'RR1c', 'RRS1c', 'R101', 'R602', 'Neff', 'FF', 'FX1', 'Rad1h', 'ww']){
+  for(const k of ['TTT', 'Td', 'RR1c', 'RRS1c', 'R101', 'R602', 'Neff', 'FF', 'FX1', 'Rad1h', 'ww']){
     const m = s.match(new RegExp('elementName="' + k + '">\\s*<dwd:value>([^<]*)<')); o[k] = m ? m[1].trim().split(/\s+/).map(x => x === '-' ? null : +x) : [];
   }
   if(!(o.n > 24) || T[1] - T[0] !== 3600e3 || o.TTT.length !== o.n) throw new Error('unerwarteter Aufbau');
   return o;
+}
+
+/** Luftaustausch am Morgen (6 bis 10 Uhr) je Tag: {Datum: Angaben wie in air_days.inversion}. Ersatz, wenn das Wettermodell von GeoSphere ausfällt.
+    Verglichen am 29. und 30.12.2026 an 119 Orten: in 58 von 100 Fällen gleiche Stufe, in 97 höchstens eine daneben. */
+export function morning(p, parts){                        // parts wie bei blend()
+  const t0 = Math.max(...parts.map(x => x[0].t0)), end = Math.min(...parts.map(x => x[0].t0 + x[0].n * 3600e3)), met = {}, out = {};
+  const es = k => Math.exp(17.625 * (k - 273.15) / (k - 30.11));                                                     // Sättigungsdampfdruck: aus Taupunkt und Temperatur folgt die Luftfeuchte
+  for(let t = t0; t < end; t += 3600e3){
+    const l = local(t); if(l.hour < 6 || l.hour > 10) continue;
+    const mix = f => { let s = 0, g = 0; for(const [d, w, h] of parts){ const v = f(d, (t - d.t0) / 3600e3, h); if(v != null){ s += w * v; g += w; } } return g ? s / g : null; };
+    (met[l.date] = met[l.date] || {})[l.hour] = { wind: mix((d, i) => d.FF[i]), gust: mix((d, i) => d.FX1[i]), rain: mix((d, i) => d.RR1c[i]),
+      rh: mix((d, i) => d.Td[i] == null || d.TTT[i] == null ? null : Math.min(100, 100 * es(d.Td[i]) / es(d.TTT[i]))),
+      t2m: mix((d, i, h) => d.TTT[i] == null ? null : Math.round((d.TTT[i] - 273.15 - (p.elev == null ? 0 : (p.elev - h) * 0.006)) * 10) / 10) };
+  }
+  for(const date in met){ const a = morningAir(met[date]); if(a) out[date] = { ...a, src: 'dwd' }; }
+  return out;
 }
 
 /** Mischt die Punkte und macht daraus die Reihe für die App, je Stunde i (ab t0 + i Stunden):

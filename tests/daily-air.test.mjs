@@ -22,9 +22,10 @@ function database(secrets = {}, old = []){
 /** Welche der beiden aufgezeichneten Reihen ein Ort bekommt: So fällt auf, wenn Werte beim falschen Ort landen. */
 const pick = lat => Math.round(lat * 1000) % 2;
 /** delay(Datensatz, Nummer) = Wartezeit in ms, Infinity = keine Antwort, Zahl unter 0 = Fehler 503 */
-async function morning(delay, db = database(), key = 'schluessel-test', run = null){
-  const log = [], t0 = clock(); let handler; globalThis.fakeDb = db; globalThis.Deno = { env: { get: () => 'x' }, serve: h => { handler = h; } };
+async function morning(delay, db = database(), key = 'schluessel-test', run = null, spare = null){
+  const log = [], t0 = clock(); let handler; globalThis.fakeDb = db; globalThis.Deno = { env: { get: () => 'https://db.test' }, serve: h => { handler = h; } };
   globalThis.fetch = (url, { signal }) => new Promise((ok, no) => {
+    if(url.includes('/weather-days?')){ const ids = new URL(url).searchParams.get('morgen').split(','); log.push({ at: clock(), set: 'ersatz', n: ids.length }); return ok(spare ? Response.json(Object.fromEntries(ids.map(id => [id, spare]))) : new Response('', { status: 502 })); }
     const u = new URL(url), set = u.pathname.split('/').pop(), pts = u.searchParams.getAll('lat_lon').map(x => x.split(',').map(Number)); log.push({ at: clock(), set, n: pts.length });
     const ms = delay(set, log.filter(x => x.set === set).length), stop = () => no(new DOMException('abgebrochen', 'AbortError')); if(signal.aborted) return stop(); signal.addEventListener('abort', stop);
     if(ms === Infinity) return; const raw = set.startsWith('chem') ? RAW.chem : RAW.nwp, out = set === 'chem-v2-1h-3km' && pts.find(p => p[0] < 46.0);
@@ -49,6 +50,15 @@ test('Morgenlauf daily-air', async t => {
     quiet(t); const date = want(PLACES[0])[0].date, old = { place_id: PLACES[0].id, date, inversion: { level: 'stark' }, aqi_max: 99 }, r = await morning(set => set.startsWith('nwp') ? Infinity : 1000, database({}, [old]));
     assert.ok(r.seconds < 130, Math.round(r.seconds) + ' s, Supabase beendet nach 150 s'); assert.equal(r.days.size, PLACES.length * 3); assert.match(r.result, / ok .*"ohneWetter":[1-9]/);
     const d = r.days.get(PLACES[0].id + date); assert.equal(d.aqi_max, want(PLACES[0])[0].aqi_max); assert.deepEqual(d.inversion, { level: 'stark' }); assert.ok(!('inversion' in r.days.get(PLACES[1].id + date)));
+  });
+  await t.test('Wetter antwortet gar nicht: Der Luftaustausch kommt vom Deutschen Wetterdienst', async t => {
+    quiet(t); const D = want(PLACES[0]).map(d => d.date), inv = { level: 'leicht', wind: 2, gust: 4, rh: 80, t2m: 3, src: 'dwd' };
+    for(const ms of [Infinity, -500]){
+      const r = await morning(set => set.startsWith('nwp') ? ms : 1000, database(), 'schluessel-test', null, { [D[0]]: inv, [D[1]]: inv }); assert.ok(r.seconds < 130, Math.round(r.seconds) + ' s');
+      const at = PLACES.filter(p => p.lat <= 51.49), far = PLACES.find(p => p.lat > 51.49); assert.match(r.result, new RegExp('"ohneWetter":0,"ersatz":' + at.length)); assert.ok(r.log.filter(x => x.set === 'ersatz').every(x => x.n <= 25));
+      for(const p of at){ assert.deepEqual(r.days.get(p.id + D[0]).inversion, inv); assert.ok(!('inversion' in r.days.get(p.id + D[2])), 'ein Tag ohne Ersatz bleibt frei'); } assert.ok(!('inversion' in r.days.get(far.id + D[0])));
+    }
+    const ok = await morning(() => 500); assert.equal(ok.log.filter(x => x.set === 'ersatz').length, 0, 'läuft GeoSphere, fragt niemand den Ersatz');
   });
   await t.test('neuer Rechenlauf verspätet: Werte stehen da, aber mit dem Stand von gestern, damit noch einmal gefragt wird', async () => {
     const old = new Date(Date.now() - 30 * 3600e3).toISOString(), r = await morning(() => 300, database(), 'schluessel-test', old), [d] = r.days.values(); assert.equal(d.updated_at, old); assert.ok(r.result.includes('"lauf":"' + old));

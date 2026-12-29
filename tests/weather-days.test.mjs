@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { blend, cost, pick, read } from '../supabase/functions/weather-days/mosmix.js';
+import { blend, cost, morning, pick, read } from '../supabase/functions/weather-days/mosmix.js';
 import { STATIONS } from '../supabase/functions/weather-days/stations.js';
 globalThis.localStorage = { getItem: () => null, setItem(){}, removeItem(){} };
 const { build, dayText, outlook } = await import('../src/weather.js');
@@ -39,6 +39,20 @@ test('Edge Function: ein Ort je Anfrage, nur bekannte Orte, Störung bei einem P
     for(const q of ['', '?ort=gibtsnicht', '?ort=../geheim']) assert.equal((await call(q)).status, 404); assert.equal((await call('?ort=dornbirn', { method: 'POST' })).status, 405); assert.equal((await call('', { method: 'OPTIONS' })).status, 204);
     down.add('11105'); await load(); const one = await call('?ort=dornbirn'); assert.equal(one.status, 200); assert.deepEqual((await one.json()).mm, blend(DO, [[A, 0.6, 424]]).mm);
     down.add('11101'); await load(); assert.equal((await call('?ort=dornbirn')).status, 502, 'ehrlich: nicht erreichbar');
+  } finally { globalThis.fetch = real; delete globalThis.Deno; }
+});
+test('Ersatz für GeoSphere: Luftaustausch am Morgen aus den Dateien des Deutschen Wetterdienstes', async () => {
+  const day = id => readFileSync('tests/fixtures/morgen_' + id + '.kmz'), a = await read(day(11101)), b = await read(day(11105)), m = morning(DO, [[a, 0.6, 424], [b, 0.4, 438]]), D = Object.keys(m);   // echte Dateien, gekürzt auf 80 Stunden
+  assert.ok(D.length >= 3, D.join()); const i = (Date.parse(D[1] + 'T06:00:00Z') - a.t0) / H, mid = k => { let s = 0; for(let j = i - 1; j < i + 4; j++) s += 0.6 * a[k][j] + 0.4 * b[k][j]; return s / 5; };       // 6 bis 10 Uhr Winterzeit = 5 bis 9 Uhr UTC
+  assert.ok(Math.abs(m[D[1]].wind - mid('FF')) < 0.051, 'Wind'); assert.ok(Math.abs(m[D[1]].t2m - (0.6 * (a.TTT[i] - 273.15 + 0.078 * -1) + 0.4 * (b.TTT[i] - 273.15))) < 0.2, 'Temperatur um 7 Uhr');
+  for(const d of D){ const x = m[d]; assert.ok(['keine', 'leicht', 'stark'].includes(x.level) && x.rh > 20 && x.rh <= 100 && x.gust >= x.wind && x.src === 'dwd', JSON.stringify(x)); }
+  assert.deepEqual(morning(DO, [[{ ...a, Td: [] }, 1, 424]]), {}, 'ohne Feuchte keine Angabe');
+  let handler; const real = globalThis.fetch, down = new Set(), asked = []; globalThis.Deno = { env: { get: k => ({ SUPABASE_URL: 'https://db.test', SUPABASE_ANON_KEY: 'k' })[k] }, serve: f => { handler = f; } };
+  globalThis.fetch = async u => { u = String(u); asked.push(u); if(u.startsWith('https://db.test')) return Response.json(PLACES); const id = u.match(/single_stations\/(\w+)\//)[1]; return down.has(id) ? new Response('', { status: 503 }) : new Response(day(id === '11105' ? id : 11101)); };
+  try {
+    await import('../supabase/functions/weather-days/index.ts?neu=' + Math.random()); const call = q => handler(new Request('https://x.test/weather-days?morgen=' + q));
+    const r = await (await call('dornbirn,bregenz,gibtsnicht')).json(); assert.deepEqual(Object.keys(r).sort(), ['bregenz', 'dornbirn']); assert.deepEqual(r.dornbirn, m); assert.equal(asked.filter(u => u.startsWith('https://db')).length, 1, 'Ortsliste nur einmal');
+    assert.equal((await call(PLACES.slice(0, 26).map(p => p.id).join())).status, 400, 'höchstens 25 Orte'); assert.equal((await call('../x')).status, 400);
   } finally { globalThis.fetch = real; delete globalThis.Deno; }
 });
 test('App: nahtlos von GeoSphere zum Deutschen Wetterdienst, neun ganze Tage', () => {
