@@ -88,7 +88,8 @@ if __name__ == "__main__":
     data = json.load(open(path, encoding="utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
         ds, base = fetch(data["places"], tmp)
-        add(data, ds, base); ds.close()
+        add(data, ds, base); hours = len(ds["time"].values); full = sum(1 for x in ds[VARS["alder"]].values.reshape(hours, -1)[:, 0] if x == x); ds.close()
+        print("Stunden im Lauf: %d, davon mit Werten: %d (vollständig: 96)" % (hours, full), flush=True)
     json.dump(data, open(path, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     p = data["places"][0]
     print("ok Pollenlauf", base.date(), "Orte", len(data["places"]), "Beispiel", p["name"], p["days"][0].get("pollen"), "vierter Tag", data.get("pollen_ahead", {}).get("date", "fehlt"))
