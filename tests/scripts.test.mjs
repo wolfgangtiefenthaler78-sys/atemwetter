@@ -35,14 +35,16 @@ test('Schreiben: Lücken überschreiben keine vorhandenen Werte', { skip }, asyn
   await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
   const dir = mkdtempSync(join(tmpdir(), 'aw-')), file = join(dir, 'air.json');
   const pol = { alder: 1, birch: 0, grass: 0, mugwort: 0, ragweed: 0 }, base = { aqi_max: 20, pm25: 1, pm10: 1, no2: 1, o3_max: 1, aqi_hourly: [20] };
-  writeFileSync(file, JSON.stringify({ updated: '2026-12-24T12:00+01:00', pollen_source: 'x', pollen_ahead: { date: '2026-12-27', places: {} }, places: [{ id: 'a', days: [
-    { date: '2026-12-24', ...base, inversion: null, pollen: pol }, { date: '2026-12-25', ...base, inversion: { level: 'keine' }, pollen: pol }, { date: '2026-12-26', ...base, inversion: { level: 'keine' }, pollen: null }] }] }));
+  const text = JSON.stringify({ updated: '2026-12-24T12:00+01:00', pollen_source: 'x', pollen_ahead: { date: '2026-12-27', places: {} }, places: [{ id: 'a', days: [
+    { date: '2026-12-24', ...base, inversion: null, pollen: pol }, { date: '2026-12-25', ...base, inversion: { level: 'keine' }, pollen: pol }, { date: '2026-12-26', ...base, inversion: { level: 'keine' }, pollen: null }] }] }); writeFileSync(file, text);
   const run = key => new Promise(ok => { const p = spawn('python3', ['scripts/push_supabase.py', file], { env: { ...process.env, SUPABASE_URL: 'http://127.0.0.1:' + srv.address().port, SUPABASE_SERVICE_ROLE_KEY: key, NO_PROXY: '*', PYTHONDONTWRITEBYTECODE: '1' } }); let err = ''; p.stderr.on('data', x => { err += x; }); p.on('close', code => ok({ code, err })); });
   try {
     assert.equal((await run('sb_publishable_x')).code, 1, 'öffentlicher Schlüssel wird abgelehnt');
     assert.equal(calls.length, 0);
     const r = await run('sb_secret_test'); assert.equal(r.code, 0, r.err);
-  } finally { srv.close(); rmSync(dir, { recursive: true }); }
+  } catch(e){ srv.close(); rmSync(dir, { recursive: true }); throw e; }
+  const half = { ...JSON.parse(text), pollen_ahead: undefined }, before = calls.length; writeFileSync(file, JSON.stringify(half)); const h = await run('sb_secret_test').finally(() => { srv.close(); rmSync(dir, { recursive: true }); }); assert.equal(h.code, 0, h.err);
+  assert.ok(!calls.slice(before).some(c => c.url.includes('/app_secrets')), 'unvollständiger Pollenlauf gilt nicht als erledigt'); calls.length = before;
   const days = calls.filter(c => c.url.includes('/air_days?')); assert.equal(days.length, 3);
   for(const c of days){ assert.match(c.prefer, /merge-duplicates/); const keys = c.body.map(x => Object.keys(x).sort().join()); assert.equal(new Set(keys).size, 1, 'gleiche Spalten je Aufruf'); }
   const row = date => days.flatMap(c => c.body).find(x => x.date === date);

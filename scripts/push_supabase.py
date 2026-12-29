@@ -61,10 +61,12 @@ def main(path):
         call("/rest/v1/air_days?on_conflict=place_id,date", part)
     call("/rest/v1/rpc/cleanup_air_days", {"keep_days": 7}, "return=minimal")
     if air.get("pollen_source"):   # Pollen von heute geschrieben: Merker für Zeitgeber und Ersatz-Läufe
-        notes = [{"name": "pollen_updated", "value": datetime.datetime.now(ZoneInfo("Europe/Vienna")).date().isoformat()}]
-        if air.get("pollen_ahead"):   # vierter Tag für morgen früh (setzt die Edge Function „daily-air“ ein)
-            notes.append({"name": "pollen_ahead", "value": json.dumps(air["pollen_ahead"], separators=(",", ":"))})
-        call("/rest/v1/app_secrets?on_conflict=name", notes)
+        notes = []
+        if air.get("pollen_ahead"):   # vierter Tag für morgen früh (setzt die Edge Function „daily-air“ ein). Fehlt er, war Copernicus noch nicht fertig (vormittags erst 73 von 96 Stunden): Dann holt der nächste Ersatz-Lauf den Rest
+            notes = [{"name": "pollen_updated", "value": datetime.datetime.now(ZoneInfo("Europe/Vienna")).date().isoformat()},
+                     {"name": "pollen_ahead", "value": json.dumps(air["pollen_ahead"], separators=(",", ":"))}]
+        else: print("Vierter Pollentag fehlt noch, der nächste Lauf versucht es wieder")
+        if notes: call("/rest/v1/app_secrets?on_conflict=name", notes)
     print("ok", len(rows), "Tageszeilen geschrieben" + (", davon %d mit Luftwerten von Copernicus" % sum(1 for p in air["places"] for d in p["days"] if d.get("backup") and (p["id"], d["date"]) not in have) if spare else ""))
 
 if __name__ == "__main__":
