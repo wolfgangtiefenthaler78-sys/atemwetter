@@ -48,9 +48,9 @@ export function morning(p, parts){                        // parts wie bei blend
     const mix = f => { let s = 0, g = 0; for(const [d, w, h] of parts){ const v = f(d, (t - d.t0) / 3600e3, h); if(v != null){ s += w * v; g += w; } } return g ? s / g : null; };
     (met[l.date] = met[l.date] || {})[l.hour] = { wind: mix((d, i) => d.FF[i]), gust: mix((d, i) => d.FX1[i]), rain: mix((d, i) => d.RR1c[i]),
       rh: mix((d, i) => d.Td[i] == null || d.TTT[i] == null ? null : Math.min(100, 100 * es(d.Td[i]) / es(d.TTT[i]))),
-      t2m: mix((d, i, h) => d.TTT[i] == null ? null : Math.round((d.TTT[i] - 273.15 - (p.elev == null ? 0 : (p.elev - h) * 0.006)) * 10) / 10) };
+      t2m: mix((d, i, h) => d.TTT[i] == null ? null : d.TTT[i] - 273.15 - (p.elev == null ? 0 : (p.elev - h) * 0.006)) };
   }
-  for(const date in met){ const a = morningAir(met[date]); if(a) out[date] = { ...a, src: 'dwd' }; }
+  for(const date in met){ const a = morningAir(met[date]); if(a) out[date] = { ...a, t2m: a.t2m == null ? null : Math.round(a.t2m * 10) / 10, src: 'dwd' }; }
   return out;
 }
 
