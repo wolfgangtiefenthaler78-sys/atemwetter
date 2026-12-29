@@ -23,14 +23,14 @@ export function initNative(){
     const why = e => String(e && (e.code ? e.code + ' ' : '') + (e && e.message || e || ''));
     try {
       let perm = await G.checkPermissions();
-      if(perm.location !== 'granted' && perm.coarseLocation !== 'granted') perm = await G.requestPermissions({ permissions: ['location', 'coarseLocation'] });
+      if(o.ask !== false && perm.location !== 'granted' && perm.coarseLocation !== 'granted') perm = await G.requestPermissions({ permissions: ['location', 'coarseLocation'] });
       if(perm.location !== 'granted' && perm.coarseLocation !== 'granted') return fail({ code: 1, detail: 'Berechtigung: ' + perm.location });
     } catch(e){
       if(/disabled|not enabled|services/i.test(why(e))) return fail({ code: 2, detail: why(e) });
     }
     let p; try { p = await G.getCurrentPosition(o); }
     catch(e){ const t = why(e); return fail({ code: /denied|permission/i.test(t) ? 1 : /time ?out/i.test(t) ? 3 : 2, detail: t }); }
-    ok({ coords: { latitude: p.coords.latitude, longitude: p.coords.longitude } });
+    ok({ coords: { latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy } });
   }
 
   /** Öffnet das Teilen-Menü des Handys. Liefert false, wenn es das hier nicht gibt. */

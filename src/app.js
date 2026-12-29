@@ -93,9 +93,10 @@ function renderHead(){
   $('foot-actions').replaceChildren(...[el('button','linkish','Atemwetter weiterempfehlen', e => share(e.currentTarget)), partner && el('button','linkish','Kontakt ' + firstWord(partner), goPartner)].filter(Boolean));
 }
 /** Ort, Datum und Uhrzeit des letzten gelungenen Abrufs (Datenbank oder Wetter). Ohne Internet bleibt also die alte Zeit stehen. */
+const placeNote = () => !autoOn() ? autoInfo : held ? 'selbst gewählt' : lost ? 'Standort nicht gefunden' : autoInfo;
 function drawStand(){
   const p = curPlace(), near = PLACES.find(q => q.id === p.nearId) || {}, at = Math.max(p.at || 0, near.at || 0, p.id === 'gps' && Date.parse(p.updated) || 0, WX.at()), d = new Date(at);
-  $('hero-date').textContent = p.name + ' · ' + (today() && at ? 'Stand ' + d.toLocaleDateString('de-AT', { timeZone: 'Europe/Vienna', day: 'numeric', month: 'long' }) + ', ' + d.toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit' }) + '\u00a0Uhr' : dayName(todayKey())) + (autoInfo ? ' · ' + autoInfo : '');
+  $('hero-date').textContent = p.name + ' · ' + (today() && at ? 'Stand ' + d.toLocaleDateString('de-AT', { timeZone: 'Europe/Vienna', day: 'numeric', month: 'long' }) + ', ' + d.toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit' }) + '\u00a0Uhr' : dayName(todayKey())) + (placeNote() ? ' · ' + placeNote() : '');
 }
 function renderToday(){
   const p = curPlace(), t = today();
@@ -561,8 +562,8 @@ function renderPlaces(){
   $('place-list').innerHTML = Object.keys(groups).sort((a, b) => q ? best(groups[a]) - best(groups[b]) : 0).map(g => { const l = groups[g].filter(p => !trip(p)), t = groups[g].filter(trip), a = trips(t, g), b = l.length ? chips(l) : ''; return '<div class="place-group"><div class="eyebrow">'+esc(g)+'</div>'+(q && best(l) <= best(t) ? b + a : a + b)+'</div>'; }).join('') || '<p class="muted">Kein Ort gefunden. Versuche einen größeren Ort in der Nähe.</p>';
 }
 $('place-list').addEventListener('click', async e => { const b = e.target.closest('.chip'), s = e.target.closest('summary'); if(s) openTrips[s.parentNode.open ? 'delete' : 'add'](s.parentNode.id); if(!b) return;
-  if($('auto-loc').checked){ $('auto-loc').checked = false; LS.set('aw-auto', null); $('auto-status').className = 'status'; $('auto-status').textContent = 'Automatik ausgeschaltet, weil du einen Ort gewählt hast.'; }
-  if(b.dataset.id === placeId || await setPlace(b.dataset.id)) closePicker(); });
+  const id = b.dataset.id, was = held; held = id !== 'gps';                 // die Automatik bleibt an, siehe follow()
+  if(id === placeId || await setPlace(id, !held)){ if(!held) autoInfo = 'automatisch'; drawStand(); closePicker(); } else held = was; });
 $('place-search').addEventListener('input', renderPlaces);
 /** Die Liste ist lang: gleich beim Öffnen dorthin rollen, wo der gewählte Ort steht */
 function showChosen(){ const l = $('place-list'), on = l.querySelector('[aria-pressed="true"]'); if(on) l.scrollTop = on.offsetTop - l.offsetTop - (l.clientHeight - on.offsetHeight) / 2; }
@@ -606,54 +607,69 @@ async function showPosition(lat, lon, id){                 // id: nächster Ort,
   }
 }
 function retryLink(st){ const b = el('button', 'linkish', 'Nochmals versuchen', () => locate(true)); b.style.marginLeft = '6px'; st.append(' ', b); }
-let locating = false;
-function locate(manual){
-  const st = $('auto-status'), asked = turn; st.className = 'status'; st.textContent = 'Standort wird ermittelt …';
+/** Der Ort geht mit (Häkchen in der Ortswahl): Beim Öffnen, bei jeder Rückkehr in die App, beim Herunterziehen und je Viertelstunde sieht die App nach, wo man ist.
+    Höchstens alle 10 Minuten, nur über WLAN und Mobilfunk. Neue Werte lädt sie erst, wenn man wirklich woanders ist.
+    Ein selbst gewählter Ort gilt weiter, bis die App länger als eine halbe Stunde weg war oder neu startet. */
+const autoOn = () => LS.get('aw-auto') === '1';
+let locating = false, looked = 0, away = 0, held = false, lost = false;      // held: Ort von Hand gewählt, lost: Standort zuletzt nicht gefunden
+function follow(pull){ if(autoOn() && !held && !locating && !busy() && Date.now() - looked > (pull ? 1 : 10) * 6e4) return locate(false, pull); }
+/** Einmal fragen, ob der Ort immer mitgehen soll: Sonst steht morgen wieder der alte da. */
+function askAuto(st){
+  const answer = yes => { LS.set('aw-auto-asked', '1'); if(yes){ LS.set('aw-auto', '1'); $('auto-loc').checked = true; } st.textContent = ''; closePicker(); }, row = el('span', 'cta-row');
+  row.append(el('button', 'btn small', 'Ja, immer', () => answer(true)), el('button', 'btn ghost small', 'Nein, nur jetzt', () => answer(false)));
+  st.append(el('b', 'ask', 'Soll der Ort immer automatisch mitgehen?'), row);
+}
+const locate = (manual, pull) => new Promise(end => {
+  const st = $('auto-status'), asked = turn, first = !looked; looked = Date.now(); st.className = 'status'; st.textContent = 'Standort wird ermittelt …';
   $('locate-now').disabled = locating = true;
   const getPos = native ? native.getPosition : (ok, fail, o) => navigator.geolocation.getCurrentPosition(ok, fail, o);
   const done = async pos => {
-    $('locate-now').disabled = locating = false;
-    if(asked !== turn){ st.textContent = ''; return; }     // inzwischen selbst einen Ort gewählt
-    await showPosition(pos.coords.latitude, pos.coords.longitude);
-    if(manual) setTimeout(() => { if(!st.classList.contains('err')) closePicker(); }, 1600);
+    $('locate-now').disabled = locating = lost = false;
+    if(asked !== turn){ st.textContent = ''; return end(); }     // inzwischen selbst einen Ort gewählt
+    const c = pos.coords, p = curPlace();
+    if(!manual && p.id === 'gps' && today() && distKm(c.latitude, c.longitude, p.lat, p.lon) < Math.max(1.5, (c.accuracy || 0) / 1000)){ st.textContent = 'Dein Standort ist aktuell.'; drawStand(); await fill(false, pull); return end(); }   // noch am selben Ort
+    if(manual) held = false;
+    await showPosition(c.latitude, c.longitude); end();
+    if(manual && !autoOn() && !LS.get('aw-auto-asked') && !st.classList.contains('err')) askAuto(st);
+    else if(manual) setTimeout(() => { if(!st.classList.contains('err')) closePicker(); }, 1600);
   };
   const failed = err => {
-    $('locate-now').disabled = locating = false;
+    $('locate-now').disabled = locating = false; lost = true;
     const code = err && err.code || 2;
     geoHelp(st, code);
     if(code !== 1) retryLink(st);
     if(err && err.detail){ const d = el('small', 'muted', 'Technischer Hinweis: ' + err.detail); d.style.display = 'block'; st.append(d); }
-    if(code === 1){ $('auto-loc').checked = false; LS.set('aw-auto', null); }
+    drawStand(); (manual ? Promise.resolve() : fill(false, pull)).then(end, end);      // der letzte Ort bleibt, seine Werte bleiben frisch; das Häkchen auch
   };
   // erst schnell und sparsam (WLAN/Mobilfunk), dann – falls das nicht klappt – mit GPS.
-  // Stromsparen: GPS nur, wenn man selbst auf „Meinen Standort verwenden“ tippt; automatisch reicht ein bis zu 2 Stunden alter Standort.
+  // Stromsparen: GPS nur, wenn man selbst darauf tippt; automatisch reicht ein bis zu 10 Minuten alter Standort. Um Erlaubnis fragt die App von selbst nur beim Start (ask).
   getPos(done, err => {
     if((err && err.code === 1) || !manual) return failed(err);
     getPos(done, failed, { enableHighAccuracy: true, timeout: 25000, maximumAge: 5*60*1000 });
-  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: (manual ? 30 : 120)*60*1000 });
-}
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: (manual || pull ? 1 : 10)*60*1000, ask: manual || first });
+});
 $('locate-now').addEventListener('click', () => locate(true));
 $('auto-loc').addEventListener('change', () => {
-  if($('auto-loc').checked){ LS.set('aw-auto', '1'); locate(false); }
-  else { LS.set('aw-auto', null); $('auto-status').className = 'status'; $('auto-status').textContent = 'Automatik ausgeschaltet.'; if(placeId === 'gps'){ autoInfo = ''; setPlace(LS.get('aw-place') || DEFAULT_PLACE, true); } }
+  if($('auto-loc').checked){ LS.set('aw-auto', '1'); LS.set('aw-auto-asked', '1'); held = false; locate(true); }
+  else { LS.set('aw-auto', null); lost = false; $('auto-status').className = 'status'; $('auto-status').textContent = 'Automatik ausgeschaltet.'; if(placeId === 'gps'){ autoInfo = ''; setPlace(LS.get('aw-place') || DEFAULT_PLACE, true); } else drawStand(); }
 });
 async function initGeo(){
   if(!('geolocation' in navigator) && !native) return;
   $('auto-box').hidden = false;
-  const auto = LS.get('aw-auto') === '1'; $('auto-loc').checked = locating = auto;
+  const auto = autoOn(); $('auto-loc').checked = locating = auto;
   let state = 'prompt';
   try{ if(!native && navigator.permissions) state = (await navigator.permissions.query({ name: 'geolocation' })).state; }catch(e){}
-  if(state === 'denied'){ $('auto-loc').checked = locating = false; geoHelp($('auto-status'), 1); return; }
+  if(state === 'denied'){ locating = false; lost = true; geoHelp($('auto-status'), 1); drawStand(); if(auto) fill(); return; }
   if(auto) locate(false);
 }
 
 /* ---------- Auffrischen ---------- */
 /** Holt die Werte des gewählten Ortes, wenn sie fehlen oder alt sind, und zeichnet nur bei Änderungen neu. */
-async function fill(force, pull){                          // pull: herunterziehen fragt die Datenbank in jedem Fall, der Standort bleibt
+async function fill(force, pull){                          // pull: herunterziehen fragt die Datenbank in jedem Fall
   const p = curPlace(), my = turn;
   if(p.id === 'gps'){
     if(locating) return;
-    if(force || !today() || Date.now() - new Date(p.updated) > 3*36e5) return LS.get('aw-auto') === '1' ? locate(false) : showPosition(p.lat, p.lon, p.nearId);
+    if(force || !today() || Date.now() - new Date(p.updated) > 3*36e5) return force && autoOn() ? locate(false, true) : showPosition(p.lat, p.lon, p.nearId);
     const near = PLACES.find(q => q.id === p.nearId), g = savedGps();   // sonst nur Pollen und Wochentipp vom nächsten Ort
     if(near && g && await loadPlace(near, pull).catch(() => false) && my === turn){ putGps(g); renderAll(); }
     return;
@@ -681,7 +697,7 @@ async function refresh(timer, pull){
     if(shownHour !== hourNow()){ shownHour = hourNow(); if(view === 'heute') renderToday(); else stale.add('heute'); }   // „Jetzt“ gilt für die laufende Stunde
     wx = weather(pull);
   }
-  const [base] = await Promise.all([texts && loadBase(), fill(false, pull), pull && wx, pull && view === 'eis' && ice && ice.look()]);
+  const moved = follow(pull), [base] = await Promise.all([texts && loadBase(), pull && moved, fill(false, pull), pull && wx, pull && view === 'eis' && ice && ice.look()]);
   if(base) applyBase();
   maybePopup();
 }
@@ -701,7 +717,7 @@ function watch(){
   const quarter = 15 * 6e4, next = quarter - (Date.now() - 2.5 * 6e4) % quarter + Math.random() * 3e4;       // 2,5 bis 3 Minuten nach der vollen Viertelstunde, siehe slot() in weather.js
   wake = setTimeout(() => { if(busy()) due = true; else refresh(true); watch(); }, next);
 }
-document.addEventListener('visibilitychange', () => { watch(); if(document.visibilityState === 'hidden') return; const b = busy(); if(b) b.awake(); refresh(); });
+document.addEventListener('visibilitychange', () => { watch(); if(document.visibilityState === 'hidden'){ away = Date.now(); return; } if(held && Date.now() - away > 30 * 6e4){ held = false; looked = 0; } const b = busy(); if(b) b.awake(); refresh(); });
 
 /* ---------- Verwaltung ---------- */
 // Eigener Programmteil, der nur bei Bedarf geladen wird. In der Android- und iPhone-App öffnet sich dafür die Website.
@@ -732,7 +748,7 @@ function initAdmin(){
 }
 
 /* ---------- Start ---------- */
-if(LS.get('aw-auto') === '1'){ const g = savedGps(); if(g) putGps(g); }        // letzter Standort von heute: sofort zeigen, ohne Umweg über einen anderen Ort
+if(autoOn()){ const g = savedGps(); if(g) putGps(g); }        // letzter Standort von heute: sofort zeigen, ohne Umweg über einen anderen Ort
 window.__AW = { curPlace };
 loading = !today(); shownDay = todayKey(); shownHour = hourNow();
 $('foot-version').textContent = 'Version ' + __VERSION_NAME__;                 // scripts/version.mjs, gleiche Nummer für Website und Apps

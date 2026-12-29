@@ -351,6 +351,7 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn,.controls select,.dtip-hour sel
 .aw-bar{position:fixed;z-index:30;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));width:auto;max-width:720px;margin:0 auto;box-shadow:0 6px 24px rgba(0,0,0,.18)}
 .linkish{border:0;background:none;padding:0;text-align:left;color:var(--accent);font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .hint .x{position:absolute;top:0;right:0;min-width:44px;min-height:44px;border:0;background:none;color:var(--muted);font-size:1.2rem;line-height:1;cursor:pointer;padding:4px 6px;border-radius:6px}
+.ask{display:block;margin:10px 0 8px}
 .cta-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .phone{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
 .foot-legal{display:flex;gap:16px;flex-wrap:wrap;font-weight:700}

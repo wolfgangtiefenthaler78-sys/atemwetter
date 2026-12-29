@@ -158,7 +158,9 @@ Bewegt werden Verschiebung, Größe und Deckkraft; das erledigt der Grafikteil. 
   Der Wecker ruht im Hintergrund, während einer Übung und im Datensparmodus des Handys. Live-Verbindungen nur, solange die App sichtbar ist (derzeit keine).
 - Nur laden, was man gerade sieht: Wetter und Wind nur unter Heute, Wetter, COPD und Asthma (`LIVE`, sonst merkt sich `due` das Nachholen); die Karte (rund 480 KB) erst, wenn ein Stück davon im Bild ist.
 - Nur laden, was veraltet ist, und mehrere Abfragen in einem Moment bündeln (jedes Aufwachen des Funkteils kostet mehr als ein paar KB). Orte und Partner-Texte bei offener App höchstens stündlich.
-- Standort automatisch nur sparsam (WLAN/Mobilfunk, bis 2 h alt), GPS nur auf Knopfdruck. Mitteilungen in den Apps plant das Handy selbst, dafür läuft nichts im Hintergrund.
+- Standort automatisch nur sparsam (WLAN/Mobilfunk, bis 10 min alt, höchstens alle 10 min und nur, solange die App zu sehen ist), GPS nur auf Knopfdruck.
+  **Der Ort geht mit** (`follow()` in `src/app.js`; Meldung von Wolfgang, 29.12.2026: „Der Ort wird nicht automatisch geändert“): bei jeder Rückkehr in die App, nicht nur beim Start. Neue Werte lädt sie erst ab 1,5 km Abstand. Ein selbst gewählter Ort schaltet die Automatik nicht mehr aus: Er gilt, bis die App länger als eine halbe Stunde weg war. Findet sie den Standort nicht, steht es oben neben dem Stand, und das Häkchen bleibt.
+  Mitteilungen in den Apps plant das Handy selbst, dafür läuft nichts im Hintergrund.
 - Bildschirm-Sperre (`wakeLock`) und Ton nur während der Übung oder des Eisbads; beides endet von selbst und beim Wechsel der Ansicht. Einschlaf-Atmung (10 Minuten): schwarzer Bildschirm ohne Zahlen und ohne Sekunden-Zeitgeber, am Ende gibt sie die Sperre frei und das Handy schaltet sich ab.
 - Richtwerte, gemessen am 27.12.2026: in Ruhe 0 Abfragen und unter 0,1 % Rechenzeit; eine Stunde offen rund 25 KB; eine Ansicht öffnen rund 20 ms Rechenzeit, „Heute“ und „Wetter“ mit ihren Bewegungen höchstens 75 ms. Der Test „Website, Stromsparen“ in `tests/browser.test.mjs` sichert das ab.
 
