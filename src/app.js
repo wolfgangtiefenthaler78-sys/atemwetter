@@ -545,7 +545,10 @@ function renderPlaces(){
   // Ausflugsorte sind zugeklappt, damit die Liste kurz bleibt; bei der Suche und beim gewählten Ort stehen sie offen da
   const trips = (l, g) => { const id = 'pl-'+plain(g); return l.length ? fold(id, 'Wandern und Biken', l.length === 1 ? '1 Ort' : l.length+' Orte: '+esc(l.slice(0, 3).map(p => p.name.replace(/ \(.*/, '')).join(', '))+(l.length > 3 ? ' …' : ''), chips(l), !!q || openTrips.has(id) || l.some(p => p.id === placeId)) : ''; };
   PLACES.filter(p => !q || [p.name, p.region || '', trip(p) ? 'Wandern und Biken' : ''].some(s => plain(s).includes(q) || spell(s).includes(q))).forEach(p => { const r = p.region || 'Orte'; (groups[r] = groups[r] || []).push(p); });
-  $('place-list').innerHTML = Object.keys(groups).map(g => { const l = groups[g].filter(p => !trip(p)); return '<div class="place-group"><div class="eyebrow">'+esc(g)+'</div>'+trips(groups[g].filter(trip), g)+(l.length ? chips(l) : '')+'</div>'; }).join('') || '<p class="muted">Kein Ort gefunden. Versuche einen größeren Ort in der Nähe.</p>';
+  // Bei der Suche steht der beste Treffer ganz oben: zuerst der gleiche Name, dann der gleiche Anfang. Sonst käme „Karren (Dornbirn)“ vor Dornbirn.
+  const rank = p => Math.min(...[p.name, p.name.replace(/ \(.*/, '')].flatMap(s => [plain(s), spell(s)]).map(s => s === q ? 0 : s.startsWith(q) ? 1 : 2)), best = l => l.length ? rank(l[0]) : 9;
+  if(q) for(const g in groups) groups[g].sort((a, b) => rank(a) - rank(b));
+  $('place-list').innerHTML = Object.keys(groups).sort((a, b) => q ? best(groups[a]) - best(groups[b]) : 0).map(g => { const l = groups[g].filter(p => !trip(p)), t = groups[g].filter(trip), a = trips(t, g), b = l.length ? chips(l) : ''; return '<div class="place-group"><div class="eyebrow">'+esc(g)+'</div>'+(q && best(l) <= best(t) ? b + a : a + b)+'</div>'; }).join('') || '<p class="muted">Kein Ort gefunden. Versuche einen größeren Ort in der Nähe.</p>';
 }
 $('place-list').addEventListener('click', async e => { const b = e.target.closest('.chip'), s = e.target.closest('summary'); if(s) openTrips[s.parentNode.open ? 'delete' : 'add'](s.parentNode.id); if(!b) return;
   if($('auto-loc').checked){ $('auto-loc').checked = false; LS.set('aw-auto', null); $('auto-status').className = 'status'; $('auto-status').textContent = 'Automatik ausgeschaltet, weil du einen Ort gewählt hast.'; }
@@ -562,13 +565,10 @@ document.addEventListener('keydown', e => { if(e.key !== 'Escape') return; if(!$
 
 /* ---------- Genauer Standort (nur nach Zustimmung, bleibt auf dem Gerät) ---------- */
 const IOS = native ? native.ios : /iPhone|iPad|iPod/.test(navigator.userAgent);
-function geoHelp(code){
-  if(code===1) return native
-    ? 'Die App darf deinen Standort nicht verwenden. So erlaubst du es: ' + (IOS ? 'Einstellungen › Apps › Atemwetter › Standort › „Beim Verwenden der App“.' : 'Android-Einstellungen › Apps › Atemwetter › Berechtigungen › Standort › „Nur während der Nutzung“.')
-    : IOS ? 'Dein iPhone blockiert den Standort für Atemwetter. So erlaubst du es: Einstellungen › Datenschutz & Sicherheit › Ortungsdienste › Safari-Websites. Dann die Seite neu laden.'
-    : 'Dein Browser blockiert den Standort für diese Seite. So erlaubst du es: links neben der Adresse auf das Schloss tippen › Standort › Zulassen. Dann die Seite neu laden.';
-  if(code===2) return 'Der Standort ist am Gerät gerade nicht verfügbar. Ist der Standortdienst (GPS) eingeschaltet? Am Handy: von oben wischen › „Standort“ antippen.';
-  return 'Die Standortbestimmung hat zu lange gedauert. Am besten im Freien oder mit eingeschaltetem WLAN nochmals versuchen.';
+/** Hilfe zum Standort in das Feld schreiben. Der Text hat einen festen Platz: Was danach angehängt wird, bleibt dahinter, und eine neuere Meldung wird nicht überschrieben. */
+function geoHelp(st, code){
+  const t = new Text(''); st.className = 'status err'; st.replaceChildren(t);
+  import('./geo-help.js').then(m => { t.data = m.geoHelp(code, native, IOS); }, () => { t.data = 'Der Standort ist gerade nicht verfügbar.'; });
 }
 /** Nächster Ort der Liste. Ein Berg zählt nur, wenn man wirklich dort ist: Sonst bekäme jemand in Dornbirn die Seehöhe vom Karren. */
 function nearest(lat, lon){ let p = null, km = 1e9; PLACES.forEach(q => { if(q.id === 'gps') return; const d = distKm(lat, lon, q.lat, q.lon); if(d < km && !(q.kind === 'berg' && d > 0.6)){ km = d; p = q; } }); return { p, km }; }
@@ -610,7 +610,7 @@ function locate(manual){
   const failed = err => {
     $('locate-now').disabled = locating = false;
     const code = err && err.code || 2;
-    st.className = 'status err'; st.textContent = geoHelp(code);
+    geoHelp(st, code);
     if(code !== 1) retryLink(st);
     if(err && err.detail){ const d = el('small', 'muted', 'Technischer Hinweis: ' + err.detail); d.style.display = 'block'; st.append(d); }
     if(code === 1){ $('auto-loc').checked = false; LS.set('aw-auto', null); }
@@ -633,7 +633,7 @@ async function initGeo(){
   const auto = LS.get('aw-auto') === '1'; $('auto-loc').checked = locating = auto;
   let state = 'prompt';
   try{ if(!native && navigator.permissions) state = (await navigator.permissions.query({ name: 'geolocation' })).state; }catch(e){}
-  if(state === 'denied'){ $('auto-loc').checked = locating = false; $('auto-status').className = 'status err'; $('auto-status').textContent = geoHelp(1); return; }
+  if(state === 'denied'){ $('auto-loc').checked = locating = false; geoHelp($('auto-status'), 1); return; }
   if(auto) locate(false);
 }
 

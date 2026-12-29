@@ -482,6 +482,8 @@ test('Orte zum Wandern und Biken: je Land in einer Zeile zum Aufklappen, Suche �
   assert.deepEqual(await p.eval(open), [false, false, false, false, false]); assert.equal(await p.eval(n), PLACES.filter(x => x.kind === 'ort').length, 'sichtbar sind nur die Orte wie bisher');
   assert.match(await p.eval('document.querySelector("#place-list summary").textContent'), /^Wandern und Biken\d+ Orte: /);
   for(const q of ['Bödele', 'boedele', 'bodele']) assert.deepEqual(await look(q), ['boedele'], q); assert.equal((await look('biken')).length, PLACES.filter(x => x.kind !== 'ort').length); assert.ok(!(await look('')).includes('boedele'));
+  for(const [q, id] of [['dornbirn', 'dornbirn'], ['Bludenz', 'bludenz'], ['karren', 'karren'], ['wien', 'wien'], ['säntis', 'saentis'], ['Zürich', 'zuerich'], ['bern', 'bern']]) assert.equal((await look(q))[0], id, 'der beste Treffer steht ganz oben: ' + q);
+  assert.ok((await look('dornbirn')).includes('karren'), 'der Berg bei Dornbirn wird weiter gefunden');
   await look('bödele'); await p.eval('document.querySelector(\'#place-list [data-id="boedele"]\').click()'); await p.until('document.getElementById("place-label").textContent === "Bödele"', 'Bödele gewählt');
   await p.eval('document.getElementById("place-btn").click()'); assert.deepEqual(await p.eval(open), [true, false, false, false, false]); assert.ok(await p.eval('(() => { const l = document.getElementById("place-list").getBoundingClientRect(), b = document.querySelector(\'#place-list [aria-pressed="true"]\').getBoundingClientRect(); return b.top >= l.top && b.bottom <= l.bottom; })()'), 'der gewählte Ort ist zu sehen');
   assert.deepEqual(p.errors, []); await p.close();

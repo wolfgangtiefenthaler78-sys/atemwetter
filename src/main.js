@@ -5,7 +5,7 @@ import { start } from './data.js';
 import { startApp } from './app.js';
 import { initNative } from './native.js';
 
-const native = initNative();
+const native = import.meta.env.MODE === 'single' ? initNative() : null;      // nur die Apps (app.html) brauchen den Zusatz, auf der Website fällt er beim Bauen weg
 /* Merker für die Android- und iPhone-App: Diese Programmversion ist einwandfrei. Fehlt er beim nächsten Öffnen, kehrt die App zur
    mitgelieferten Version zurück. Wird sie schon während des Ladens geschlossen, ist die Version trotzdem in Ordnung – nur ein Programmfehler zählt. */
 let broken = false;
