@@ -196,6 +196,8 @@ export const push = {
 };
 
 /** Wassertemperaturen in der Nähe eines Ortes (Ansicht „Eisbad“), Aufbau: supabase/functions/water/water.js. Eine halbe Stunde auf dem Gerät gemerkt, bei einer Störung helfen Werte bis 3 Stunden aus. */
+/** Testpreise, Aktionen und Öffnungszeiten von mayoka.at (supabase/functions/mayoka). Wie oft gefragt wird, regelt src/promo.js. */
+export const siteInfo = () => rest('/functions/v1/mayoka');
 export async function waterTemps(id, force){
   const K = 'aw-water'; let c = null; try { c = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e){}
   const mine = c && c.id === id && age(c.got) < 3 * HOUR; if(mine && age(c.got) < (c.late ? 2 : force ? 10 : 30) * MIN) return c;      // late: ein Teil der Werte fehlte

@@ -10,7 +10,7 @@ import { airing, airingLine, airingWhy } from './airing.js';
 import { drawAir, levels, spot } from './air-chart.js';
 import { scrub } from './scrub.js';
 import { distKm } from './live.js';
-import { enabled, push, loadBase, loadPlace, loadGps, savedGps, withPollen, placesNow, stateNow, rememberState, todayOf, waterTemps, weekNow, reached } from './data.js';
+import { enabled, push, loadBase, loadPlace, loadGps, savedGps, withPollen, placesNow, siteInfo, stateNow, rememberState, todayOf, waterTemps, weekNow, reached } from './data.js';
 import { SITE_URL, DEFAULT_PLACE } from './config.js';
 
 /**
@@ -100,7 +100,7 @@ function drawStand(){
 function renderToday(){
   const p = curPlace(), t = today();
   drawStand();
-  if(!t){ emptyHero('verdict', 'lede'); renderHint('heute', 'Lust auf eine ruhige Pause?'); return; }
+  if(!t){ emptyHero('verdict', 'lede'); renderHint('heute'); return; }
   const b = band(t.aqi_max);
   $('verdict').textContent = b.name;
   $('aqi-dot').style.background = b.color; markVerdict('verdict', b.color);
@@ -149,12 +149,10 @@ const stuck = () => { const a = airNow(); return !!a && a.level === 'stark' && m
 const wild = () => rough(WX.hours(true), todayKey());    // heute noch Sturm, Glätte oder Hitze?
 const stuckTip = () => 'Kaum Wind. Abgase und Feinstaub bleiben am Boden. ' + (hourNow() < 11 ? 'Besser zu Mittag hinausgehen.' : 'Große Straßen besser meiden.');
 const stamp = x => { const d = new Date(x), l = todayKey(d); return (l === todayKey() ? 'heute' : shortDay(l)) + ', ' + d.toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit' }) + ' Uhr'; };
-let hintLead = '';
 function renderAir(all){
   const a = airNow(), t = today(), bad = murky(t), clean = !!t && !bad && t.aqi_max <= 40, box = $('inv-box'), kmh = x => Math.round(x * 3.6);
   box.hidden = a === null; if(!t) return;
-  const lead = stuck() || t.aqi_max > 40 ? 'Lust auf eine ruhige Pause drinnen?' : 'Lust auf eine ruhige Pause?';
-  if(all || lead !== hintLead) renderHint('heute', hintLead = lead);
+  if(all) renderHint('heute');
   $('inv-more').hidden = !a;
   if(!a){ box.className = 'note wait'; $('inv-when').textContent = 'Wind und Luft'; $('h-inv').textContent = 'Luftaustausch'; $('inv-text').textContent = 'Die Messwerte werden geladen …'; $('inv-num').textContent = ''; return; }
   const kinds = myModel().length ? myModel() : Object.keys(POLLEN_NAMES), pollen = kinds.some(k => pollenLevel(k, (t.pollen || {})[k] || 0).i >= 2);
@@ -240,7 +238,7 @@ function toggleKind(k){
 // Eigener Programmteil (src/allergy-ui.js), wird erst geladen, wenn jemand „Allergie“ öffnet
 let allergyJob = null;
 function renderAllergy(){
-  allergyJob = allergyJob || import('./allergy-ui.js').then(m => m.initAllergy({ arts: () => myAllergens, calm, curPlace, dayName, fmt, fold, hint: () => renderHint('allergie', 'Zum Abschalten zwischendurch'), hourNow, markVerdict, monthNow, myModel, nextDays, press, profile: () => profile, shortDay, today, toggle: toggleKind }));
+  allergyJob = allergyJob || import('./allergy-ui.js').then(m => m.initAllergy({ arts: () => myAllergens, calm, curPlace, dayName, fmt, fold, hint: () => renderHint('allergie'), hourNow, markVerdict, monthNow, myModel, nextDays, press, profile: () => profile, shortDay, today, toggle: toggleKind }));
   allergyJob.then(a => { $('al-fail').hidden = true; a.render(); }, () => { allergyJob = null; stale.add('allergie'); $('al-fail').hidden = false; });
 }
 $('al-fail').addEventListener('click', renderAllergy);
@@ -269,7 +267,7 @@ const UNIT = '<p class="muted small unit"><b>µg/m³</b> heißt Mikrogramm pro K
 const pmVal = t => fmt(t.pm25,1)+' µg/m³';
 
 function renderCopd(){
-  checkDate('copd', 'Mit COPD'); renderHint('copd', 'Eine ruhige Pause vom Alltag');
+  checkDate('copd', 'Mit COPD'); renderHint('copd');
   $('copd-pos').innerHTML = [
     ['Kutschersitz','Im Sitzen leicht nach vorn beugen. Unterarme auf die Oberschenkel stützen. Schultern locker lassen.'],
     ['Torwartstellung','Im Stehen die Knie leicht beugen. Hände über den Knien abstützen. Oberkörper leicht nach vorn.'],
@@ -300,7 +298,7 @@ function renderCopd(){
 }
 
 function renderAsthma(){
-  checkDate('as', 'Mit Asthma'); renderHint('asthma', 'Eine ruhige Pause vom Alltag');
+  checkDate('as', 'Mit Asthma'); renderHint('asthma');
   $('as-pollen').innerHTML = goRow('go', 'allergie', 'Pollen-Check', profile.allergy === false ? 'Pollen zählen hier nicht: „Allergie“ ist ausgeschaltet' : myAllergens.length ? 'Hier zählen nur deine gewählten Arten' : 'Wähle deine Arten, dann zählen nur diese');
   const t = today(); if(!t) return emptyHero('as-verdict', 'as-lede');
   const inv = t.inversion || {}, F = [], add = (...f) => F.push(f), index = 'Index '+t.aqi_max;
@@ -386,36 +384,33 @@ const outLink = (url, cls, text) => { const a = el('a', cls, text); a.href = url
 const wayLink = p => /\b\d{4,5} \S/.test(p.contact || '') ? outLink('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(p.contact), 'linkish way', 'Weg anzeigen') : null;
 /** Entfernung nach Dornbirn in Luftlinie (km) */
 const toDornbirn = () => { const c = curPlace(), d = PLACES.find(q => q.id === 'dornbirn'); return d ? distKm(c.lat, c.lon, d.lat, d.lon) : Infinity; };
-/** Eine Zeile zum Angebot, passend zum Ort. Steht in der Verwaltung etwas anderes als der Sole-Raum in Dornbirn, gilt der Text von dort. */
-function offer(p){
-  if(!/sole/i.test(p.headline + ' ' + p.hint) || !/dornbirn/i.test(p.contact + ' ' + p.hint)) return p.hint || p.headline;
-  const km = toDornbirn(); return 'Ruhiger Raum mit feinem Solenebel in Dornbirn' + (km < 3 || km > 100 ? '' : ', rund ' + Math.round(km) + ' km entfernt');
+// Themen, Texte und Aufbau: src/promo.js, eigener Programmteil. Er lädt erst, wenn die Ansicht steht, und fehlt er (kein Netz), fehlt nur der Hinweis.
+let promo = null, promoJob = null;
+const loadPromo = () => promoJob = promoJob || import('./promo.js').then(m => promo = m.initPromo({ $, el, esc, fold, LS, busy, care: () => careOn().length > 0, day: todayKey, km: toDornbirn, load: siteInfo, outLink, partner: () => STATE.partner || {}, wayLink,
+  minute: () => { const [h, m] = new Date().toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vienna' }).split(':'); return h * 60 + +m; } }), e => { promoJob = null; throw e; });
+const renderHint = where => { loadPromo().then(x => { x.foot(); return x.hint(where); }).catch(() => {}); };
+
+/** Bild zum Teilen (src/picture.js) nach dem Eisbad oder einer Übung. Es entsteht erst, wenn jemand auf den Knopf tippt. */
+function picture(box, o){
+  const b = el('button', 'btn ghost small', 'Bild zum Teilen machen', async () => {
+    b.disabled = true;
+    try { const [m, x] = await Promise.all([import('./picture.js'), import('./promo.js')]); await m.openPicture(box, { ...o, place: curPlace().name, handle: x.handle(STATE.partner), url: https(STATE.appLink) ? STATE.appLink : SITE_URL, native }); }
+    catch(e){ console.warn('Bild nicht möglich', e); b.disabled = false; b.textContent = 'Das Bild hat nicht geklappt. Nochmals versuchen'; }
+  });
+  box.replaceChildren(b); box.hidden = false;
 }
-const CARE_NOTE = 'Wellness-Angebot, kein Ersatz für ärztliche Behandlung.';
-/** Immer als „Partner-Angebot“ gekennzeichnet. Zugeklappt zwei kurze Zeilen; Text, Code, Adresse und Website erst nach dem Antippen. × blendet alle Hinweise für heute aus. */
-function fillHint(box, lead, text, note){
-  const p = STATE.partner, sig = JSON.stringify([lead, text, note, p]); if(!box.hidden && box.dataset.sig === sig) return;
-  const x = el('button', 'x', '×', () => { LS.set('aw-hint', todayKey()); document.querySelectorAll('.hint').forEach(h => { h.hidden = true; }); }); x.setAttribute('aria-label', 'Partner-Hinweise für heute ausblenden');
-  const was = box.querySelector('details'), open = !box.hidden && !!was && was.open;      // wer liest, dem klappt beim Auffrischen nichts zu
-  box.innerHTML = '<span class="eyebrow">Partner-Angebot · ' + esc(firstWord(p.name)) + '</span>' + fold(box.id + '-f', esc(lead), esc(text), '<div class="more"></div>', open) + (note ? '<small class="muted">' + note + '</small>' : '');
-  const more = box.querySelector('.more'), code = p.code && el('p', '', 'Code beim Besuch nennen: '), at = p.contact && el('p', '', p.contact + ' '), way = wayLink(p);
-  if(code) code.append(el('b', 'num', p.code)); if(at && way) at.append(way);
-  more.append(...[p.hint && p.hint !== text && el('p', '', p.hint), code, at, https(p.url) ? outLink(p.url, 'btn small', 'Zur Website von ' + firstWord(p.name)) : el('button', 'linkish', 'Mehr erfahren', goPartner), el('p', 'muted small', 'Werbung von ' + p.name + (/mayoka/i.test(p.name) ? '. MAYOKA betreibt Atemwetter.' : '.') + (note ? '' : ' ' + CARE_NOTE))].filter(Boolean));
-  box.append(x); box.dataset.sig = sig; box.hidden = false;
-}
-function renderHint(where, lead){
-  const box = $('hint-'+where), p = STATE.partner || {};
-  const on = p.showHints !== false && p.name && (p.hint || p.headline);
-  // Auf „Heute“ höchstens zwei Partner-Elemente: steht schon ein Hinweis im Tagestipp, entfällt dieser hier.
-  if(!on || (where==='heute' && !$('hint-dtip').hidden) || LS.get('aw-hint') === todayKey()){ box.hidden = true; return; }
-  fillHint(box, toDornbirn() > 100 ? 'Einmal in Vorarlberg unterwegs?' : lead, offer(p), /copd|asthma|allergie|eis/.test(where) && CARE_NOTE);
+/** Video zu einer Übung, eingetragen in der Verwaltung: Zeile mit Link nach außen, sonst leer. */
+function video(id){
+  const u = ((STATE.partner || {}).videos || {})[id]; if(!https(u)) return '';
+  const on = ['Instagram', 'YouTube', 'Facebook'].find(n => new URL(u).hostname.replace('youtu.be', 'youtube').includes(n.toLowerCase()));
+  return '<a class="go-row" target="_blank" rel="noopener" href="' + esc(u) + '"><span><b>Die Übung im Video</b><small>Von MAYOKA' + (on ? ', öffnet ' + on : '') + '</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>';
 }
 
 /* ---------- Ansichten ---------- */
 // Gezeichnet wird nur, was gerade zu sehen ist. Die anderen Ansichten folgen beim Umschalten (spart Rechenzeit und Akku).
 const VIEWS = {
   heute: () => { renderDailyTip(); renderToday(); renderContent(); },
-  wetter: () => renderHint('wetter', 'Eine Auszeit, die bei jedem Wetter geht'),
+  wetter: () => renderHint('wetter'),
   allergie: () => renderAllergy(), copd: () => renderCopd(), asthma: () => renderAsthma(),
   atmen: () => renderEx(), eis: () => renderIce() };
 const TITLES = { heute:'Luft, Pollen und Wetter heute', wetter:'Wetter und Regenradar', allergie:'Pollen-Check bei Allergie', atmen:'Geführte Atemübungen', copd:'Tageshinweise bei COPD', asthma:'Tageshinweise bei Asthma', eis:'Eisbaden und Kaltwasserschwimmen' };
@@ -448,7 +443,7 @@ window.addEventListener('hashchange', ()=>show(location.hash.slice(1)));
 // Eigener Programmteil (src/breath-ui.js), wird erst geladen, wenn jemand „Atmen“ öffnet
 let breath = null, breathJob = null;
 const busy = () => [breath, ice].find(x => x && x.running());              // läuft gerade eine Übung oder ein Bad?
-const loadBreath = () => breathJob = breathJob || import('./breath-ui.js').then(m => breath = m.initBreath({ go, goRow, calm, profile: () => profile, hint: () => renderHint('atmen', 'Lust auf eine längere Atempause?') }), e => { breathJob = null; throw e; });
+const loadBreath = () => breathJob = breathJob || import('./breath-ui.js').then(m => breath = m.initBreath({ go, goRow, calm, picture, video, profile: () => profile, hint: () => renderHint('atmen') }), e => { breathJob = null; throw e; });
 function renderEx(){ loadBreath().then(b => { $('ex-fail').hidden = true; b.render(); }, () => { $('ex-fail').hidden = false; stale.add('atmen'); }); }
 /** Öffnet „Atmen“ mit einer bestimmten Übung. */
 function exercise(id){ loadBreath().then(b => b.pick(id), () => {}); stale.add('atmen'); go('atmen'); }
@@ -456,10 +451,10 @@ $('ex-fail').addEventListener('click', renderEx);
 /* ---------- Eisbad ---------- */
 // Eigener Programmteil (src/ice-ui.js), wird erst geladen, wenn jemand „Eisbad“ öffnet
 let ice = null, iceJob = null;
-const loadIce = () => iceJob = iceJob || import('./ice-ui.js').then(m => ice = m.initIce({ calm, esc, fold, goRow, hint: () => renderHint('eis', 'Lieber eine Auszeit ohne Kälte?'), hours: () => WX.hours(), markCare, murky: () => murky(today()), place: curPlace, pollen: pollenNow, profile: () => profile, today: todayKey, water: waterTemps }), e => { iceJob = null; throw e; });
+const loadIce = () => iceJob = iceJob || import('./ice-ui.js').then(m => ice = m.initIce({ calm, picture, esc, fold, goRow, hint: () => renderHint('eis'), hours: () => WX.hours(), markCare, murky: () => murky(today()), place: curPlace, pollen: pollenNow, profile: () => profile, today: todayKey, water: waterTemps }), e => { iceJob = null; throw e; });
 function renderIce(){ loadIce().then(i => i.render(), () => { stale.add('eis'); const m = $('v-eis'); m.replaceChildren(el('h1', 'h-small', 'Eisbaden'), el('button', 'btn ghost small', 'Eisbad nicht geladen. Nochmals versuchen', renderIce)); }); }
 
-document.addEventListener('click', e => { const b = e.target.closest('.go-row'); if(b) b.dataset.ex ? exercise(b.dataset.ex) : go(b.dataset.go); });
+document.addEventListener('click', e => { const b = e.target.closest('.go-row'); if(b && b.tagName === 'BUTTON') b.dataset.ex ? exercise(b.dataset.ex) : go(b.dataset.go); });
 
 /* ---------- Persönlicher Tagestipp und Morgen-Mitteilung ---------- */
 const tipPrefs = () => ({ profile, allergens: myAllergens.slice() });
@@ -490,7 +485,7 @@ function renderDtipPartner(t){
   const line = partnerLine(t);
   if(!line || !near || recent || !/mayoka/i.test(p.name || '') || p.showHints === false || LS.get('aw-hint') === day){ box.hidden = true; return; }
   LS.set('aw-dtip-p-last', day);
-  const cut = line.indexOf('? ') + 1; fillHint(box, line.slice(0, cut), line.slice(cut + 1), CARE_NOTE);
+  loadPromo().then(x => { x.tip(line); $('hint-heute').hidden = true; }, () => {});
 }
 function dtipHelp(){
   const pf = notePlatform(), h = $('dtip-on-help'), link = (page, text) => { const a = el('a', '', text); a.href = page; return a; };

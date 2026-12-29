@@ -5,13 +5,16 @@ import { createClient } from '@supabase/supabase-js';
 import qrcode from 'qrcode-generator';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, SITE_URL } from './config.js';
 import { manualTipActive, manualTipUntil, viennaToday } from './tips.js';
+import { CHANNELS, WHATSAPP } from './promo.js';
+import { EX } from './breath.js';
 import html from './admin.html?raw';
 
 const FIELDS = {
   'd-tip-title':['tip','title'], 'd-tip-text':['tip','text'],
   'd-p-name':['partner','name'], 'd-p-head':['partner','headline'], 'd-p-text':['partner','text'],
   'd-p-code':['partner','code'], 'd-p-note':['partner','note'], 'd-p-contact':['partner','contact'], 'd-p-url':['partner','url'],
-  'd-p-phone':['partner','phone'], 'd-p-booking':['partner','booking'], 'd-p-hint':['partner','hint'] };
+  'd-p-phone':['partner','phone'], 'd-p-booking':['partner','booking'], 'd-p-hint':['partner','hint'],
+  'd-p-own':['partner','ownTitle'], 'd-p-own-text':['partner','ownText'], 'd-p-own-url':['partner','ownUrl'], 'd-p-own-until':['partner','ownUntil'] };
 const ok = async q => { const { data, error } = await q; if(error) throw error; return data; };
 
 /**
@@ -28,8 +31,13 @@ export function initAdmin(ctx){
   let isAdmin = false, before = {}, codes = [], pendingDel = null;
 
   /* ---- Formular ---- */
+  // Kanäle: Solange nichts gespeichert ist, gelten die Adressen von mayoka.at. Ein geleertes Feld bleibt leer.
+  const LINKS = { ...Object.fromEntries(Object.entries(CHANNELS).map(([id, c]) => [id, c[1]])), whatsapp: WHATSAPP };
+  $('d-videos').innerHTML = EX.map(e => '<label class="f">' + e.name + '<input id="d-v-' + e.id + '" inputmode="url" placeholder="https://…"></label>').join('');
   function fillForm(){
     for(const id in FIELDS){ const [a, b] = FIELDS[id]; $(id).value = (STATE[a] || {})[b] || ''; }
+    const p = STATE.partner || {}; for(const id in LINKS) $('d-p-' + id).value = p[id] === undefined ? LINKS[id] : p[id];
+    for(const e of EX) $('d-v-' + e.id).value = (p.videos || {})[e.id] || '';
     $('d-link').value = STATE.appLink || ''; $('d-store').value = STATE.storeUrl || '';
     $('d-p-showhints').checked = (STATE.partner || {}).showHints !== false;
     $('d-tip-auto').checked = !!(STATE.tip || {}).auto;
@@ -40,6 +48,8 @@ export function initAdmin(ctx){
     for(const id in FIELDS){ const [a, b] = FIELDS[id]; STATE[a] = STATE[a] || {}; STATE[a][b] = $(id).value.trim(); }
     STATE.appLink = $('d-link').value.trim(); STATE.storeUrl = $('d-store').value.trim();
     STATE.partner.showHints = $('d-p-showhints').checked;
+    for(const id in LINKS) STATE.partner[id] = $('d-p-' + id).value.trim();
+    STATE.partner.videos = Object.fromEntries(EX.map(e => [e.id, $('d-v-' + e.id).value.trim()]).filter(v => v[1]));
     const t = STATE.tip; t.auto = $('d-tip-auto').checked;
     // Eigener Text gilt bis Sonntag: Datum neu setzen, wenn er neu ist oder abgelaufen war
     if(!t.title && !t.text) t.date = '';

@@ -126,7 +126,7 @@ main > .fold,.howto .fold{border-bottom:1px solid var(--line)} main > .fold[open
 .fold > p{margin:0 0 8px} main > .fold > p,.howto .fold > p{font-size:.95rem} .fold p.src{font-size:.85rem;color:var(--muted)} .small{font-size:.85rem}
 /* Zeile, die zu einer Übung oder in eine andere Ansicht führt */
 .go-list{display:flex;flex-direction:column;border-top:1px solid var(--line)} .go-list:empty{display:none} .rows + .go-list{border-top:0;margin-top:-12px}
-.go-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+a.go-row{text-decoration:none} .go-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .go-row b{display:block;color:var(--accent)} .go-row small{display:block;font-size:.88rem;color:var(--muted)} .go-row:hover b{text-decoration:underline;text-underline-offset:3px}
 .go-row svg{flex:none;width:20px;height:20px;fill:none;stroke:var(--accent);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .how{margin:0;display:flex;flex-direction:column;border-top:1px solid var(--line)} .how > div{padding:10px 0;border-bottom:1px solid var(--line)} .how dt{font-weight:700} .how dd{margin:0;color:var(--muted);font-size:.95rem}
@@ -354,6 +354,9 @@ nav.tabs button,.btn,.btn.small,.chip,.place-btn,.controls select,.dtip-hour sel
 .cta-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .phone{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
 .foot-legal{display:flex;gap:16px;flex-wrap:wrap;font-weight:700}
+.hint .go{display:flex;flex-wrap:wrap;gap:8px} .hint .fold summary small{overflow-wrap:anywhere}
+.pic{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%} .pic[hidden]{display:none} .pic canvas{width:min(200px,60%);height:auto;border-radius:var(--r);border:1px solid var(--line)} .pic-go{display:flex;flex-wrap:wrap;gap:8px;justify-content:center} .pic-go[hidden]{display:none} .pic p:empty{display:none}
+.foot-actions[hidden]{display:none} #foot-social{align-items:center;padding-top:0} #foot-social a{display:inline-flex;align-items:center;min-height:44px;border:0;text-decoration:underline;text-underline-offset:4px}
 .foot-actions{display:flex;gap:16px;flex-wrap:wrap;padding-top:6px;font-size:.88rem}
 .foot-app{display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center;padding-top:6px;font-size:.88rem}
 .foot-app b{flex-basis:100%;color:var(--ink)}

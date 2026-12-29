@@ -173,9 +173,9 @@ export function manualTipActive(tip, today){
 export function partnerLine(tip){
   if(!tip || tip.level < 2) return null;
   return ({
-    air: 'Trübe Luft draußen? Gönn dir eine ruhige Auszeit drinnen, zum Beispiel im Sauerstoff-Sole-Raum von MAYOKA in Dornbirn.',
-    ozone: 'Heißer Tag mit viel Ozon? Eine ruhige Auszeit drinnen tut gut, zum Beispiel im Sauerstoff-Sole-Raum von MAYOKA in Dornbirn.',
-    pollen: 'Viele Pollen draußen? Gönn dir eine ruhige Auszeit drinnen, zum Beispiel im Sauerstoff-Sole-Raum von MAYOKA in Dornbirn.',
-    cold: 'Eisig draußen? Eine warme, ruhige Auszeit tut gut, zum Beispiel im Sauerstoff-Sole-Raum von MAYOKA in Dornbirn.'
+    air: 'Trübe Luft draußen? Gönn dir eine ruhige Auszeit drinnen, zum Beispiel in der Salzkabine von MAYOKA in Dornbirn.',
+    ozone: 'Heißer Tag mit viel Ozon? Eine ruhige Auszeit drinnen tut gut, zum Beispiel in der Salzkabine von MAYOKA in Dornbirn.',
+    pollen: 'Viele Pollen draußen? Gönn dir eine ruhige Auszeit drinnen, zum Beispiel in der Salzkabine von MAYOKA in Dornbirn.',
+    cold: 'Eisig draußen? Eine warme, ruhige Auszeit tut gut, zum Beispiel in der Salzkabine von MAYOKA in Dornbirn.'
   })[tip.why] || null;
 }

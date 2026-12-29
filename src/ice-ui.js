@@ -20,8 +20,8 @@ const facts = list => '<div class="facts">' + list.map(([h, brief, t, kind, ...s
   return '<details class="fold fact-f"><summary>' + (m ? '<b class="num">' + m[1] + '<small>' + m[2] + '</small></b>' : '') + '<span>' + (b || a) + '<small>' + brief + '</small></span>' + MORE + '</summary><p>' + t + '</p>' + src(s, kind) + '</details>'; }).join('') + '</div>';
 const bullets = list => '<ul class="al-tips">' + list.map(x => '<li>' + x + '</li>').join('') + '</ul>';
 
-/** @param ctx { calm, esc, fold, goRow, hint, hours, markCare, murky, place, pollen, profile, today, water } aus app.js */
-export function initIce({ calm, esc, fold, goRow, hint, hours, markCare, murky, place, pollen, profile, today, water }){
+/** @param ctx { calm, esc, fold, goRow, hint, hours, markCare, murky, picture, place, pollen, profile, today, water } aus app.js */
+export function initIce({ calm, esc, fold, goRow, hint, hours, markCare, murky, picture, place, pollen, profile, today, water }){
 const $ = id => document.getElementById(id);
 let set = {}; try { set = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){}
 // mine: Temperatur selbst eingestellt; pick: das Gewässer, mit dem „Dein Bad“ rechnet (gilt auch beim nächsten Mal, dann mit dem neuen Messwert)
@@ -39,7 +39,7 @@ $('v-eis').innerHTML = '<section class="hero"><div class="eyebrow" id="ice-date"
   + '<section class="block" aria-labelledby="h-ice"><h2 id="h-ice">Dein Bad</h2>'
   + '<div class="block" id="ice-set"><div class="seg" id="ice-level" role="group" aria-label="Wie geübt bist du?">' + LEVELS.map(l => '<button type="button" data-id="' + l.id + '">' + l.name + '</button>').join('') + '</div>'
   + '<div>' + step('temp', 'Wasser', 'Wasser ist kälter', 'Wasser ist wärmer') + step('dur', 'Dauer', 'kürzer', 'länger') + '</div><p class="small" id="ice-max"></p></div>'
-  + '<div class="ice-run" id="ice-run" hidden><b class="eyebrow" id="ice-stage" aria-live="assertive"></b><span class="num" id="ice-clock"></span><div class="meter" id="ice-bar" aria-hidden="true"><span></span></div><p id="ice-say"></p></div>'
+  + '<div class="ice-run" id="ice-run" hidden><b class="eyebrow" id="ice-stage" aria-live="assertive"></b><span class="num" id="ice-clock"></span><div class="meter" id="ice-bar" aria-hidden="true"><span></span></div><p id="ice-say"></p><div class="pic" id="ice-pic" hidden></div></div>'
   + '<button class="btn" id="ice-go" type="button"></button><p class="small muted" id="ice-tip">Lege das Handy trocken in Sichtweite und schalte den Ton ein. Nach dem Start hast du ' + PREP + ' Sekunden zum Hineingehen.</p></section></div>'
   + '<section class="note inv-stark" id="ice-safe" aria-labelledby="h-ice-safe"><h2 id="h-ice-safe">Sicher ins kalte Wasser</h2>'
   + bullets(['<b>Nie allein.</b> Jemand schaut vom Ufer aus zu.', '<b>Langsam hinein, nie springen.</b> Zuerst nur die Füße. Der Kopf bleibt über Wasser.', '<b>Kein Alkohol</b> davor.', '<b>Nicht absichtlich schnell atmen</b> und nicht die Luft anhalten. Du könntest ohnmächtig werden.', '<b>Bleib am Rand,</b> wo du stehen kannst. Meide Strömung, Eis und Gewitter.'])
@@ -158,18 +158,19 @@ function tick(){
   const ms = (Date.now() - t0) % 1000; timer = setTimeout(tick, (ms < 0 ? 0 : 1000) - ms + 5);      // bis zur nächsten vollen Sekunde; vor dem Hineingehen ist die Zeit negativ
 }
 function quiet(){ clearTimeout(timer); t0 = 0; if(lock){ lock.release().catch(() => {}); lock = null; } if(sound){ sound.close().catch(() => {}); sound = null; } }
-function reset(){ if(on()) quiet(); was = ''; $('ice-set').hidden = $('ice-tip').hidden = false; $('ice-run').hidden = true; $('ice-go').textContent = 'Starten'; hint(); }
+function reset(){ if(on()) quiet(); was = ''; $('ice-set').hidden = $('ice-tip').hidden = false; $('ice-run').hidden = $('ice-pic').hidden = true; $('ice-go').textContent = 'Starten'; hint(); }
 /** Nach dem Bad: Zeit im Wasser und was jetzt zählt. */
 function finish(s){
   quiet(); if(s < 0) return reset(); $('ice-bar').hidden = true;
   was = 'fertig'; $('ice-run').classList.remove('end'); $('ice-stage').textContent = 'Im Wasser'; $('ice-clock').textContent = clock(s);
   $('ice-say').innerHTML = '<b>Jetzt aufwärmen.</b> Trocken anziehen, aus dem Wind, warm trinken. Dir kann in der nächsten Stunde noch kälter werden. Bleib nicht allein.'; $('ice-go').textContent = 'Fertig';
+  if(s >= 15) picture($('ice-pic'), { kind: 'eis', s, temp, ok: s <= limit(temp, level) + 15 });      // länger als empfohlen: Das Bild nennt keine Zeit
 }
 $('ice-go').addEventListener('click', () => {
   if(on()) return finish(Math.floor((Date.now() - t0) / 1000));
   if(was === 'fertig') return reset();
   try { const A = window.AudioContext || window.webkitAudioContext; sound = A ? new A() : null; if(sound) sound.resume().then(() => sound && last < 0 && sound.suspend()).catch(() => {}); } catch(e){ sound = null; }      // nur ein Fingertipp darf den Ton freischalten
-  t0 = Date.now() + PREP * 1000; last = -1e9; was = ''; $('hint-eis').hidden = $('ice-set').hidden = $('ice-tip').hidden = true; $('ice-run').hidden = $('ice-bar').hidden = false; awake(); tick();
+  t0 = Date.now() + PREP * 1000; last = -1e9; was = ''; $('hint-eis').hidden = $('ice-set').hidden = $('ice-tip').hidden = true; $('ice-pic').hidden = true; $('ice-run').hidden = $('ice-bar').hidden = false; awake(); tick();
   $('ice-run').scrollIntoView({ block: 'center' });
 });
 

@@ -40,6 +40,13 @@ export function initNative(){
     return true;
   }
 
+  /** Bild teilen: Das Handy braucht dafür eine Datei. Sie liegt im Zwischenspeicher der App, das nächste Bild überschreibt sie. Ältere Apps können das nicht (canPicture). */
+  const canPicture = !!(C.isPluginAvailable && C.isPluginAvailable('Filesystem') && C.isPluginAvailable('Share'));
+  async function sharePicture(dataUrl, text){
+    const f = await plugins().Filesystem.writeFile({ path: 'atemwetter.jpg', data: dataUrl.split(',')[1], directory: 'CACHE' });
+    await plugins().Share.share({ text, files: [f.uri], dialogTitle: 'Bild teilen' });
+  }
+
   /* ---- Neue Versionen: Die App fragt die Website (version.json) und lädt das neue Programm (app.html) auf das Gerät ---- */
   const BASE = SITE_URL.replace(/\/?$/, '/'), RELOAD = ['Jetzt neu laden', () => location.reload()], KEEP = ' Deine Einstellungen bleiben erhalten.';
   const raw = { get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }, set(k, v){ try{ v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); }catch(e){} } };
@@ -112,5 +119,5 @@ export function initNative(){
   /** Nach dem Start der Oberfläche: gleich und bei jeder Rückkehr nach einer neuen Version sehen. Geprüft in tests/browser.test.mjs. */
   function watch(){ foot(); look(); document.addEventListener('visibilitychange', look); }
 
-  return { ios, getPosition, share, watch };
+  return { ios, getPosition, share, canPicture, sharePicture, watch };
 }

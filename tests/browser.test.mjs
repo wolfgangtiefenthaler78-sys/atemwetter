@@ -35,6 +35,7 @@ function database(u, method){
   if(u.pathname.endsWith('/air_days')) return DAYS;
   if(u.pathname.endsWith('/functions/v1/weather-days')) return u.far === false || !PLACES.some(p => p.id === u.searchParams.get('ort')) ? undefined : FAR;
   if(u.pathname.endsWith('/functions/v1/water')) return u.water || undefined;
+  if(u.pathname.endsWith('/functions/v1/mayoka')) return { trials: { salz: { now: 14, was: 29 }, kammer: { now: 25, was: 49 } }, campaigns: [], hours: null };
   if(u.pathname.endsWith('/weekly_tips')) return [{ week: isoWeek(new Date(day(0) + 'T12:00:00')), title: 'Tipp zum Testen', text: 'Ein kurzer Text.' }];
 }
 function geosphere(u){
@@ -395,6 +396,26 @@ test('Partner-Hinweise: kurz und gekennzeichnet, Einzelheiten nach dem Antippen,
   await p.eval(h + '.querySelector(".x").click()'); assert.equal(await p.eval(h + '.hidden'), true);
   for(const v of ['wetter', 'asthma', 'heute']){ await p.eval('location.hash = "' + v + '"'); await p.until('!document.getElementById("v-' + v + '").hidden', v); await new Promise(r => setTimeout(r, 150)); assert.equal(await p.eval('[...document.querySelectorAll(".hint")].every(x => x.hidden)'), true, v); }
   assert.equal(await p.eval('document.getElementById("partner").hidden'), false, 'die Partner-Box auf „Heute“ bleibt'); assert.deepEqual(p.errors, []); await p.close();
+});
+test('MAYOKA: Themen je Ansicht, bei COPD, Asthma und Allergie kein Weg zur Website; Kanäle am Seitenende', opt, async () => {
+  const p = await visit(); await p.goto(base + '#heute'); await p.until('document.getElementById("aqi-val").textContent === "47"', 'Werte');
+  for(const v of ['wetter', 'atmen', 'eis', 'copd', 'asthma', 'allergie']){
+    const h = 'document.getElementById("hint-' + v + '")'; await p.eval('location.hash = "' + v + '"'); await p.until('document.getElementById("hint-' + v + '") && !' + h + '.hidden', 'Hinweis bei ' + v);
+    const links = await p.eval('[...' + h + '.querySelectorAll("a")].map(a => a.href)'), site = links.filter(x => x.includes('mayoka.at')), text = await p.eval(h + '.textContent');
+    assert.match(text, /^Partner-Angebot · MAYOKA/, v); assert.match(text, /Werbung von MAYOKA/, v);
+    if(/copd|asthma|allergie/.test(v)){ assert.deepEqual(links.filter(x => !x.includes('google.com/maps')), [], v); assert.doesNotMatch(text, /€/); } else assert.ok(links.length && site.every(x => x.includes('utm_source=atemwetter')), v + ': ' + links);
+  }
+  assert.ok(p.asked.filter(x => x === 'mayoka').length <= 1, 'Preise höchstens einmal abfragen');
+  assert.deepEqual(await p.eval('[...document.querySelectorAll("#foot-social a")].map(a => a.textContent + " " + new URL(a.href).hostname + " " + (a.offsetHeight >= 44))'), ['Instagram www.instagram.com true', 'Facebook www.facebook.com true', 'YouTube www.youtube.com true']);
+  assert.deepEqual(p.errors, []); await p.close();
+});
+test('Bild zum Teilen: entsteht erst auf Knopfdruck, Ort nur mit Häkchen', opt, async () => {
+  const p = await visit({ width: 320 }), tap = q => p.eval('document.querySelector(\'' + q + '\').click()'); await p.goto(base + '#atmen'); await p.until('document.getElementById("ex-name").textContent', 'Übung');
+  await p.eval('document.getElementById("dur").value = "60"'); await tap('#start'); assert.equal(await p.eval('document.getElementById("ex-pic").hidden'), true); await p.eval('(() => { const d = Date.now; Date.now = () => d() + 7e4; })()');      // die Minute ist um, die Übung endet mit der laufenden Runde
+  await p.until('!document.getElementById("ex-pic").hidden', 'Knopf nach der Übung', 15000); assert.equal(await p.eval('performance.getEntriesByType("resource").some(x => /picture-/.test(x.name))'), false, 'noch nichts geladen');
+  await tap('#ex-pic button'); await p.until('document.querySelector("#ex-pic canvas") && document.querySelector("#ex-pic .pic-go")', 'Bild'); assert.equal(await p.eval('document.querySelector("#ex-pic input").checked'), false); assert.match(await p.eval('document.querySelector("#ex-pic label").textContent'), /Ort zeigen \(Dornbirn\)/);
+  const mark = () => p.eval('document.querySelector("#ex-pic canvas").toDataURL("image/jpeg", .3).length'), a = await mark(); await tap('#ex-pic input'); await new Promise(r => setTimeout(r, 400)); assert.notEqual(await mark(), a, 'jetzt steht der Ort darauf'); assert.equal(await p.eval('document.documentElement.scrollWidth <= innerWidth'), true);
+  await p.eval('location.hash = "heute"'); await p.until('!document.getElementById("v-heute").hidden', 'Heute'); await p.eval('location.hash = "atmen"'); await p.until('!document.getElementById("v-atmen").hidden', 'Atmen'); assert.deepEqual(p.errors, []); await p.close();
 });
 /* ---------- Regenkarte ---------- */
 async function openMap(o = {}){

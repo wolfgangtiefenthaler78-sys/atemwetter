@@ -3,8 +3,8 @@
 import { EX, GOALS, exById, goalOf, plan, timesOf, tuned } from './breath.js';
 import { exerciseFor } from './tips.js';
 
-/** @param ctx { go, goRow, calm, profile, hint } aus app.js */
-export function initBreath({ goRow, calm, profile, hint }){
+/** @param ctx { go, goRow, calm, picture, profile, hint, video } aus app.js */
+export function initBreath({ goRow, calm, picture, profile, hint, video }){
 const $ = id => document.getElementById(id);
 // Vorgewählt ist, was zu den Angaben beim Tagestipp passt
 let cur = null, chosen = false, timer = null, tick = null, endAt = 0, total = 1, running = false;
@@ -25,7 +25,7 @@ function render(){
   $('ex-level').textContent = cur.level; $('ex-ev').textContent = cur.ev;
   $('ex-src').innerHTML = (cur.src.length > 1 ? 'Quellen: ' : 'Quelle: ')+cur.src.map(s=>s[0]+', <a target="_blank" rel="noopener" href="https://doi.org/'+s[1]+'">doi.org/'+s[1]+'</a>').join('; ');
   if(!running) hint();
-  $('ex-view').innerHTML = goal.view ? goRow('go', goal.view, { asthma: 'Asthma', copd: 'COPD', allergie: 'Allergie' }[goal.view], goal.more) : '';
+  $('ex-view').innerHTML = video(cur.id) + (goal.view ? goRow('go', goal.view, { asthma: 'Asthma', copd: 'COPD', allergie: 'Allergie' }[goal.view], goal.more) : '');
 }
 /** Atemzeiten einstellen, jede Übung mit ihrem eigenen Rahmen. Nicht, während die Übung läuft. */
 function fit(){
@@ -43,7 +43,7 @@ function setTimes(t){ if(t) own[cur.id] = t; else delete own[cur.id]; try { loca
 $('ex-times').addEventListener('click', e => { const b = e.target.closest('button'); if(!b || running) return; setTimes(turn(b)); });
 $('ex-std').addEventListener('click', () => { setTimes(null); $('ex-fit').querySelector('summary').focus({ preventScroll: true }); });
 function pick(id){ chosen = true; load(id); }
-function load(id){ if(running) stopBreath(); cur = exById(id) || EX[0]; cur = tuned(cur, own[cur.id]); $('dur').value = String(cur.dur || 180); $('ex-more').open = $('ex-fit').open = false; $('phase').textContent = 'Bereit'; $('remain').textContent = ''; }
+function load(id){ if(running) stopBreath(); cur = exById(id) || EX[0]; cur = tuned(cur, own[cur.id]); $('dur').value = String(cur.dur || 180); $('ex-more').open = $('ex-fit').open = false; $('phase').textContent = 'Bereit'; $('remain').textContent = ''; $('ex-pic').hidden = true; }
 $('ex-goals').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; pick(GOALS.find(g => g.id === b.dataset.id).ex[0]); render(); });
 $('ex-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if(!b) return; pick(b.dataset.id); render(); });
 
@@ -61,6 +61,7 @@ function stopBreath(done){
   $('start').textContent = isNight() ? 'Schließen' : 'Starten'; $('count').textContent = ''; orb(.55, '600ms'); round(done && !isNight() ? 100 : 0);
   $('phase').textContent = !done ? 'Bereit' : isNight() ? 'Gute Nacht' : 'Fertig'; $('remain').textContent = done && !isNight() ? 'Gut gemacht. Atme jetzt einfach normal weiter.' : '';
   $('ex-fit').hidden = false; hint();
+  if(done && !isNight()) picture($('ex-pic'), { kind: 'atmen', s: total, name: cur.name, quiet: /asthma|copd/.test(goalOf(cur.id).id) });      // der Name einer Übung bei Asthma oder COPD bleibt weg
 }
 function runPhase(i){
   if(!running) return;
@@ -75,7 +76,7 @@ function runPhase(i){
 }
 $('start').addEventListener('click', ()=>{
   if(running || isNight()) return stopBreath();
-  running = true; $('hint-atmen').hidden = $('ex-fit').hidden = true; total = plan(cur, Number($('dur').value)); endAt = Date.now() + total*1000; $('start').textContent = 'Beenden';
+  running = true; $('hint-atmen').hidden = $('ex-fit').hidden = $('ex-pic').hidden = true; total = plan(cur, Number($('dur').value)); endAt = Date.now() + total*1000; $('start').textContent = 'Beenden';
   night(!!cur.night); keepAwake(); runPhase(0);
 });
 return { render, pick, awake: keepAwake, running: () => running, stop(){ if(running || isNight()) stopBreath(); } };

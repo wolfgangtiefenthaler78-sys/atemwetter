@@ -32,8 +32,25 @@
         <label class="f">Telefon<input id="d-p-phone" inputmode="tel"></label>
         <label class="f">Online-Buchung (https://…)<input id="d-p-booking" inputmode="url"></label>
       </div>
-      <label class="f">Kurzer Hinweis für alle Bereiche (steht dort nach dem Aufklappen)<input id="d-p-hint" maxlength="120" placeholder="z. B. Eine ruhige Atempause im Sauerstoff-Sole-Inhalationsraum in Dornbirn."></label>
-      <label class="check" for="d-p-showhints"><input type="checkbox" id="d-p-showhints"><span>Dezente Hinweise anzeigen<br><small class="muted">Ein kleiner Hinweis je Bereich, als Partner-Angebot gekennzeichnet. In „Atmen“ verschwindet er während der Übung; in COPD, Asthma und Allergie steht er unter den medizinischen Inhalten. Nutzer können jeden Hinweis für den Tag ausblenden.</small></span></label>
+      <label class="f">Kurzer Hinweis (nur, wenn hier ein anderer Partner als MAYOKA steht)<input id="d-p-hint" maxlength="120" placeholder="z. B. Eine ruhige Atempause im Sauerstoff-Sole-Inhalationsraum in Dornbirn."></label>
+      <div class="grid2">
+        <label class="f">Instagram (https://…)<input id="d-p-instagram" inputmode="url"></label>
+        <label class="f">Facebook (https://…)<input id="d-p-facebook" inputmode="url"></label>
+        <label class="f">YouTube (https://…)<input id="d-p-youtube" inputmode="url"></label>
+        <label class="f">WhatsApp-Nummer mit 43 am Anfang<input id="d-p-whatsapp" inputmode="tel"></label>
+      </div>
+      <p class="muted" style="font-size:.85rem;margin:0">Ein leeres Feld blendet den Kanal aus. Testpreise, Aktionen und Öffnungszeiten holt die App von mayoka.at. Ändere sie dort, die App zieht nach einigen Stunden nach. Eine Aktion erscheint nur, wenn auf der Seite „Angebote &amp; Aktionen“ ein „Aktionszeitraum“ mit Datum steht.</p>
+      <details class="fold"><summary><span>Eigener Hinweis<small>Zum Beispiel eine Veranstaltung, erscheint jeden zweiten Tag</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
+        <div class="grid2">
+          <label class="f">Überschrift<input id="d-p-own" maxlength="60"></label>
+          <label class="f">Zeile darunter<input id="d-p-own-text" maxlength="90"></label>
+          <label class="f">Link (https://…)<input id="d-p-own-url" inputmode="url"></label>
+          <label class="f">Zeigen bis<input id="d-p-own-until" type="date"></label>
+        </div>
+        <p class="muted" style="font-size:.85rem">Bitte keine Wirkung auf Krankheiten versprechen. Bei COPD, Asthma und Allergie erscheint dieser Hinweis nicht.</p>
+      </details>
+      <details class="fold"><summary><span>Videos zu den Atemübungen<small>Link zu einem Beitrag auf Instagram oder YouTube</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="grid2" id="d-videos"></div></details>
+      <label class="check" for="d-p-showhints"><input type="checkbox" id="d-p-showhints"><span>Dezente Hinweise anzeigen<br><small class="muted">Ein kleiner Hinweis je Bereich, jeden Tag ein anderes Thema, als Partner-Angebot gekennzeichnet. In „Atmen“ verschwindet er während der Übung; in COPD, Asthma und Allergie steht er unter den medizinischen Inhalten. Nutzer können jeden Hinweis für den Tag ausblenden.</small></span></label>
     </fieldset>
 
     <fieldset><legend>App-Link und QR-Code</legend>

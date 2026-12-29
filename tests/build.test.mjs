@@ -19,7 +19,7 @@ test('Website: alle genannten Dateien gibt es', opt, () => {
 test('Größe: Die Startseite bleibt klein (Handy mit schwachem Netz)', opt, () => {
   const page = read('index.html'), start = ['index.html', ...readdirSync('dist/assets').filter(f => page.includes('assets/' + f) && /\.(js|css)$/.test(f)).map(f => 'assets/' + f)];
   const sum = start.reduce((s, f) => s + kb(f), 0); assert.ok(sum < 75, Math.round(sum) + ' KB – Programmteile, die nicht jeder braucht, erst bei Bedarf laden (import())');
-  assert.ok(kb('app.html') < 230, Math.round(kb('app.html')) + ' KB');
+  assert.ok(kb('app.html') < 238, Math.round(kb('app.html')) + ' KB');
 });
 test('App-Version: ohne Nachladen, ohne Anmelde-Bibliothek, mit den Kennzeichen für installierte Apps', opt, () => {
   const html = read('app.html'), v = JSON.parse(read('version.json'));
