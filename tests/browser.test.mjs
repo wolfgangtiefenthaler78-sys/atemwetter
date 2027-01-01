@@ -35,6 +35,7 @@ function database(u, method){
   if(u.pathname.endsWith('/air_days')) return DAYS;
   if(u.pathname.endsWith('/functions/v1/weather-days')) return u.far === false || !PLACES.some(p => p.id === u.searchParams.get('ort')) ? undefined : FAR;
   if(u.pathname.endsWith('/functions/v1/water')) return u.water || undefined;
+  if(u.pathname.endsWith('/functions/v1/warnings')) return u.warn && u.warn(u.searchParams.get('ort'));
   if(u.pathname.endsWith('/functions/v1/mayoka')) return { trials: { salz: { now: 14, was: 29 }, kammer: { now: 25, was: 49 } }, campaigns: [], hours: null };
   if(u.pathname.endsWith('/weekly_tips')) return [{ week: isoWeek(new Date(day(0) + 'T12:00:00')), title: 'Tipp zum Testen', text: 'Ein kurzer Text.' }];
 }
@@ -67,12 +68,12 @@ after(async () => { if(chrome) await chrome.close(); if(server){ server.closeAll
 
 /** Neues Fenster. down: Datenbank und GeoSphere sind nicht erreichbar. noApp: Das Programm lässt sich nicht laden. hang: Für diesen Ort kommt nie eine Antwort.
     slow: Die Datenbank antwortet erst nach so vielen Millisekunden. site: Was die veröffentlichte Website liefert (nur die Apps fragen dort nach);
-    null: nicht erreichbar, undefined: keine Antwort. forecast, near, prob: Vorhersage, Kurzfrist und Wahrscheinlichkeiten antworten ('ok'), gar nicht ('hang') oder mit Fehler ('fail'). */
-async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false, slow = 0, site = () => null, forecast = () => 'ok', near = () => 'ok', prob = () => 'ok', points = () => 'ok', far = true, water = WATER } = {}){
+    null: nicht erreichbar, undefined: keine Antwort. warn: Wetterwarnungen für einen Ort (undefined: nicht erreichbar). forecast, near, prob: Vorhersage, Kurzfrist und Wahrscheinlichkeiten antworten ('ok'), gar nicht ('hang') oder mit Fehler ('fail'). */
+async function visit({ width = 390, height = 844, down = false, noApp = false, hang = null, outside = false, slow = 0, site = () => null, forecast = () => 'ok', near = () => 'ok', prob = () => 'ok', points = () => 'ok', far = true, water = WATER, warn = () => ({ by: 'at', list: [] }) } = {}){
   const errors = [], asked = [], maps = [], p = await chrome.page(async (m, e, cmd) => {
     if(m === 'Runtime.exceptionThrown') errors.push(e.exceptionDetails.exception?.description || e.exceptionDetails.text);
     if(m !== 'Fetch.requestPaused') return;
-    const u = Object.assign(new URL(e.request.url), { far, water }), answer = (how, o) => cmd('Fetch.' + how, { requestId: e.requestId, ...o }).catch(() => {});   // Fenster inzwischen geschlossen
+    const u = Object.assign(new URL(e.request.url), { far, water, warn }), answer = (how, o) => cmd('Fetch.' + how, { requestId: e.requestId, ...o }).catch(() => {});   // Fenster inzwischen geschlossen
     if(u.origin === new URL(base).origin) return noApp && u.pathname.endsWith('.js') ? answer('fulfillRequest', { responseCode: 404 }) : answer('continueRequest');
     if(e.request.method === 'GET') asked.push(u.pathname.split('/').pop());
     if(hang && u.search.includes('place_id=eq.' + hang)) return;
@@ -268,6 +269,24 @@ test('Aufklappen: Warnzeichen und Werte über dem Richtwert stehen immer sichtba
 // Neue Werte gibt es zu festen Zeiten: Kurzfrist 2 Minuten nach der Viertelstunde, Messung 4 Minuten nach der vollen Zehn (slot() und stSlot() in weather.js).
 // Fällt das mitten in eine Prüfung, holt die App sie beim nächsten Wechsel zu Recht. due() zählt diese Zeitpunkte.
 const due = () => Math.floor((Date.now() - 12e4) / 9e5) + Math.floor((Date.now() - 24e4) / 6e5);
+const gale = (l, o) => ({ k: 'wind', l, from: Date.now() - HOUR, till: Date.now() + 5 * HOUR, t: 'Orange Windwarnung\n* Große Äste können abbrechen', d: 'Meiden Sie Wälder <b>!', at: Date.now() - 2 * HOUR, ...o });
+test('Website, Wetterwarnung: Art, Stufe und Zeit sofort sichtbar, Wortlaut nach dem Antippen, in jeder Ansicht, auch nach Ortswechsel', opt, async () => {
+  const was = DAYS[0].aqi_max; DAYS[0].aqi_max = 15; try {
+  const p = await visit({ width: 320, height: 568, warn: id => ({ by: 'at', list: id === 'dornbirn' ? [gale(2), { k: 'cold', l: 1, from: Date.now() + 80 * HOUR, till: Date.now() + 90 * HOUR, t: 'Kälte', d: '', at: Date.now() }] : [] }) }); await p.goto(base); const box = 'document.getElementById("warn")', tab = v => p.eval('document.querySelector(\'nav.tabs button[data-view="' + v + '"]\').click()');
+  await p.until(box + '.querySelectorAll("details").length === 1', 'Warnung auf „Heute“, ohne die gelbe in drei Tagen'); const t = await p.text('warn'); assert.match(t, /Amtliche Wetterwarnung · Dornbirn/); assert.match(t, /Sturm, Stufe Orange\s*jetzt bis /); assert.match(t, /Meide Wälder und hohe Bäume/);
+  assert.equal(await p.eval(box + '.querySelector("details b").checkVisibility()'), true); assert.equal(await p.eval(box + '.querySelector("details p").checkVisibility({ contentVisibilityAuto: true })'), false); await p.eval(box + '.querySelector("summary").click()');
+  await p.until('/Empfehlung/.test(' + box + '.querySelector("details").innerText)', 'Wortlaut nach dem Antippen'); assert.match(await p.eval(box + '.querySelector("details").innerText'), /• Große Äste[^]*Ausgegeben am [^]*Meiden Sie Wälder <b>!/, 'Wortlaut als Text, nie als Programm'); assert.match(await p.text('warn'), /Wortlaut: GeoSphere Austria\. Abgerufen um \d\d:\d\d Uhr/);
+  await p.until('/lieber drinnen/.test(document.getElementById("v-heute").textContent)', 'kein Rat zu Bewegung im Freien'); await views(p, 'Warnung'); assert.equal(await p.eval(box + '.checkVisibility()'), true);
+  await tab('wetter'); assert.equal(await p.eval(box + '.querySelectorAll("details").length'), 2, '„Wetter“ zeigt auch, was in den nächsten Tagen kommt'); const n = p.asked.filter(x => x === 'warnings').length; assert.equal(n, 1, 'Wechseln fragt nicht neu');
+  await tab('heute'); await p.eval('document.getElementById("place-btn").click()'); await p.eval('document.querySelector(\'#place-list [data-id="bregenz"]\').click()'); await p.until(box + '.hidden', 'Warnung eines anderen Ortes verschwindet'); await tab('wetter'); await p.until('/Keine amtliche Wetterwarnung für Bregenz/.test(' + box + '.textContent)', 'Entwarnung mit Stand'); assert.deepEqual(p.errors, []); await p.close();
+  } finally { DAYS[0].aqi_max = was; }
+});
+test('Website, Wetterwarnung: Gelb nicht bei den Übungen, Berg-Warnung nur unter „Wetter“, Störung wird gesagt', opt, async () => {
+  const box = 'document.getElementById("warn")', tab = (p, v) => p.eval('document.querySelector(\'nav.tabs button[data-view="' + v + '"]\').click()');
+  const p = await visit({ warn: () => ({ by: 'ch', list: [gale(1), gale(4, { up: 1500 })] }) }); await p.goto(base); await p.until(box + '.querySelectorAll("details").length === 1', 'gelbe Warnung'); assert.match(await p.text('warn'), /Starker Wind, Stufe Gelb/); assert.match(await p.text('warn'), /MeteoSchweiz, über Meteoalarm[^]*www\.meteoalarm\.org/);
+  await tab(p, 'atmen'); assert.equal(await p.eval(box + '.hidden'), true); await tab(p, 'wetter'); assert.match(await p.text('warn'), /Sturm ab 1\.500 m Höhe, Stufe Violett/); assert.equal(await p.eval(box + '.className'), 'warn l1', 'Rand nach der Warnung im Ort'); assert.deepEqual(p.errors, []); await p.close();
+  const q = await visit({ warn: () => undefined }); await q.goto(base); await q.until('/gerade nicht erreichbar/.test(' + box + '.textContent)', 'Hinweis auf die Störung'); await tab(q, 'allergie'); assert.equal(await q.eval(box + '.hidden'), true); assert.deepEqual(q.errors, []); await q.close();
+});
 test('Website, Stromsparen: lädt Wetter und Karte nur, wenn man sie sieht; in Ruhe bewegt sich nichts', opt, async () => {
   const p = await visit(), wx = () => p.asked.filter(x => /nowcast|tawes|nwp|ensemble|weather-days/.test(x)), rest = ms => new Promise(r => setTimeout(r, ms)), tab = v => p.eval('document.querySelector(\'nav.tabs button[data-view="' + v + '"]\').click()');
   await p.goto(base + '#atmen'); await p.until('document.getElementById("ex-name").textContent', 'Übung'); await rest(1200); assert.ok(p.asked.includes('air_days')); assert.deepEqual(wx(), [], 'unter „Atmen“ braucht es kein Wetter');

@@ -107,7 +107,8 @@ function renderToday(){
   $('aqi-dot').style.background = b.color; markVerdict('verdict', b.color);
   $('aqi-val').textContent = t.aqi_max;
   const v = (t.aqi_hourly || [])[hourNow()];
-  $('lede').textContent = b.text + ' Die Zahl ist der höchste Wert von heute.' + (v == null ? '' : ' Jetzt liegt sie bei ' + v + '.');
+  const risk = b === BANDS[0] && warn && warn.risk();       // bei einer Warnung nicht zu Bewegung im Freien raten
+  $('lede').textContent = (risk ? 'Saubere Luft.' + outdoors(risk) : b.text) + ' Die Zahl ist der höchste Wert von heute.' + (v == null ? '' : ' Jetzt liegt sie bei ' + v + '.');
   $('air-stand').textContent = p.updated ? 'Vorhersage von ' + stamp(p.updated) + '. Neue Werte gibt es einmal am Tag, am Morgen.' : '';
   put('scale-bar', BANDS.map(x => '<i'+(x===b?' class="on"':'')+' style="background:'+x.color+'"></i>').join(''));
   put('scale-list', BANDS.map((x, i) => '<div class="row fact"><span class="dot" style="background:'+x.color+'"></span><div class="name"><b>'+x.name+(x===b?' (heute)':'')+'</b><small>'+x.text+'</small></div><div class="val num">'+(i > 4 ? 'über 100' : i ? BANDS[i-1].max+1+'–'+x.max : 'bis 20')+'</div></div>').join(''));
@@ -147,7 +148,7 @@ function renderToday(){
 const airNow = () => { const t = today(), a = WX.air(), i = t && t.inversion; return a !== null ? a : i && hourNow() <= 10 ? { ...i, plan: true } : null; };   // undefined: wird noch geladen
 /** Bleibt gerade belastete Luft am Boden? Bei sauberer Luft ist wenig Wind kein Grund zur Vorsicht. */
 const stuck = () => { const a = airNow(); return !!a && a.level === 'stark' && murky(today()); };
-const wild = () => rough(WX.hours(true), todayKey());    // heute noch Sturm, Glätte oder Hitze?
+const wild = () => warn && warn.risk() || rough(WX.hours(true), todayKey());    // heute noch Sturm, Glätte oder Hitze?
 const stuckTip = () => 'Kaum Wind. Abgase und Feinstaub bleiben am Boden. ' + (hourNow() < 11 ? 'Besser zu Mittag hinausgehen.' : 'Große Straßen besser meiden.');
 const stamp = x => { const d = new Date(x), l = todayKey(d); return (l === todayKey() ? 'heute' : shortDay(l)) + ', ' + d.toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit' }) + ' Uhr'; };
 function renderAir(all){
@@ -256,7 +257,7 @@ const ozone = t => t.o3_max > 140 ? [2,'Ozon',fmt(t.o3_max)+' µg/m³ Spitze','V
 function showCheck(id, F, V, pill){
   const color = ['var(--q1)','var(--q3)','var(--q6)'], worst = Math.max(...F.map(f=>f[0]||0)), n = F.filter(f=>f[0]>0).length, gaps = F.filter(f=>f[2]==='keine Angabe').length;
   $(id+'-verdict').textContent = V[worst][0]; $(id+'-dot').style.background = color[worst]; markVerdict(id+'-verdict', color[worst]); $(id+'-lede').textContent = V[worst][1];
-  $(id+'-pill').textContent = n ? pill(n) : gaps ? (gaps > 1 ? 'Zwei Werte fehlen' : 'Ein Wert fehlt') + ', sonst nichts zu beachten' : 'Nichts Besonderes zu beachten';
+  $(id+'-pill').textContent = n ? pill(n) : gaps ? (gaps > 1 ? 'Zwei Werte fehlen' : 'Ein Wert fehlt') + ', sonst nichts zu beachten' : wild() ? 'Bei der Luft nichts Besonderes' : 'Nichts Besonderes zu beachten';
   // Sichtbar bleibt, was heute zu beachten ist oder fehlt. Was in Ordnung ist, steht hinter der Aufklapp-Zeile.
   const row = f => '<div class="row fact"><span class="dot"'+(f[0] === null ? '' : ' style="background:'+color[f[0]]+'"')+'></span><div class="name"><b>'+f[1]+'</b><small>'+f[3]+'</small></div><div class="val num">'+f[2]+'</div></div>';
   const see = F.filter(f => f[0] !== 0).sort((a,b)=>b[0]-a[0]), ok = F.filter(f => !see.includes(f)), open = wasOpen(id+'-ok'), unit = L => L.some(f => f[2].includes('µg')) ? UNIT : '';
@@ -417,6 +418,11 @@ const VIEWS = {
 const TITLES = { heute:'Luft, Pollen und Wetter heute', wetter:'Wetter und Regenradar', allergie:'Pollen-Check bei Allergie', atmen:'Geführte Atemübungen', copd:'Tageshinweise bei COPD', asthma:'Tageshinweise bei Asthma', eis:'Eisbaden und Kaltwasserschwimmen' };
 const WX = initWeather({ place: curPlace, go: v => go(v), onAir: () => { onAir(); if(view === 'heute') drawStand(); } });
 let view = '';
+// Amtliche Wetterwarnungen: eigener Programmteil, lädt gleich nach dem Start und in jeder Ansicht, denn sie gehen alle an
+let warn = null;
+const warnPlace = () => { const p = curPlace(); return p.nearId && PLACES.find(q => q.id === p.nearId) || p; };      // der genaue Standort bleibt am Gerät: Es gilt der nächste Ort
+const warnJob = import('./warn-ui.js').then(m => { warn = m.initWarn({ place: warnPlace, view: () => view, esc, changed: () => renderAll() }); }).catch(e => console.warn('Warnungen nicht ladbar', e));
+const warned = force => warnJob.then(() => warn && warn.load(force));
 const stale = new Set(Object.keys(VIEWS));
 const paint = () => { if(stale.delete(view)) VIEWS[view](); };
 // Stromsparen: Wetter und Wind lädt nur, wer sie gerade sieht. In den anderen Ansichten merkt sich die App das und holt es beim Wechsel nach.
@@ -431,7 +437,7 @@ function show(v){
   Object.keys(VIEWS).forEach(k => { $('v-'+k).hidden = k !== v; });
   document.querySelectorAll('nav.tabs button').forEach(b => { if(b.dataset.view === v) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
   if(due) weather();
-  paint(); WX.setOpen(v === 'wetter'); play($('v-' + v));
+  if(warn) warn.draw(); paint(); WX.setOpen(v === 'wetter'); play($('v-' + v));
 }
 /** Wechselt die Ansicht und beginnt oben. */
 function go(v){ const again = v === view && !calm(); if(location.hash.slice(1) !== v) location.hash = v; show(v); window.scrollTo({ top: 0, behavior: again ? 'smooth' : 'auto' }); }
@@ -543,7 +549,7 @@ async function setPlace(id, auto){
   }
   st.textContent = ''; placeId = id; loading = false;
   if(!auto){ LS.set('aw-place', id); autoInfo = ''; }
-  renderAll(); fill();                                     // gemerkte Werte sofort zeigen, wenn nötig im Hintergrund auffrischen
+  renderAll(); fill(); warned();                           // gemerkte Werte sofort zeigen, wenn nötig im Hintergrund auffrischen
   return true;
 }
 // Suche ohne Rücksicht auf Punkte, Bindestriche und Umlaute: „st gallen“, „goetzis“ und „gotzis“ finden den Ort
@@ -597,7 +603,7 @@ async function showPosition(lat, lon, id){                 // id: nächster Ort,
   try {
     const g = await loadGps(lat, lon, near.id); await around;
     if(my !== turn) return;
-    putGps(g); renderAll();
+    putGps(g); renderAll(); warned();
     st.textContent = 'Live-Daten für deinen genauen Standort' + (km < 40 ? ' (bei ' + near.name + ')' : '') + '.';
   } catch(e){
     console.warn('Standortwerte nicht erreichbar', e); await around;
@@ -697,7 +703,7 @@ async function refresh(timer, pull){
     if(shownHour !== hourNow()){ shownHour = hourNow(); if(view === 'heute') renderToday(); else stale.add('heute'); }   // „Jetzt“ gilt für die laufende Stunde
     wx = weather(pull);
   }
-  const moved = follow(pull), [base] = await Promise.all([texts && loadBase(), pull && moved, fill(false, pull), pull && wx, pull && view === 'eis' && ice && ice.look()]);
+  const moved = follow(pull), [base] = await Promise.all([warned(pull), texts && loadBase(), pull && moved, fill(false, pull), pull && wx, pull && view === 'eis' && ice && ice.look()]);
   if(base) applyBase();
   maybePopup();
 }

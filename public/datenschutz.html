@@ -41,7 +41,7 @@
   <section>
     <h2>3. Luftdaten, Orte und Inhalte (Datenbank)</h2>
     <p>Beim Öffnen lädt Atemwetter die Ortsliste, die täglichen Luft- und Pollenwerte des gewählten Ortes sowie Texte (Tipp der Woche, Partner-Angebot) aus einer Datenbank. Diese betreibt für uns Supabase, Inc. (USA) auf Servern in Frankfurt am Main (EU). Übertragen werden dabei der gewählte Ort (z. B. „Dornbirn“) und technisch notwendige Verbindungsdaten (IP-Adresse, Zeitpunkt, Browser-Kennung). Weitere Angaben von dir werden nicht übertragen. Wir werten nicht aus, wer welchen Ort abruft.</p>
-    <p>Hast du die Standort-Funktion eingeschaltet (Punkt 4), fragt die App für Pollen und Wochentipp den nächstgelegenen Ort unserer Liste ab. Der Standort selbst wird nicht an die Datenbank geschickt.</p>
+    <p>Hast du die Standort-Funktion eingeschaltet (Punkt 4), fragt die App für Pollen, Wochentipp und Wetterwarnungen den nächstgelegenen Ort unserer Liste ab. Der Standort selbst wird nicht an die Datenbank geschickt.</p>
     <p><b>Rechtsgrundlage:</b> Art. 6 Abs. 1 lit. f DSGVO (Bereitstellung der App). Supabase verarbeitet die Daten als unser Auftragsverarbeiter (Art. 28 DSGVO); für einen möglichen Zugriff aus den USA bestehen EU-Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO).</p>
   </section>
 
@@ -49,6 +49,7 @@
     <h2>3a. Wetter, Regenradar und UV-Index</h2>
     <p>Für die Wetteranzeige ruft dein Gerät die Werte direkt bei der GeoSphere Austria ab (Bundesanstalt für Geologie, Geophysik, Klimatologie und Meteorologie, Hohe Warte 38, 1190 Wien). Übertragen werden die Koordinaten des gewählten Ortes (auf 0,01 Grad, rund 1 km, gerundet), die Nummer der nächsten Messstation und technisch notwendige Verbindungsdaten wie deine IP-Adresse. Der genaue Standort wird nur verwendet, wenn du ihn einschaltest (siehe Punkt 4). GeoSphere Austria ist für die Verarbeitung auf ihren Servern selbst verantwortlich.</p>
     <p>Die Vorhersage für die späteren Tage lädt dein Gerät von unserem Server bei Supabase (siehe Punkt 3). Übertragen werden der gewählte Ort aus unserer Liste und Verbindungsdaten wie deine IP-Adresse. Unser Server holt die Werte beim Deutschen Wetterdienst. Dein Gerät fragt dort nicht an. Der Dienst bekommt deshalb keine Daten von dir.</p>
+    <p>Amtliche Wetterwarnungen lädt dein Gerät ebenfalls von unserem Server bei Supabase, beim Öffnen und solange du die App benutzt. Übertragen werden der gewählte Ort aus unserer Liste und Verbindungsdaten wie deine IP-Adresse. Bei eingeschaltetem Standort ist das der nächstgelegene Ort der Liste. Unser Server holt die Warnungen bei GeoSphere Austria, beim Deutschen Wetterdienst und bei Meteoalarm. Deine IP-Adresse bekommen diese Stellen dabei nicht.</p>
     <p>Öffnest du die Ansicht „Eisbad“, lädt dein Gerät die Messwerte der Gewässer und die Badeplätze in der Nähe ebenfalls von unserem Server bei Supabase. Übertragen werden der gewählte Ort aus unserer Liste und Verbindungsdaten wie deine IP-Adresse. Unser Server holt die Werte bei öffentlichen Stellen: Land Vorarlberg, Land Tirol, ehyd.gv.at, AGES, Bundesamt für Umwelt (Schweiz), Wasserforschungsinstitut Eawag (Schweiz) und Wasserstraßen- und Schifffahrtsverwaltung (Deutschland). Dein Gerät fragt dort nicht an. Deine Angaben zum Bad (geübt oder neu, Gewässer, Wassertemperatur, Dauer) bleiben auf deinem Gerät.</p>
     <p>Den UV-Index berechnet dein Gerät selbst. Grenzen, Seen und Orte der Regenkarte liegen in der App. Die Bilder vom Gelände kommen von unserer Website (siehe Punkt 2). Ein fremder Kartendienst wird nicht aufgerufen. Wir (MAYOKA) erhalten die Abfragen bei GeoSphere Austria nicht. Die Werte der letzten Orte werden auf deinem Gerät zwischengespeichert, damit weniger Daten geladen werden.</p>
     <p><b>Rechtsgrundlage:</b> berechtigtes Interesse an der Anzeige des aktuellen Wetters als Teil der App (Art. 6 Abs. 1 lit. f DSGVO).</p>
@@ -60,7 +61,7 @@
     <ul>
       <li>Der Standort wird auf deinem Gerät ermittelt. Auf Android-Geräten stellt diesen Dienst das Betriebssystem bereit (je nach Einstellung mit Google-Standortdiensten); darauf haben wir keinen Einfluss.</li>
       <li>Um die Luft- und Wetterwerte zu laden, schickt die App einen <b>auf 0,01 Grad (rund 1 km) gerundeten</b> Punkt an die GeoSphere Austria (Bundesanstalt für Geologie, Geophysik, Klimatologie und Meteorologie, Hohe Warte 38, 1190 Wien). Dabei wird technisch auch deine IP-Adresse übertragen. GeoSphere Austria ist für die Verarbeitung auf ihren Servern selbst verantwortlich.</li>
-      <li>Wir (MAYOKA) erhalten deinen Standort nicht und speichern ihn nicht. Aus unserer Datenbank lädt die App nur die Pollenwerte und den Wochentipp des nächstgelegenen Ortes unserer Liste (Punkt 3). Der zuletzt ermittelte Standort und die Werte dafür werden nur auf deinem Gerät zwischengespeichert.</li>
+      <li>Wir (MAYOKA) erhalten deinen Standort nicht und speichern ihn nicht. Aus unserer Datenbank lädt die App nur Pollenwerte, Wochentipp und Wetterwarnungen des nächstgelegenen Ortes unserer Liste (Punkt 3). Der zuletzt ermittelte Standort und die Werte dafür werden nur auf deinem Gerät zwischengespeichert.</li>
     </ul>
     <p><b>Rechtsgrundlage:</b> deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO; Zugriff auf das Gerät nach § 165 Abs. 3 TKG 2021). <b>Widerruf</b> jederzeit: Häkchen entfernen bzw. die Standort-Berechtigung in den Einstellungen des Browsers oder von Android entziehen. Die Rechtmäßigkeit der bis dahin erfolgten Verarbeitung bleibt unberührt.</p>
   </section>
@@ -76,7 +77,7 @@
       <li>deine eigenen Atemzeiten bei den Atemübungen, falls du sie änderst,</li>
       <li>deine Angaben im Eisbad (geübt oder neu, Gewässer, Wassertemperatur, Dauer),</li>
       <li>ob die Morgen-Mitteilung eingeschaltet ist und zu welcher Uhrzeit,</li>
-      <li>zwischengespeicherte Luft-, Pollen- und Wetterwerte der zuletzt gewählten Orte, die Ortsliste, die letzte Regenkarte und die Texte der App sowie den zuletzt ermittelten Standort (nur bei eingeschalteter Standortfunktion),</li>
+      <li>zwischengespeicherte Luft-, Pollen- und Wetterwerte sowie Wetterwarnungen der zuletzt gewählten Orte, die Ortsliste, die letzte Regenkarte und die Texte der App sowie den zuletzt ermittelten Standort (nur bei eingeschalteter Standortfunktion),</li>
       <li>im Browser: das Programm von Atemwetter selbst (Seite, Gestaltung, Schriften), damit es schneller und auch ohne Internet öffnet,</li>
       <li>in der Android- und iPhone-App: die zuletzt heruntergeladene Programmversion von Atemwetter.</li>
     </ul>

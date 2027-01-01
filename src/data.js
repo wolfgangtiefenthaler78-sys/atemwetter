@@ -22,9 +22,9 @@ export function todayOf(p){ const t = viennaToday(); return (p && p.days || []).
 /* ---------- Abruf ---------- */
 // Beim ersten Besuch der Website hat die Seite diese Abfragen schon gestartet, während das Programm noch lädt (vite.config.js)
 const EARLY = typeof window === 'object' && window.__AW_PRE || {};
-async function rest(path, body){
+async function rest(path, body, ms = REST_MS){
   const c = new AbortController(); let timer;
-  const late = new Promise((_, no) => { timer = setTimeout(() => { c.abort(); no(new Error('Zeitüberschreitung')); }, REST_MS); });
+  const late = new Promise((_, no) => { timer = setTimeout(() => { c.abort(); no(new Error('Zeitüberschreitung')); }, ms); });
   const job = (async () => {
     const sent = EARLY[path]; delete EARLY[path];
     const own = path[0] === '/';                         // eigene Funktion statt Tabelle: ohne Schlüssel, so entfällt die Vorabfrage des Browsers
@@ -195,9 +195,17 @@ export const push = {
   remove: endpoint => rest('rpc/delete_push_subscription', { p_endpoint: endpoint })
 };
 
-/** Wassertemperaturen in der Nähe eines Ortes (Ansicht „Eisbad“), Aufbau: supabase/functions/water/water.js. Eine halbe Stunde auf dem Gerät gemerkt, bei einer Störung helfen Werte bis 3 Stunden aus. */
 /** Testpreise, Aktionen und Öffnungszeiten von mayoka.at (supabase/functions/mayoka). Wie oft gefragt wird, regelt src/promo.js. */
 export const siteInfo = () => rest('/functions/v1/mayoka');
+/** Amtliche Wetterwarnungen für einen Ort (supabase/functions/warnings). 5 Minuten auf dem Gerät gemerkt; scheitert der Abruf, gilt der letzte Stand bis zu 90 Minuten (warn-ui.js). Der Deutsche Wetterdienst braucht meist 4, manchmal über 10 Sekunden. */
+export const keptWarnings = id => { let c = null; try { c = JSON.parse(localStorage.getItem('aw-warn') || 'null'); } catch(e){} return c && c.id === id && age(c.got) < 90 * MIN ? c : null; };
+export async function warnings(id, force){
+  const mine = keptWarnings(id); let c = mine; if(mine && age(c.got) < (force ? 1 : 5) * MIN) return c;
+  try { const n = await rest('/functions/v1/warnings?ort=' + enc(id), null, 25000); if(!n || !Array.isArray(n.list)) throw new Error('unvollständig'); c = { ...n, id, got: Date.now() }; } catch(e){ if(mine) return c; throw e; }
+  try { localStorage.setItem('aw-warn', JSON.stringify(c)); } catch(e){}
+  return c;
+}
+/** Wassertemperaturen in der Nähe eines Ortes (Ansicht „Eisbad“), Aufbau: supabase/functions/water/water.js. Eine halbe Stunde auf dem Gerät gemerkt, bei einer Störung helfen Werte bis 3 Stunden aus. */
 export async function waterTemps(id, force){
   const K = 'aw-water'; let c = null; try { c = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e){}
   const mine = c && c.id === id && age(c.got) < 3 * HOUR; if(mine && age(c.got) < (c.late ? 2 : force ? 10 : 30) * MIN) return c;      // late: ein Teil der Werte fehlte

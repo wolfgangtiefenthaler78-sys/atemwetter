@@ -79,7 +79,7 @@ export function initRadar({ place, key, isOpen, type }){
     const f = radar.frames[frame], m = Math.round((f.t - Date.now()) / 60000), lab = clock(frame);
     const o = here(frame);
     $('wx-map-r').value = frame; $('wx-map-r').setAttribute('aria-valuetext', lab + ', ' + o); $('wx-map-t').textContent = lab; $('wx-map-o').textContent = o; bubble();
-    $('wx-map-d').textContent = f.live ? (m <= 7 ? 'jetzt' : 'aus dem Radar') : 'Vorhersage';
+    $('wx-map-d').textContent = f.live ? (m <= 8 ? 'jetzt' : 'aus dem Radar') : 'Vorhersage';
     $('wx-map-none').hidden = !drawRadar(cv, radar, frame, view.now, place(), { keep: keep(), again });
   }
 
