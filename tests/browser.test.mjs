@@ -479,6 +479,11 @@ test('Regenkarte: Ein Teil antwortet langsam → Karte sofort mit dem anderen, d
     assert.equal(await frames(p), all); assert.equal(p.maps.length, before, 'kommt vom Gerät, kein Abruf'); assert.deepEqual(p.errors, []); await p.close();
   }
 });
+test('Regenkarte: Fällt der fehlende Teil ganz aus, kommt der Hinweis dazu, ohne dass die Karte springt', opt, async () => {
+  let free; const gate = new Promise(r => { free = r; }), p = await openMap({ part: true, prob: async u => { if(!u.search.includes('bbox=')) return 'ok'; await gate; return 'fail'; } }), top = () => p.eval('Math.round(' + p.$('v') + '.getBoundingClientRect().top)'), high = () => p.eval(p.$('s') + '.offsetHeight');
+  await p.until(p.$('n') + '.textContent', 'ein Teil fehlt noch'); const [t, h] = [await top(), await high()]; free(); await p.until('/lädt gerade nicht/.test(' + p.$('s') + '.textContent)', 'Hinweis'); await p.wait(200);
+  assert.equal(await p.text('wx-map-n'), ''); assert.ok(await high() > h, 'der Satz braucht Platz'); assert.ok(Math.abs(await top() - t) <= 1, 'Karte bleibt stehen: ' + t + ' → ' + await top()); assert.deepEqual(p.errors, []); await p.close();
+});
 test('Regenkarte nach einem Ortswechsel: wartet nicht auf die Vorhersage für die nächsten Tage', opt, async () => {
   let free, later = false; const gate = new Promise(r => { free = r; }), p = await openMap({ forecast: async () => { if(later) await gate; return 'ok'; } }); later = true;
   await p.eval('document.getElementById("place-btn").click()'); await p.eval('document.querySelector(\'#place-list [data-id="bregenz"]\').click()'); await p.until('document.getElementById("place-label").textContent === "Bregenz"', 'anderer Ort'); await p.eval('document.getElementById("wx-map").scrollIntoView()');
