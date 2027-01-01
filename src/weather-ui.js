@@ -27,17 +27,21 @@ export function initWeather({ place, go, onAir }){
 
   async function update(retry){
     const p = place(), k = keyOf(p);
-    busy = document.visibilityState === 'visible'; failed = false; draw(p);
+    busy = document.visibilityState === 'visible'; failed = false; mapped = null; draw(p);
     if(!busy) return;
+    mapNow();
     // GeoSphere lässt sich manchmal eine halbe Minute Zeit: Nach 12 Sekunden gilt, was der Deutsche Wetterdienst schon geliefert hat
     late = false; clearTimeout(slow); slow = setTimeout(() => { if(busy && keyOf(place()) === k){ late = true; draw(p); } }, 12000);
     let c = null; try { c = await load(p, retry); } catch(e){}
     if(keyOf(place()) !== k) return;                    // inzwischen anderer Ort gewählt
     busy = false; clearTimeout(slow); failed = !c || !!(c.nowErr || c.fcErr); draw(p);
-    if(open && seen) loadMap();
+    if(open && seen && mapped !== w.outNow) loadMap();
   }
+  /** Die Karte wartet nicht, bis alle Wetterwerte da sind: Nach einem Ortswechsel lädt sie, sobald der erste da ist, einmal je Abruf. */
+  let mapped = null;
+  function mapNow(){ if(mapped === null && open && seen && !$('wx-map').hidden){ mapped = w.outNow; loadMap(); } }
 
-  onPart(() => { if(busy) draw(place()); });
+  onPart(() => { if(busy){ draw(place()); mapNow(); } });
 
   function draw(p){
     const c = cached(p); w = build(p, c); wKey = keyOf(p);

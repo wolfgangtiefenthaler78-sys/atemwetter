@@ -6,7 +6,7 @@ import { mapView } from './map-zoom.js';
 import { local } from './weather.js';
 
 const $ = id => document.getElementById(id), hm = t => local(t).time;
-const NOTE = { load: 'Der größere Umkreis wird geladen …', err: 'Der größere Umkreis lädt gerade nicht.' };
+const NOTE = { load: 'Der größere Umkreis wird geladen …', err: 'Der größere Umkreis lädt gerade nicht.', now: 'Vorhersage. Das Radar lädt noch …', ens: 'Radar. Die Stunden danach laden noch …' };
 
 /** @param ctx { place(): gewählter Ort, key(Ort): Kennung, isOpen(): Ansicht „Wetter“ offen, type(t): Regen oder Schnee am eigenen Ort } */
 export function initRadar({ place, key, isOpen, type }){
@@ -20,15 +20,21 @@ export function initRadar({ place, key, isOpen, type }){
     if(!radar) status('Die Regenkarte wird geladen …');
     $('wx-map-go').hidden = true;
     try {
-      const d = await loadRadar(p, outNow); if(key(place()) !== k || (playing && at === k)) return;
-      const t = radar && at === k && frame ? radar.frames[frame].t : 0; stop(); radar = d; at = k; noNow = outNow; failed = false; frame = Math.max(0, d.frames.findIndex(x => x.t === t));
-      $('wx-map-r').max = d.frames.length - 1; $('wx-map-box').hidden = false; view.center(d.center); bar(); if(isOpen()) hoursBelow();
-      status([outNow ? 'Hier gibt es kein Radar, nur die Vorhersage.' : d.ens ? '' : 'Die Vorhersage für später lädt gerade nicht. Die Karte reicht nur bis ' + hm(d.frames[d.frames.length - 1].t) + ' Uhr.', d.frames.some(x => x.wet) ? '' : 'Rund um deinen Ort ist bis ' + hm(d.frames[d.frames.length - 1].t) + ' Uhr kein Regen in Sicht.'].filter(Boolean).join(' '));
-      draw(); wide();
+      const d = await loadRadar(p, outNow, d => { if(key(place()) === k && !(radar && at === k)) show(d, k, outNow); });      // ein Teil ist da: gleich zeigen, aber nie statt einer ganzen Karte
+      if(key(place()) === k && !(playing && at === k && !radar.wait)) show(d, k, outNow);
     } catch(e){
       console.warn('Regenkarte nicht erreichbar', e); if(key(place()) !== k) return;
       status('Die Regenkarte kann gerade nicht geladen werden.', true); $('wx-map-go').hidden = false; $('wx-map-go').textContent = 'Nochmals versuchen';
     }
+  }
+  /** Neue Karte zeigen. Uhrzeit und Ausschnitt bleiben; kommt nur der fehlende Teil dazu, läuft auch das Abspielen weiter. */
+  function show(d, k, outNow){
+    const rest = radar && at === k && radar.wait, t = radar && at === k && frame ? radar.frames[frame].t : 0, top = rest ? box.getBoundingClientRect().top : 0; if(!rest) stop();
+    radar = d; at = k; noNow = outNow; failed = false; frame = Math.max(0, d.frames.findIndex(x => x.t >= t));
+    $('wx-map-r').max = d.frames.length - 1; $('wx-map-box').hidden = false; view.center(d.center); bar(); if(isOpen()) hoursBelow();
+    status([outNow ? 'Hier gibt es kein Radar, nur die Vorhersage.' : d.ens || d.wait ? '' : 'Die Vorhersage für später lädt gerade nicht. Die Karte reicht nur bis ' + hm(d.frames[d.frames.length - 1].t) + ' Uhr.', d.wait || d.frames.some(x => x.wet) ? '' : 'Rund um deinen Ort ist bis ' + hm(d.frames[d.frames.length - 1].t) + ' Uhr kein Regen in Sicht.'].filter(Boolean).join(' '));
+    const jump = rest ? box.getBoundingClientRect().top - top : 0; if(jump) scrollBy({ top: jump, behavior: 'instant' });      // kommt der Satz darüber erst jetzt dazu, bleibt die Karte trotzdem stehen
+    draw(); wide();
   }
   function status(t, err){ st.hidden = !t; st.className = err ? 'status err' : 'status'; st.textContent = t; }
 
@@ -36,7 +42,7 @@ export function initRadar({ place, key, isOpen, type }){
       Bei wenigen Kilometern erst, wenn die Karte kurz ruht: Wer mit zwei Fingern vergrößert, zuckt am Anfang oft in die andere Richtung. */
   function wide(){
     clearTimeout(rest); const over = radar && !radar.full ? beyond(radar, view.now) : 0;
-    if(over <= 0){ failed = false; note(''); } else if(busy === radar) note(NOTE.load); else if(failed) note(NOTE.err, true); else if(over > 6) more(); else rest = setTimeout(more, 400);
+    if(over <= 0){ failed = false; note(radar && radar.wait ? NOTE[radar.wait] : ''); } else if(busy === radar) note(NOTE.load); else if(failed) note(NOTE.err, true); else if(over > 6) more(); else rest = setTimeout(more, 400);
   }
   function more(){
     const d = radar; if(!d || busy === d) return;

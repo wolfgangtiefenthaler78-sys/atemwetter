@@ -78,7 +78,7 @@ async function visit({ width = 390, height = 844, down = false, noApp = false, h
     if(hang && u.search.includes('place_id=eq.' + hang)) return;
     if(u.origin === new URL(SITE_URL).origin || u.hostname === 'github.com'){ const b = site(u); if(b === undefined) return; return b === null ? answer('failRequest', { errorReason: 'InternetDisconnected' }) : answer('fulfillRequest', { responseCode: b ? 200 : 204, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from(b).toString('base64') }); }
     if(slow && u.hostname.endsWith('supabase.co')) await new Promise(r => setTimeout(r, slow));
-    const f = u.pathname.includes('nwp-v2') ? forecast(asked.filter(x => x.startsWith('nwp-v2')).length) : u.pathname.includes('nowcast') ? near() : u.pathname.includes('ensemble') ? prob() : 'ok'; if(f === 'hang') return; if(f === 'fail') return answer('failRequest', { errorReason: 'ConnectionReset' });
+    const f = u.pathname.includes('nwp-v2') ? await forecast(asked.filter(x => x.startsWith('nwp-v2')).length) : u.pathname.includes('nowcast') ? await near(u) : u.pathname.includes('ensemble') ? await prob(u) : 'ok'; if(f === 'hang') return; if(f === 'fail') return answer('failRequest', { errorReason: 'ConnectionReset' });
     if(outside && u.hostname.includes('geosphere')) return answer('fulfillRequest', { responseCode: 400, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }], body: Buffer.from('{"detail":"Requested point 53.55,10.0 is outside of dataset bounds!"}').toString('base64') });   // so antwortet GeoSphere außerhalb des Wettergebiets
     const many = u.searchParams.getAll('lat_lon').length; if(u.search.includes('bbox=')) maps.push(u.pathname.split('/').pop().split('-')[0]); else if(many > 1){ maps.push(many); if(points() === 'fail') return answer('failRequest', { errorReason: 'ConnectionReset' }); }      // Regenkarte
     if(!down && u.search.includes('netcdf')) return answer('fulfillRequest', { responseCode: 200, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }], body: karte(u).toString('base64') });
@@ -424,6 +424,7 @@ test('Bild zum Teilen: entsteht erst auf Knopfdruck, Ort nur mit Häkchen', opt,
 async function openMap(o = {}){
   const p = await visit(o); await p.goto(base + (o.page || '') + '#wetter'); await p.until('!document.getElementById("wx-map").hidden', 'Regenkarte im Wetter'); await p.eval('document.getElementById("wx-map").scrollIntoView()');
   await p.until('!document.getElementById("wx-map-box").hidden', 'Regenkarte'); await p.until('document.getElementById("wx-map-t").textContent', 'Bild');
+  if(!o.part) await p.until('!document.getElementById("wx-map-n").textContent', 'Radar und Vorhersage');      // part: ein Teil fehlt noch
   if(!o.page){ await p.until('performance.getEntriesByType("resource").filter(r => /berge1/.test(r.name) && r.responseEnd).length === 4', 'Gelände, nur die vier Bilder rund um den Ort'); await new Promise(r => setTimeout(r, 150)); }
   const $ = id => 'document.getElementById("wx-map-' + id + '")', wait = ms => new Promise(r => setTimeout(r, ms)), rest = () => wait(330);          // Übergang: 0,2 Sekunden
   return { ...p, $, wait, rest, async tap(id){ await p.eval($(id) + '.click()'); await rest(); }, pic: () => p.eval($('c') + '.toDataURL()'), shown: id => p.eval('!' + $(id) + '.hidden && ' + $(id) + '.offsetParent !== null'), off: id => p.eval($(id) + '.getAttribute("aria-disabled") === "true"'),
@@ -463,6 +464,26 @@ test('Regenkarte, wenn die Wahrscheinlichkeiten ausfallen: ehrlicher Hinweis, Ra
     assert.match(await p.text('wx-map-s'), new RegExp('^Die Vorhersage für später lädt gerade nicht\\. Die Karte reicht nur bis ' + end.replace(' Uhr', '') + ' Uhr\\.')); const x = await p.eval('[...document.querySelectorAll("#wx-map-x span")].map(e => { const r = e.getBoundingClientRect(); return [e.textContent, r.left, r.right]; })');
     assert.ok(x.length > 2 && x.every((a, i) => !i || a[1] >= x[i - 1][2]), JSON.stringify(x)); assert.equal(new Set(x.map(a => parseInt(a[0]))).size >= x.length - 1, true); assert.equal(await p.eval('document.documentElement.scrollWidth <= innerWidth'), true);
     await p.eval(p.$('r') + '.value = 99; ' + p.$('r') + '.dispatchEvent(new Event("input"))'); assert.equal(await p.text('wx-map-d'), 'aus dem Radar'); assert.match(await p.text('wx-day-t'), /Grad\.|möglich\./); assert.deepEqual(p.errors, []); await p.close(); }
+});
+test('Regenkarte: Ein Teil antwortet langsam → Karte sofort mit dem anderen, der Rest kommt dazu; beim nächsten Öffnen nichts doppelt laden', opt, async () => {
+  const map = u => u.search.includes('bbox='), frames = p => p.eval('Number(document.getElementById("wx-map-r").max) + 1'), when = p => p.eval('document.getElementById("wx-map-t").textContent');
+  for(const late of ['prob', 'near']){
+    let free, n = 0; const gate = new Promise(r => { free = r; }), p = await openMap({ part: true, width: 320, [late]: async u => { if(map(u)){ n++; await gate; } return 'ok'; } });      // openMap wartet schon auf das erste Bild
+    await p.until(p.$('n') + '.textContent', 'Hinweis'); assert.equal(await p.text('wx-map-n'), late === 'prob' ? 'Radar. Die Stunden danach laden noch …' : 'Vorhersage. Das Radar lädt noch …'); assert.equal(await p.shown('again'), false);
+    assert.doesNotMatch(await p.text('wx-map-s'), /gerade nicht/); assert.equal(await p.text('wx-map-d'), late === 'prob' ? 'jetzt' : 'Vorhersage'); assert.equal(await p.eval('document.documentElement.scrollWidth <= innerWidth'), true);
+    const few = await frames(p), top = await p.eval(p.$('v') + '.getBoundingClientRect().top'); let t = '';
+    if(late === 'prob'){ await p.tap('p'); await p.wait(600); } else { await p.eval(p.$('r') + '.value = 6; ' + p.$('r') + '.dispatchEvent(new Event("input"))'); t = (await when(p)).replace(/^.*bis /, ''); }
+    free(); await p.until($none(p), 'vollständig'); const all = await frames(p); assert.ok(all > few, few + ' → ' + all); assert.ok(n <= 2);
+    if(late === 'prob') assert.equal(await p.eval(p.$('p') + '.textContent'), 'Anhalten', 'Abspielen läuft weiter'); else { assert.equal((await when(p)).replace(/^.*bis /, ''), t, 'gleiche Uhrzeit'); assert.equal(await p.eval(p.$('v') + '.getBoundingClientRect().top'), top, 'Karte springt nicht'); }
+    const before = p.maps.length; await p.goto(base + 'impressum.html'); await p.goto(base + '#wetter'); await p.until('document.getElementById("wx-map") && !document.getElementById("wx-map").hidden', 'neu geöffnet'); await p.eval('document.getElementById("wx-map").scrollIntoView()'); await p.until('!document.getElementById("wx-map-box").hidden', 'Karte vom Gerät');
+    assert.equal(await frames(p), all); assert.equal(p.maps.length, before, 'kommt vom Gerät, kein Abruf'); assert.deepEqual(p.errors, []); await p.close();
+  }
+});
+test('Regenkarte nach einem Ortswechsel: wartet nicht auf die Vorhersage für die nächsten Tage', opt, async () => {
+  let free, later = false; const gate = new Promise(r => { free = r; }), p = await openMap({ forecast: async () => { if(later) await gate; return 'ok'; } }); later = true;
+  await p.eval('document.getElementById("place-btn").click()'); await p.eval('document.querySelector(\'#place-list [data-id="bregenz"]\').click()'); await p.until('document.getElementById("place-label").textContent === "Bregenz"', 'anderer Ort'); await p.eval('document.getElementById("wx-map").scrollIntoView()');
+  await p.until('!document.getElementById("wx-map-box").hidden && /^Bregenz/.test(document.getElementById("wx-map-o").textContent)', 'Karte für Bregenz, obwohl die Vorhersage noch fehlt'); await p.until($none(p), 'vollständig'); assert.equal(p.maps.length, 4, 'Radar und Vorhersage je Ort einmal');
+  free(); await p.until('document.querySelectorAll("#wx-dlist [data-d]").length > 2', 'Vorhersage'); await p.wait(300); assert.equal(p.maps.length, 4, 'nichts doppelt geladen'); assert.deepEqual(p.errors, []); await p.close();
 });
 const $none = p => p.$('n') + '.textContent === ""';
 test('Regenkarte: sechs Farben, Zeitbalken mit dem Regen am Ort, Antippen zeigt den Regen an jeder Stelle', opt, async () => {

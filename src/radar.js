@@ -47,8 +47,14 @@ export function bbox([cx, cy], size, a){
   if(b[0] >= b[2] || b[1] >= b[3]) throw new Error('außerhalb des Gebiets');
   return b.map(x => x.toFixed(2)).join(',');
 }
-async function grid(query, box, extra = ''){
-  const h = new File(await getData(HUB + 'grid/forecast/' + query + '&bbox=' + box + extra + '&output_format=netcdf', 'arrayBuffer'), 'karte');
+/* Die Karte rund um den Ort bleibt am Gerät, je Datensatz nur die letzte: Wer die App bald wieder öffnet, sieht sie sofort und lädt nichts doppelt. */
+const KEPT = 'karte-1', shelf = async f => { try { return await f(await caches.open(KEPT)); } catch(e){ return null; } };      // ältere Geräte ohne diesen Speicher laden wie bisher
+const saved = url => shelf(async c => { const r = await c.match(url); return r ? r.arrayBuffer() : null; });
+const save = (url, b) => shelf(async c => { const all = await c.keys(), kind = url.split('?')[0] + '?'; for(const r of all) if(r.url.includes(kind)) await c.delete(r); await c.put(url, new Response(b)); });
+/** keep: unter diesem Namen am Gerät aufheben */
+async function grid(query, box, extra = '', keep = ''){
+  const old = keep && await saved(keep), b = old || await getData(HUB + 'grid/forecast/' + query + '&bbox=' + box + extra + '&output_format=netcdf', 'arrayBuffer'), h = new File(b, 'karte');
+  if(keep && !old) save(keep, b);
   const tv = h.get('time'), unit = /(minutes|hours|seconds) since (\d{4}-\d\d-\d\d)[ T](\d\d:\d\d)/.exec(tv.attrs.units);
   if(!unit) throw new Error('Zeitangabe unbekannt');
   const t0 = Date.parse(unit[2] + 'T' + unit[3] + ':00Z'), ms = { minutes: 60000, hours: HOUR, seconds: 1000 }[unit[1]];
@@ -56,13 +62,13 @@ async function grid(query, box, extra = ''){
 }
 /** Für jeden Punkt unseres Rasters (Zeile 0 ist Norden) die passende Stelle in den geladenen Daten, −1 = keine. */
 function index(n, [cx, cy], f){ const o = new Int32Array(n * n); for(let r = 0; r < n; r++) for(let c = 0; c < n; c++) o[r * n + c] = f(cx - n / 2 + 0.5 + c, cy + n / 2 - 0.5 - r); return o; }
-async function nowcast(at, size){
-  const { h, t } = await grid('nowcast-v1-15min-1km?parameters=rr', bbox(at, size, NOW)), v = h.get('rr'), [, ny, nx] = v.shape, x = h.get('x').value, y = h.get('y').value, dy = (y[ny - 1] - y[0]) / (ny - 1);
+async function nowcast(at, size, key){
+  const { h, t } = await grid('nowcast-v1-15min-1km?parameters=rr', bbox(at, size, NOW), '', key && '/karte/now?' + key), v = h.get('rr'), [, ny, nx] = v.shape, x = h.get('x').value, y = h.get('y').value, dy = (y[ny - 1] - y[0]) / (ny - 1);
   return { t, k: 0.04, v: Int16Array.from(v.value), size: nx * ny, i: index(size + 2, at, (X, Y) => { const c = Math.round(X - x[0] / 1000), r = Math.round((Y * 1000 - y[0]) / dy); return c < 0 || r < 0 || c >= nx || r >= ny ? -1 : r * nx + c; }) };   // 0,01 mm je 15 Minuten → mm pro Stunde
 }
 const hours = from => { const iso = h => new Date(from + h * HOUR).toISOString().slice(0, 13) + ':00'; return '&start=' + iso(1) + '&end=' + iso(14); };
-async function ensemble(at, hour0){
-  const { h, t } = await grid(ENS, bbox(at, VIEW, FC), hours(hour0)), v = h.get('tp_p50'), [, ny, nx] = v.shape;
+async function ensemble(at, hour0, key){
+  const { h, t } = await grid(ENS, bbox(at, VIEW, FC), hours(hour0), '/karte/ens?' + key), v = h.get('tp_p50'), [, ny, nx] = v.shape;
   const La = h.get('lat').value, Lo = h.get('lon').value, dA = (La[ny - 1] - La[0]) / (ny - 1), dO = (Lo[nx - 1] - Lo[0]) / (nx - 1);
   const scale = Number([].concat(v.attrs.scale_factor || 0.001)[0]) || 0.001;
   return { t, k: scale, v: v.value, v90: h.get('tp_p90').value, size: nx * ny, i: index(NN, at, (X, Y) => { const [a, o] = unproject(X, Y), r = Math.round((a - La[0]) / dA), c = Math.round((o - Lo[0]) / dO); return c < 0 || r < 0 || c >= nx || r >= ny ? -1 : r * nx + c; }) };
@@ -79,10 +85,16 @@ async function points([cx, cy], hour0){
 const two = async jobs => (await Promise.allSettled(jobs)).map(x => x.status === 'fulfilled' ? x.value : null);
 const spot = p => { const la = Number(p.lat.toFixed(2)), lo = Number(p.lon.toFixed(2)); return { key: la + ',' + lo, at: project(la, lo), hour0: Math.floor(Date.now() / HOUR) * HOUR }; };
 
-/** Liefert alle Zeitschritte der Karte: erst Viertelstunden aus dem Radar, dann Stunden aus der Vorhersage. */
-export async function loadRadar(p, noNow){
-  const { key, at, hour0 } = spot(p);
-  const [now, ens] = await two([noNow ? null : once('now', key + ',' + slot(), () => nowcast(at, VIEW)), once('ens', key + ',' + Math.floor(Date.now() / (2 * HOUR)), () => ensemble(at, hour0))]);
+/** Liefert alle Zeitschritte der Karte: erst Viertelstunden aus dem Radar, dann Stunden aus der Vorhersage.
+    GeoSphere antwortet oft auf eine der beiden Abfragen sofort, auf die andere erst nach 10 bis 20 Sekunden (gemessen am 1.1.2027).
+    Darum bekommt „part“ gleich die Karte mit dem, was da ist. Ihr Feld „wait“ sagt, was noch fehlt: now = Radar, ens = Vorhersage. */
+export async function loadRadar(p, noNow, part){
+  const { key, at, hour0 } = spot(p), nowKey = key + ',' + slot(), ensKey = key + ',' + Math.floor(Date.now() / (2 * HOUR));
+  const a = noNow ? null : once('now', nowKey, () => nowcast(at, VIEW, nowKey)), b = once('ens', ensKey, () => ensemble(at, hour0, ensKey)), all = two([a, b]);
+  let done = false; all.then(() => { done = true; });
+  const early = (job, wait) => job.then(d => setTimeout(() => { if(!done) try { part(Object.assign(wait === 'ens' ? compose(d, null, at) : compose(null, d, at), { wait })); } catch(e){} }, 120), () => {});      // kommen beide fast gleichzeitig, nur einmal zeichnen
+  if(a && part){ early(a, 'ens'); early(b, 'now'); }
+  const [now, ens] = await all;
   if(!now && !ens) throw new Error('keine Daten');
   return compose(now, ens, at);
 }
