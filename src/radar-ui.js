@@ -76,10 +76,10 @@ export function initRadar({ place, key, isOpen, type }){
   const clock = i => { const f = radar.frames[i], b = radar.frames[i - 1], t = f.t - 3600000; return (f.live ? hm(f.t) : (b && b.live && b.t > t ? '' : local(t).hour + ' ') + 'bis ' + local(f.t).hour) + ' Uhr'; };
   function draw(){
     if(!radar || !isOpen()) return;
-    const f = radar.frames[frame], m = Math.round((f.t - Date.now()) / 60000), lab = clock(frame);
+    const f = radar.frames[frame], off = x => Math.abs(x.t - Date.now()), lab = clock(frame);
     const o = here(frame);
     $('wx-map-r').value = frame; $('wx-map-r').setAttribute('aria-valuetext', lab + ', ' + o); $('wx-map-t').textContent = lab; $('wx-map-o').textContent = o; bubble();
-    $('wx-map-d').textContent = f.live ? (m <= 8 ? 'jetzt' : 'aus dem Radar') : 'Vorhersage';
+    $('wx-map-d').textContent = f.live ? (radar.frames.every(x => off(x) >= off(f)) ? 'jetzt' : 'aus dem Radar') : 'Vorhersage';
     $('wx-map-none').hidden = !drawRadar(cv, radar, frame, view.now, place(), { keep: keep(), again });
   }
 

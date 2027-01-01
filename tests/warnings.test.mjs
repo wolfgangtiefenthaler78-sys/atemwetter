@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as W from '../supabase/functions/warnings/warnings.js';
-import { KINDS, LEVELS, SOURCES, adviceOf, hazard, nameOf, sum, when } from '../src/warn.js';
+import { KINDS, LEVELS, SOURCES, adviceOf, hazard, known, mark, nameOf, sum, when } from '../src/warn.js';
 
 const read = f => readFileSync('tests/fixtures/' + f, 'utf8'), json = f => JSON.parse(read(f)), PLACES = JSON.parse(readFileSync('public/snapshot.json', 'utf8')).places, at = id => PLACES.find(p => p.id === id), H = 3600e3, NOW = Date.parse('2027-01-01T17:30:00Z');
 const plain = s => s.replace(/\u00a0/g, ' '), w = (k, l, from, till, o) => ({ k, l, from: NOW + from * H, till: till === 0 ? 0 : NOW + till * H, ...o });
@@ -36,6 +36,10 @@ test('Zusammenfassen: gleiche Art wird eine Zeile, Stärkstes zuerst, Berg-Warnu
   const g = sum([w('wind', 1, -2, 8), w('wind', 3, 2, 4), w('snow', 2, 1, 5), w('wind', 4, 0, 9, { up: 1500 }), w('rain', 2, -9, -1)], NOW); assert.deepEqual(g.map(x => [x.k, x.l, x.up]), [['wind', 3, undefined], ['snow', 2, undefined], ['wind', 4, 1500]]);
   assert.equal(plain(when(g[0].peak, NOW)), 'heute, 20:30 bis 22:30 Uhr'); assert.equal(plain(nameOf(g[2])), 'Sturm ab 1.500 m Höhe'); assert.equal(nameOf(w('wind', 1, 0, 1)), 'Starker Wind'); assert.equal(sum([w('wind', 1, 0, 2), w('wind', 1, 9, 12)], NOW).length, 2, 'mit Pause dazwischen zwei Zeilen');
   assert.deepEqual([sum(null, NOW), sum([], NOW)], [[], []]); assert.equal(when(w('wind', 1, -1, 0), NOW), 'jetzt, Ende noch offen'); assert.equal(plain(when(w('wind', 1, 1, 5.5), NOW)), 'heute, 19:30 Uhr bis Mitternacht'); assert.equal(plain(when(w('wind', 1, 5, 11), NOW)), 'heute, 23:30 Uhr bis morgen, 5:30 Uhr');
+});
+test('Gelesen: gilt für die gleiche Gefahr, nicht für eine stärkere oder eine spätere neue', () => {
+  const a = w('wind', 2, -1, 5), r = mark(null, a); assert.equal(known(undefined, a), false); assert.equal(known(r, a), true); assert.equal(known(r, w('wind', 1, 0, 9)), true, 'schwächer oder verlängert'); assert.equal(known(r, w('wind', 3, 0, 5)), false); assert.equal(known(r, w('wind', 2, 20, 30)), false);
+  const both = mark(r, w('wind', 1, 20, 30)); assert.deepEqual(both, { l: 2, till: NOW + 30 * H }); assert.equal(known(mark(r, w('wind', 1, 0, 0)), w('wind', 1, 90, 99)), true, 'Ende offen');
 });
 test('Bewegung im Freien: Sturm ab Orange, Glätte und Hitze ab Gelb; nur heute, nicht für weiter oben', () => {
   for(const [L, r] of [[[w('wind', 2, 1, 5)], 'storm'], [[w('wind', 1, 1, 5)], ''], [[w('wind', 3, 0, 5, { up: 1500 })], ''], [[w('ice', 1, -1, 5)], 'ice'], [[w('heat', 1, 0, 3), w('thunder', 2, 1, 3)], 'storm'], [[w('wind', 3, 20, 30)], ''], [[w('wind', 3, -9, -1)], ''], [null, '']]) assert.equal(hazard(L, NOW), r);

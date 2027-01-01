@@ -42,6 +42,10 @@ export function sum(list, now){
   return out.sort((a, b) => !!a.up - !!b.up || b.l - a.l || a.from - b.from);
 }
 
+/** Gelesen? r = { l, till }, gemerkt beim Antippen von „Gelesen“. Wird es stärker oder kommt später eine neue Warnung der gleichen Art, gilt sie als ungelesen. */
+export const known = (r, w) => !!r && w.l <= r.l && w.from <= end(r) + HOUR;
+export const mark = (r, w) => ({ l: Math.max(w.l, r ? r.l : 0), till: r && end(r) === Infinity || end(w) === Infinity ? 0 : Math.max(w.till, r ? r.till : 0) });
+
 const TZ = 'Europe/Vienna', dayOf = t => new Date(t).toLocaleDateString('sv-SE', { timeZone: TZ });
 /** „heute, 18 Uhr“, „morgen, 6:30 Uhr“, „Sonntag, 6 Uhr“. 0 Uhr gehört als Ende noch zum Tag davor, 23:59 heißt Mitternacht. */
 function point(t, now, last){

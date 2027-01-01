@@ -194,6 +194,10 @@ Bewegt werden Verschiebung, Größe und Deckkraft; das erledigt der Grafikteil. 
   Schweiz und Liechtenstein: MeteoSchweiz über Meteoalarm (kurze Liste mit Umrissen, 2,7 MB, dann der deutsche Wortlaut je Warnung). Die JSON-Fassung ist 22 MB groß, nicht verwenden; in der kurzen Liste fehlen Aufgehobene schon.
   Bedingungen von Meteoalarm: Name des Wetterdienstes, Ausgabezeit, Verweis auf www.meteoalarm.org, der englische Hinweis zur Verzögerung wörtlich (Impressum), höchstens 10 Minuten später als dort, Wortlaut nicht verändern.
   Stufen: 1 gelb, 2 orange, 3 rot, 4 violett. Art, Stufe und Zeit sind nie zugeklappt, der Wortlaut schon. Ab Orange in jeder Ansicht; Gelb nur bei Heute, Wetter und Eisbad und erst ab einem Tag vorher; was nur weiter oben am Berg gilt, nur unter „Wetter“.
+  **Gelesen → klein** (Wunsch von Wolfgang, 1.1.2027): Der Knopf „Gelesen“ macht aus dem Feld eine Zeile mit Art, Stufe und Zeit, in allen Ansichten und bis die Gefahr vorbei ist; Antippen zeigt wieder alles. Ganz verschwindet eine gültige Warnung nie.
+  Groß kommt sie wieder beim neuen Öffnen, nach einer halben Stunde Pause und wenn eine neue oder stärkere Warnung dazukommt (`known()` in `src/warn.js`, gemerkt nur im Arbeitsspeicher).
+  **Ein- und ausschaltbar** (Wunsch von Wolfgang, 1.1.2027): im Feld selbst, oben unter „Wetter“ und auf „Heute“ unter „Einstellungen“ (`turn()` in `src/warn-ui.js`, Merker `aw-warn-off` am Gerät). Vorgabe: eingeschaltet. Ausgeschaltet fragt die App nichts ab; unter „Wetter“ steht, dass die Warnungen ausgeschaltet sind, samt Knopf zum Einschalten.
+  Der Rat „lieber drinnen“ bei Sturm kommt dann weiter aus der eigenen Vorhersage.
   Ist die Quelle nicht erreichbar, steht das da (nie „keine Warnung“). Gilt Sturm oder Gewitter ab Orange, Glätte oder Hitze ab Gelb, rät die App nicht zu Bewegung im Freien (`wild()` in `src/app.js`).
   Nur sichtbar, solange die App offen ist: kein Alarm als Mitteilung, kein Ersatz für amtliche Warnwege.
 - Quelle für die späteren Tage, Vergleich vom 27.12.2026: Deutscher Wetterdienst gewählt. Er rechnet stündlich, 129 von 131 Orten haben einen Punkt in 20 km, gewerblich erlaubt, keine Anmeldung.
